@@ -110,10 +110,12 @@ jobs:
           $left = Start-Process "$env:BARBERSHOP_DATA/tools/env/Scripts/python.exe" -ArgumentList "`"$folder/app/serve.py`" --pages `"$folder/app/dist`" --port 8765" -WorkingDirectory $folder -WindowStyle Hidden -PassThru
           for ($i = 0; $i -lt 60; $i++) { try { $page = Invoke-RestMethod "http://127.0.0.1:8765/" -TimeoutSec 5; break } catch { Start-Sleep 1 } }
           if ("$page" -notlike "*an older page*") { throw "The older version did not run." }
+          Remove-Item "$folder/Barbershop.exe"  # as after a virus scanner took it
           $code = Install
           Write-Host "With a hidden copy still running, the installer gave $code."
           cmd /c "taskkill /PID $($left.Id) /T /F >nul 2>&1"
           if ($code -ne 0) { throw "The update did not work." }
+          if (-not (Test-Path "$folder/Barbershop.exe")) { throw "The program that was missing did not come back." }
           if ((Get-Content "$folder/app/build.txt") -ne $new) { throw "The older version is still there." }
           if (Test-Path "$folder/app/only in the older version.txt") { throw "A file of the older version is still there." }
           if (Get-ChildItem $folder -Filter "*.old") { throw "Folders were left aside." }

@@ -31,7 +31,8 @@ VIAddVersionKey LegalCopyright "AGPL-3.0-or-later"
 !define MUI_UNICON "${ICON}"
 !define MUI_WELCOMEPAGE_TITLE "${APP} ${VERSION}"
 !define MUI_WELCOMEPAGE_TEXT "This installs ${APP} for you, without changing anything for other people who use this PC.$\r$\n$\r$\nThe first time the app starts, it downloads its music reading parts. That needs the internet, takes several minutes and uses about 1 GB of disk space."
-!define MUI_FINISHPAGE_RUN "$INSTDIR\Barbershop.exe"
+!define MUI_FINISHPAGE_RUN
+!define MUI_FINISHPAGE_RUN_FUNCTION StartApp
 !define MUI_FINISHPAGE_RUN_TEXT "Start ${APP}"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
@@ -87,6 +88,14 @@ VIAddVersionKey LegalCopyright "AGPL-3.0-or-later"
   Delete "$INSTDIR\Microsoft.Web.WebView2.WinForms.dll"
   Delete "$INSTDIR\WebView2Loader.dll"
 !macroend
+
+Function StartApp
+  ClearErrors
+  Exec '"$INSTDIR\Barbershop.exe"'
+  ${If} ${Errors}  ; it was there when the installation ended
+    MessageBox MB_OK|MB_ICONSTOP "${APP} could not be started. If your virus scanner has just shown a message, it blocked or removed the program. Its history shows what happened."
+  ${EndIf}
+FunctionEnd
 
 Function .onInit
   ${IfNot} ${RunningX64}
