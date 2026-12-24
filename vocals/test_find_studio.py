@@ -36,3 +36,14 @@ def test_a_program_that_is_not_in_the_list(program):
     two = program("Synthesizer V Studio 2 Pro")
     assert look_on_windows([], [two.parent], lambda path: "2.3.1.0") == ["2.3.1"]
     assert look_on_windows([], [two.parent], lambda path: "1.0.0") == [""], "a version that counts something else is not used"
+
+
+def test_the_newest_program_opens_a_project(tmp_path):
+    from find_studio import find_program
+    old, new = tmp_path / "Synthesizer V Studio Pro", tmp_path / "Synthesizer V Studio 2 Pro"
+    for folder in (old, new):
+        folder.mkdir()
+        (folder / PROGRAM).write_bytes(b"")
+    listed = [("Synthesizer V Studio Pro", "1.11.2", str(old)), ("Synthesizer V Studio 2 Pro", "2.3.1", str(new))]
+    assert find_program(listed, [], None) == find_program([], [tmp_path], lambda path: "2.3.1" if "2" in path.parent.name else "1.11.2") == (new / PROGRAM).resolve()
+    assert find_program(listed[:1], [], None) is None

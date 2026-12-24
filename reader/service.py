@@ -269,7 +269,8 @@ def main(handler=Handler, start="/"):
     a = ask.parse_args()
     if a.pages and not (a.pages / "index.html").is_file(): sys.exit(f"There is no index.html in {a.pages}")
     address = f"http://localhost:{a.port}"
-    home = pathlib.Path(os.environ.get("LOCALAPPDATA") or pathlib.Path.home() / ".cache") / "BarbershopReader" / str(a.port)
+    data = os.environ.get("BARBERSHOP_DATA") or pathlib.Path(os.environ.get("LOCALAPPDATA") or pathlib.Path.home() / ".cache") / "BarbershopReader"
+    home = pathlib.Path(data) / str(a.port)
     try: server = serve(home, a.pages and a.pages.resolve(), a.port, handler)
     except OSError as e:
         if not is_running(a.port): sys.exit(f"Port {a.port} is taken by another program, or cannot be used: {e}")

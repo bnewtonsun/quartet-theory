@@ -120,7 +120,7 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
   // ---- The frame
 
   const picker = h("input", { type: "file", multiple: true, hidden: true, accept: ".barbershop,.zip,.musicxml,.xml,.mxl,.json,.pdf,.png,.jpg,.jpeg", onchange: () => { void open([...(picker.files ?? [])]); picker.value = ""; } });
-  const title = h("h1", {}, "Quartet Workshop");
+  const title = h("h1", {}, "Quartet Theory");
   const subtitle = h("p", { class: "credits" });
   const live = h("p", { class: "visually-hidden", role: "status" });
   const notice = h("div", { class: "notice", role: "status", hidden: true });
@@ -658,7 +658,7 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
     const text = (role: string): string => texts.find((t) => t.role === role)?.text ?? "";
     const heading = text("title") || project.name;
     title.textContent = heading;
-    document.title = `${heading} · Quartet Workshop`;
+    document.title = `${heading} · Quartet Theory`;
     const key = music.analysis.keys[0];
     subtitle.textContent = [text("arranger"), key ? `${pretty(key.tonic)} ${key.mode}${key.matchesPrinted ? "" : " (not what the key signature says)"}` : ""].filter(Boolean).join(", ");
     pagesButton.hidden = !pages;

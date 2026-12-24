@@ -8,7 +8,7 @@
   IgnorableNamespaces="uap uap3 desktop rescap">
   <Identity Name="{NAME}" Publisher="{PUBLISHER}" Version="{VERSION}" ProcessorArchitecture="x64" />
   <Properties>
-    <DisplayName>Quartet Workshop</DisplayName>
+    <DisplayName>Quartet Theory</DisplayName>
     <PublisherDisplayName>{PUBLISHER_NAME}</PublisherDisplayName>
     <Logo>store\StoreLogo.png</Logo>
   </Properties>
@@ -18,12 +18,12 @@
   <Resources><Resource Language="en-us" /></Resources>
   <Applications>
     <Application Id="App" Executable="Barbershop.exe" EntryPoint="Windows.FullTrustApplication">
-      <uap:VisualElements DisplayName="Quartet Workshop" Description="Reads barbershop sheet music, names the chords, and plays and explains them." BackgroundColor="transparent"
+      <uap:VisualElements DisplayName="Quartet Theory" Description="Reads barbershop sheet music, names the chords, and plays and explains them." BackgroundColor="transparent"
         Square150x150Logo="store\Square150x150Logo.png" Square44x44Logo="store\Square44x44Logo.png" />
       <Extensions>
         <uap:Extension Category="windows.fileTypeAssociation">
           <uap:FileTypeAssociation Name="barbershop">
-            <uap:DisplayName>Quartet Workshop project</uap:DisplayName>
+            <uap:DisplayName>Quartet Theory project</uap:DisplayName>
             <uap:SupportedFileTypes><uap:FileType>.barbershop</uap:FileType></uap:SupportedFileTypes>
           </uap:FileTypeAssociation>
         </uap:Extension>

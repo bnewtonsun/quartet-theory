@@ -1,4 +1,4 @@
-# Quartet Workshop
+# Quartet Theory
 
 Reads barbershop sheet music, names the chords, and plays and explains them.
 
@@ -57,8 +57,8 @@ Opening a PDF needs the reader service, and singing needs the vocals service. `p
 `app/changes.json` lists every version, newest first, and is the only place where the number is written. The app shows it in its Help menu.
 
 - An entry whose `date` is null is being prepared. A change that a person using the app would notice adds a sentence there, in plain words. If the top entry has a date, add a new one above it with the next number.
-- To make a version: set its date, run `npx vite build` in `app/`, merge, and run `python reader/windows/package.py app/dist <folder>`. This makes `Quartet Workshop 0.9.zip` and never replaces a version that is in the folder already.
-- The desktop version is the one to hand out: `python desktop/build.py app/dist <folder>` makes `Quartet Workshop 0.9 installer.zip` in the same way.
+- To make a version: set its date, run `npx vite build` in `app/`, merge, and run `python reader/windows/package.py app/dist <folder>`. This makes `Quartet Theory 0.9.zip` and never replaces a version that is in the folder already.
+- The desktop version is the one to hand out: `python desktop/build.py app/dist <folder>` makes `Quartet Theory 0.9 installer.zip` in the same way.
 - With a file name instead of a folder, both make a test copy, also without a date.
 
 ## Check the contract
@@ -82,7 +82,7 @@ See [reader/README.md](reader/README.md) for how it works and how it is measured
 
 ## License
 
-Quartet Workshop is free software under the [GNU Affero General Public License](LICENSE), version 3 or later. Whoever passes the app
+Quartet Theory is free software under the [GNU Affero General Public License](LICENSE), version 3 or later. Whoever passes the app
 on, changed or not, has to offer its source code too. What it is built from, with credits, is in
 [app/licenses/credits.txt](app/licenses/credits.txt). A build puts the full list of licenses in `app/dist/licenses.txt`, and the app
 shows it under Help, About.

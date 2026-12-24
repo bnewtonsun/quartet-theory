@@ -8,9 +8,9 @@
     <Nullable>enable</Nullable>
     <AssemblyName>Barbershop</AssemblyName>
     <RootNamespace>Barbershop</RootNamespace>
-    <AssemblyTitle>Quartet Workshop</AssemblyTitle>
-    <Product>Quartet Workshop</Product>
-    <Company>Quartet Workshop</Company>
+    <AssemblyTitle>Quartet Theory</AssemblyTitle>
+    <Product>Quartet Theory</Product>
+    <Company>Quartet Theory</Company>
     <ApplicationIcon>barbershop.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <DebugType>none</DebugType>

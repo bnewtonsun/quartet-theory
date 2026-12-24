@@ -6,7 +6,7 @@
   "properties": {
     "contractVersion": {
       "enum": [
-        "0.13"
+        "0.14"
       ]
     },
     "id": {
@@ -33,7 +33,7 @@
     },
     "received": {
       "type": "boolean",
-      "description": "Whether the synthesizer's script has read this song."
+      "description": "Whether the synthesizer's script has read this song, or the app has opened a finished project of it there."
     },
     "voices": {
       "type": "array",

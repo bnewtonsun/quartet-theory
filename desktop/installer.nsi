@@ -6,7 +6,7 @@ SetCompressor /SOLID lzma
 !include LogicLib.nsh
 !include x64.nsh
 
-!define APP "Quartet Workshop"
+!define APP "Quartet Theory"
 ; What the app was called up to version 0.8. The folder and the entries in the registry keep that name: a virus scanner's exception
 ; is for the folder, and an update has to find what is there.
 !define OLD "Barbershop Chords"

@@ -57,6 +57,20 @@ def look_on_windows(programs=None, folders=None, version_of=None):
     return found
 
 
+def find_program(programs=None, folders=None, version_of=None):
+    """The program itself, or None. A project is opened with it, since Windows may give .svp files to an older version."""
+    if programs is None: programs = installed_programs()
+    if folders is None: folders = [Path(os.environ[v]) for v in ("ProgramW6432", "ProgramFiles") if os.environ.get(v)]
+    version_of, there = version_of or file_version, {}
+    for name, version, folder in programs:
+        kind = NAME.match(name)
+        if kind and folder and (Path(folder) / PROGRAM).is_file(): there[Path(folder).resolve()] = agree(version, kind[1])
+    for folder in {f.resolve() for base in folders for f in base.glob("Synthesizer V Studio*") if (f / PROGRAM).is_file()} - set(there):
+        there[folder] = agree(version_of(folder / PROGRAM), (NAME.match(folder.name) or [None, None])[1])
+    good = [(numbers(v), f / PROGRAM) for f, v in there.items() if numbers(v) >= NEEDED]
+    return max(good)[1] if good else None
+
+
 def agree(version, named):
     """The version, unless it does not fit the number in the program's name and so counts something else."""
     if named and numbers(version)[:1] != (int(named),): return ""

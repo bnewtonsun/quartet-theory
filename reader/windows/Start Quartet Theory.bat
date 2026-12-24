@@ -1,5 +1,5 @@
 @echo off
-title Quartet Workshop
+title Quartet Theory
 set "START=%~dp0start.ps1"
 if not exist "%START%" set "START=%~dp0reader\windows\start.ps1"
 if exist "%START%" (

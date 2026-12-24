@@ -5,6 +5,7 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Tasks;
 
@@ -27,7 +28,9 @@ class Server
     const int OtherCopyStays = 3;  // from start.ps1
     static readonly HttpClient Web = new(new HttpClientHandler { UseProxy = false }) { Timeout = TimeSpan.FromSeconds(5) };
     static readonly string Program = AppDomain.CurrentDomain.BaseDirectory;
-    public static readonly string Data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BarbershopReader");
+    static readonly string Local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+    /// <summary>Where the downloaded parts and the settings are. A Store app has a folder of its own, which Windows removes together with it.</summary>
+    public static readonly string Data = StorePackage() is { } package ? Path.Combine(Local, "Packages", package, "LocalCache", "Data") : Path.Combine(Local, "BarbershopReader");
     static readonly string Log = Path.Combine(Data, "desktop-log.txt");
 
     Process? process, setup;
@@ -125,6 +128,16 @@ class Server
         Address = null;
     }
 
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern int GetCurrentPackageFamilyName(ref int length, StringBuilder name);
+
+    /// <summary>The name that the Store gave the app, or null when it was installed in another way.</summary>
+    static string? StorePackage()
+    {
+        var length = 256;
+        var name = new StringBuilder(length);
+        return GetCurrentPackageFamilyName(ref length, name) == 0 ? name.ToString() : null;
+    }
+
     static string ReadLog()
     {
         try
@@ -152,6 +165,7 @@ class Server
             UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Program,
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
+            EnvironmentVariables = { ["BARBERSHOP_DATA"] = Data },  // for start.ps1 and serve.py
         },
     };
 }

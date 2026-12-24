@@ -183,7 +183,7 @@ def make_song(seed, bars=20):
     add_lyrics(measures, rng)
     names = ["Moonlit River Tag", "Old Friends Again", "When Harmony Rings", "Star of the Lane", "My Lonesome Darling"]
     return Song(f"{rng.choice(names)} No. {seed}", f"Arr. by Test Arranger {seed}", "Words by A. Nonymous",
-                f"© 2026 Quartet Workshop Project. Test page {seed}.", rng.choice(["Freely", "Moderately", "With a lilt"]), measures)
+                f"© 2026 Quartet Theory Project. Test page {seed}.", rng.choice(["Freely", "Moderately", "With a lilt"]), measures)
 
 
 def add_ties(measures, rng):

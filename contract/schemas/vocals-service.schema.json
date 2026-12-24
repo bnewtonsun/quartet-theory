@@ -6,7 +6,7 @@
   "properties": {
     "contractVersion": {
       "enum": [
-        "0.13"
+        "0.14"
       ]
     },
     "synthesizer": {
@@ -86,6 +86,34 @@
     "hasStarter": {
       "type": "boolean"
     },
+    "voices": {
+      "type": "object",
+      "description": "The voices that the app can write into a project by itself.",
+      "properties": {
+        "known": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true,
+          "description": "Every voice found in a project of the person so far."
+        },
+        "chosen": {
+          "type": "object",
+          "description": "The voice of each singer id, for this song and the next ones. A singer without a choice is left out.",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": [
+        "known",
+        "chosen"
+      ],
+      "additionalProperties": false
+    },
     "learning": {
       "type": "object",
       "description": "The learning tracks of the song that the app asked about with `title`: the ones being made now, or all that were made earlier. Left out when there are none.",
@@ -129,7 +157,8 @@
     "contractVersion",
     "synthesizer",
     "folders",
-    "hasStarter"
+    "hasStarter",
+    "voices"
   ],
   "additionalProperties": false
 }

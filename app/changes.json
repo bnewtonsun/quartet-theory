@@ -1,10 +1,13 @@
 [
   {
     "version": "0.9",
-    "date": null,
-    "title": "Quartet Workshop",
+    "date": "2026-12-24",
+    "title": "Quartet Theory",
     "changes": [
-      "The app has a new name: Quartet Workshop. Your songs, settings and folders stay where they are.",
+      "The app has a new name: Quartet Theory. Your songs, settings and folders stay where they are.",
+      "The app can write the whole Synthesizer V project by itself, with your voices, words, tuning and export settings. Choose a voice for each part once in the Sing tab. After that you only open each song there and export, without running the script.",
+      "It finds your voices in the projects it opened for you before. You can also add them from any project you saved. The steps with the script are still there.",
+      "Songs open in Synthesizer V 2, also when an older version is installed beside it.",
       "Folders and songs that the app opens in another program come in front of its window.",
       "About, in the Help menu, says what happens to your music, and lists the licenses and credits of everything the app is built from."
     ]

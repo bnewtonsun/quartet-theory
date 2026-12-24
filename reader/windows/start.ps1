@@ -16,7 +16,8 @@ $UvHash = "acfde570451cfdb8689fa159a138ee805ba4e241c466432750302c86254b0984"
 $reader = Split-Path -Parent $PSScriptRoot
 $pages = Join-Path (Split-Path -Parent $reader) "app/dist"
 $lock = Join-Path $PSScriptRoot "requirements.lock"
-$tools = Join-Path $env:LOCALAPPDATA "BarbershopReader/tools"
+$data = if ($env:BARBERSHOP_DATA) { $env:BARBERSHOP_DATA } else { Join-Path $env:LOCALAPPDATA "BarbershopReader" }  # the Store version has its own
+$tools = Join-Path $data "tools"
 $uv = Join-Path $tools "uv.exe"
 $environment = Join-Path $tools "env"
 $python = Join-Path $environment "Scripts/python.exe"
@@ -89,7 +90,7 @@ function Close-OtherVersion {
         Add-Type -AssemblyName System.Windows.Forms
         $owner = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true }
         $question = "Another copy of the app is still running ($which).`n`nIf you have unsaved work or a PDF being read in it, finish and save that first.`n`nClose it and start this version ($mine)?"
-        if ([System.Windows.Forms.MessageBox]::Show($owner, $question, "Quartet Workshop", "OKCancel", "Warning") -ne "OK") {
+        if ([System.Windows.Forms.MessageBox]::Show($owner, $question, "Quartet Theory", "OKCancel", "Warning") -ne "OK") {
             Write-Host "This version was not started. The other copy is still running."
             return $false
         }

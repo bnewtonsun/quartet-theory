@@ -11,7 +11,9 @@ The app looks for Synthesizer V Studio 2 Pro, version 2.1.1 or newer (`find_stud
 - watches `Barbershop/Exports` in your user folder, checks the four recordings against the song, mixes them and adds them to the open song,
 - makes the 17 learning tracks when you ask for them, from the singing in the open song. They go into a folder for each song in `Barbershop/Learning tracks`.
 
-You run the script from the Scripts menu, choose the voices and export. A project saved once as `Barbershop/Starter.svp` keeps the voices: each new song opens a copy of it from `Barbershop/Songs`. When it is not found or switched off, no step for Synthesizer V is shown, and nothing is written.
+There are two ways to get the song into Synthesizer V. Once the app knows your voices, it writes the whole project itself (`write_project.py`) and opens it, so you only export. It learns the voices from projects you saved, since Synthesizer V has no list of them to ask for. It keeps a project that you changed by hand before it writes a new one.
+
+The other way is the script: you run it from the Scripts menu, choose the voices and export. A project saved once as `Barbershop/Starter.svp` keeps the voices: each new song opens a copy of it from `Barbershop/Songs`. When it is not found or switched off, no step for Synthesizer V is shown, and nothing is written.
 
 `service.py` does this behind `app/serve.py`. The requests are in `contract/README.md` under "Vocals service".
 
@@ -38,10 +40,11 @@ Scripts can't choose a voice, save the project or export, so those steps are don
 | `carols.json` | Latin words of carols and hymns as churches sing them, and a few names, in the same format |
 | `synthv/barbershop-sing.lua` | Fills the tracks from the song file. Keeps your voices, and asks before it replaces notes that you changed |
 | `synthv/fake_host.lua` | A stand-in for Synthesizer V, for the tests |
+| `write_project.py` | Writes the same singing as the script into a finished project, with the voices and the export settings. Change both together: a test compares them |
 | `learning_tracks.py` | The 17 mixes |
 | `add_tracks.py` | Puts the exported voices into a project, for the app to play |
 | `service.py` | The hand-off for the app: installs the script, sends songs, and watches for the exports |
-| `pretend_studio.py` | Runs the script in the stand-in and exports buzzing voices, for tests of the whole path |
+| `pretend_studio.py` | Runs the script in the stand-in, or takes the project that the app wrote, and exports buzzing voices, for tests of the whole path |
 | `align.py` | Finds where the song begins in a recording, and checks that it lines up to the end |
 
 ## What it decides

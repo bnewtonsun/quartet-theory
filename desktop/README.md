@@ -16,7 +16,7 @@ The app in a window of its own on Windows: no browser tab, no black window. `Bar
 
 ```sh
 cd app && npm ci && npx vite build && cd ..
-python desktop/build.py app/dist "Quartet Workshop Setup.exe"   # needs the .NET SDK and NSIS, on Linux or Windows
+python desktop/build.py app/dist "Quartet Theory Setup.exe"   # needs the .NET SDK and NSIS, on Linux or Windows
 python desktop/build.py app/dist <folder>                 # the ZIP to hand out, named after the version
 ```
 
@@ -26,8 +26,8 @@ downloads and opens it.
 ## Microsoft Store
 
 `python desktop/store/build.py app/dist <new folder>` makes the folder that `makeappx` turns into a Store package. `.github/workflows/store.yml`
-tests one, signed only for the test PC. Nothing has been sent to the Store. In that
-test, Windows kept nothing apart: the reading parts, about 800 MB, went into the usual folder and stayed there after the app was removed.
+tests one, signed only for the test PC. Nothing has been sent to the Store. The Store
+version keeps its reading parts and settings in `%LOCALAPPDATA%\Packages\<its name>\LocalCache\Data`, which Windows removes with the app.
 
 ## Test
 

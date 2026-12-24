@@ -126,7 +126,7 @@ class MainWindow : Form
     async Task<bool> HasWebView()
     {
         if (Installed()) return true;
-        var question = "Quartet Workshop needs a part of Windows that is missing here: Microsoft Edge WebView2. Download it from Microsoft and install it now?";
+        var question = "Quartet Theory needs a part of Windows that is missing here: Microsoft Edge WebView2. Download it from Microsoft and install it now?";
         if (MessageBox.Show(this, question, Program.Name, MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK) return false;
         UseWaitCursor = true;
         var file = Path.Combine(Path.GetTempPath(), $"WebView2Setup-{Guid.NewGuid():N}.exe");
@@ -209,7 +209,7 @@ class MainWindow : Form
 
     static string Kind(string ending) => ending.ToLowerInvariant() switch
     {
-        ".barbershop" => "Quartet Workshop project", ".pdf" => "PDF", ".mid" => "MIDI", ".musicxml" => "MusicXML", ".zip" => "ZIP file", ".mp3" => "MP3", _ => "File",
+        ".barbershop" => "Quartet Theory project", ".pdf" => "PDF", ".mid" => "MIDI", ".musicxml" => "MusicXML", ".zip" => "ZIP file", ".mp3" => "MP3", _ => "File",
     };
 
     void Ask(object? sender, CoreWebView2ScriptDialogOpeningEventArgs e)

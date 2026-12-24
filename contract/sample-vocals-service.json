@@ -1,5 +1,5 @@
 {
- "contractVersion": "0.13",
+ "contractVersion": "0.14",
  "synthesizer": {
   "found": true,
   "version": "2.3.1",
@@ -12,13 +12,25 @@
   "starter": "C:\\Users\\Dana\\Barbershop\\Starter.svp"
  },
  "hasStarter": false,
+ "voices": {
+  "known": [
+   "Kevin 2",
+   "Liam"
+  ],
+  "chosen": {
+   "T": "Kevin 2",
+   "L": "Kevin 2",
+   "R": "Liam",
+   "B": "Liam"
+  }
+ },
  "learning": {
   "state": "done",
   "folder": "C:\\Users\\Dana\\Barbershop\\Learning tracks\\Ring that chord",
   "count": 17
  },
  "handoff": {
-  "contractVersion": "0.13",
+  "contractVersion": "0.14",
   "id": "b3Jh7Qw1xYk2ZtN5vRs8Lg",
   "title": "Ring that chord",
   "scoreSha256": "a7fce87db14958bf87964078afd8c9036df722b68e774cf85ca053e3de13e08a",

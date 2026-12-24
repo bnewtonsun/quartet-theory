@@ -45,7 +45,7 @@ def build(pages, target):
 def release(pages, folder):
     new = package.version()
     if not new["date"]: raise SystemExit(f"Version {new['version']} has no date in app/changes.json yet. Add it, build the pages again and merge that first.")
-    name = f"Quartet Workshop {new['version']} installer"
+    name = f"Quartet Theory {new['version']} installer"
     target = pathlib.Path(folder) / f"{name}.zip"
     if target.exists(): raise SystemExit(f"{target} exists already. Add a new version to app/changes.json instead of replacing it.")
     with tempfile.TemporaryDirectory() as work:

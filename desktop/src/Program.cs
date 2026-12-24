@@ -10,7 +10,7 @@ namespace Barbershop;
 /// <summary>Starts the app once. Starting it again brings its window to the front and hands over the file to open.</summary>
 static class Program
 {
-    public const string Name = "Quartet Workshop";
+    public const string Name = "Quartet Theory";
     const string Only = "BarbershopChords";  // desktop/installer.nsi looks for the same name to see whether the app is running
 
     [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int process);
@@ -42,7 +42,7 @@ static class Program
         }
         catch (Exception e) when (e is IOException or TimeoutException or UnauthorizedAccessException)
         {
-            MessageBox.Show("Quartet Workshop is still closing. Try again in a moment.", Name);
+            MessageBox.Show("Quartet Theory is still closing. Try again in a moment.", Name);
         }
     }
 

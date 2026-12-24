@@ -135,7 +135,7 @@ def test_it_ends_with_the_program_that_started_it(tmp_path):
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
-    env = {**os.environ, "LOCALAPPDATA": str(tmp_path)}
+    env = {**os.environ, "BARBERSHOP_DATA": str(tmp_path)}
     process = subprocess.Popen([sys.executable, str(HERE / "service.py"), "--port", str(port), "--tied"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
     assert b"running" in process.stdout.readline()
     assert process.poll() is None

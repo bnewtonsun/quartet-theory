@@ -244,3 +244,47 @@ def test_the_learning_tracks_are_made_when_asked(studio, tmp_path, monkeypatch):
     failed = finished()
     assert failed["state"] == "failed" and "The disk is full" in failed["problem"]
     assert validate.schema_problems("vocals-service", ask(studio, "GET", "?title=Aura%20Lee")) == [] and not list(studio.private.glob("learning-*"))
+
+
+VOICE = lambda name: dict(name=name, language="english", languageOverride="", backendType="SVR3", version="201")
+SAVED = dict(tracks=[dict(name=t, mainRef=dict(database=VOICE(v)), groups=[dict(database=VOICE(""))]) for t, v in (("Tenor", "Kevin 2"), ("Lead", "Kevin 2"), ("Bass", "Liam"))])
+
+
+def test_the_app_writes_the_project_with_the_chosen_voices(studio):
+    sent = send(studio)
+    assert ask(studio, "GET", "")["voices"] == dict(known=[], chosen={})
+    with pytest.raises(vocals_service.Problem, match="Choose a voice for Tenor"): ask(studio, "POST", "/open/song")
+    with pytest.raises(vocals_service.Problem, match="not a Synthesizer V project"): ask(studio, "POST", "/voices/project", b"RIFF")
+    with pytest.raises(vocals_service.Problem, match="No track"): ask(studio, "POST", "/voices/project", b'{"tracks": []}')
+    about = ask(studio, "POST", "/voices/project", json.dumps(SAVED).encode())
+    assert about["voices"] == dict(known=["Kevin 2", "Liam"], chosen=dict(T="Kevin 2", L="Kevin 2", B="Liam")) and validate.schema_problems("vocals-service", about) == []
+    with pytest.raises(vocals_service.Problem, match="for Baritone first"): ask(studio, "POST", "/open/song")
+    with pytest.raises(vocals_service.Problem, match="not known"): ask(studio, "POST", "/voices", b'{"R": "Nobody"}')
+    ask(studio, "POST", "/voices", b'{"R": "Liam"}')
+    assert not ask(studio, "GET", f"/handoffs/{sent['id']}")["received"]
+    ask(studio, "POST", "/open/song")
+    path = studio.home / "Songs/Aura Lee.svp"
+    project = json.loads(path.read_text(encoding="utf-8"))
+    assert studio.opened == [path] and {k: v["name"] for k, v in vocals_service.voices_in(project).items()} == dict(Tenor="Kevin 2", Lead="Kevin 2", Baritone="Liam", Bass="Liam")
+    assert project["renderConfig"]["destination"] == str(studio.exports) and ask(studio, "GET", f"/handoffs/{sent['id']}")["received"]
+    export(studio)
+    assert settle(studio) and ask(studio, "GET", f"/handoffs/{sent['id']}")["state"] == "done"
+    # Another start of the app remembers the voices, and opening the song again leaves changes by hand alone.
+    again = vocals_service.Vocals(studio.home, studio.find_studio, studio.opened.append, pause=3600)
+    path.write_text(json.dumps({**project, "loopEnd": 7}))
+    ask(again, "POST", "/open/song")
+    assert json.loads(path.read_text())["loopEnd"] == 7
+    ask(again, "POST", "/voices", b'{"B": "Kevin 2"}')  # a new project takes its place, and the changed one is kept
+    ask(again, "POST", "/open/song")
+    assert json.loads(path.read_text())["loopEnd"] == 0 and json.loads((path.parent / "Aura Lee (earlier 1).svp").read_text())["loopEnd"] == 7
+    ask(again, "POST", "/voices", b'{"B": "Liam"}')
+    ask(again, "POST", "/open/song")
+    assert len(list(path.parent.iterdir())) == 2, "a project that nobody changed is simply replaced"
+
+
+def test_voices_are_found_in_projects_that_are_there_already(studio):
+    studio.set_up()
+    (studio.home / "Songs").mkdir()
+    (studio.home / "Songs/Damaged.svp").write_text("[]")
+    (studio.home / "Songs/Old.svp").write_text(json.dumps(SAVED))
+    assert ask(studio, "GET", "")["voices"]["chosen"] == dict(T="Kevin 2", L="Kevin 2", B="Liam")

@@ -45,7 +45,7 @@ export function helpButton(host: HelpHost): { button: HTMLElement; whatsNew(): v
 
   async function about(): Promise<void> {
     const code = await host.build().catch(() => null), singing = host.singingStatus();
-    show("help-title", "About Quartet Workshop", h("p", {}, h("strong", {}, versionLine(versions[0]))),
+    show("help-title", "About Quartet Theory", h("p", {}, h("strong", {}, versionLine(versions[0]))),
       code !== null && h("p", { class: "hint" }, `Build: ${code}`),
       h("h3", {}, "Synthesizer V (optional)"), h("p", {}, singing || "It is not available in this copy of the app. Everything else works without it."),
       h("h3", {}, "Your music and your privacy"), h("p", {}, "Your music is read and kept on this PC. Only if you start the optional Claude check do pictures of the pages and their notes go to Anthropic, with your own key."),

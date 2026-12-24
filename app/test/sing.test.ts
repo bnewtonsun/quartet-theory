@@ -136,6 +136,40 @@ test("closing the app in between loses nothing", { timeout: 180000 }, async () =
   assert.deepEqual(problems, []);
 });
 
+test("the app writes the project itself once it knows the voices", { timeout: 180000 }, async () => {
+  const first = await opened(example);
+  await first.evaluate(() => localStorage.clear());  // the test before switched the features off
+  await first.close();
+  const page = await opened(example);
+  await page.click("#tab-sing");
+  await page.click("text=Send the song again");
+  await page.fill("#sing-tempo", "120");
+  await page.click("text=Send to Synthesizer V");
+  await page.waitForSelector(".steps >> text=Run the script");
+  const voice = (name: string): object => ({ database: { name, language: "english", languageOverride: "", backendType: "SVR3", version: "201" } });
+  const mine = join(home, "mine.svp");
+  writeFileSync(mine, JSON.stringify({ tracks: [["Tenor", "Kevin 2"], ["Lead", "Kevin 2"], ["Bass", "Liam"]].map(([name, v]) => ({ name, mainRef: voice(v!), groups: [] })) }));
+  await page.setInputFiles("#voice-project", mine);
+  await page.waitForSelector("#voice-R");
+  assert.equal(await page.locator(".steps >> text=Run the script").count(), 0);
+  assert.equal(await page.inputValue("#voice-T"), "Kevin 2");
+  assert.ok(await page.locator(".steps >> text=Open in Synthesizer V").isDisabled(), "one singer has no voice yet");
+  await page.selectOption("#voice-R", "Liam");
+  await page.waitForSelector(".steps button:enabled:has-text('Open in Synthesizer V')");
+  if (process.env.KEEP) await page.screenshot({ path: join(process.env.KEEP, "voices.png") });
+  await page.click(".steps >> text=Open in Synthesizer V");
+  await page.waitForFunction(() => document.querySelectorAll(".ticked").length >= 2);
+  studio("render", "TLRB");
+  await page.waitForFunction(() => (document.getElementById("instrument") as HTMLSelectElement).value === "tracks", undefined, { timeout: 90000 });
+  await page.click("#tab-sing");
+  await page.click("text=Use the script instead");
+  await page.waitForSelector(".steps >> text=Run the script");
+  await page.click("text=Let the app write it");
+  await page.waitForSelector("#voice-T");
+  await page.close();
+  assert.deepEqual(problems, []);
+});
+
 test("pages are never taken from an older version, and the app says when singing could not start", { timeout: 60000 }, async () => {
   const at = "http://localhost:8772", broken = join(home, "broken");
   mkdirSync(broken, { recursive: true });

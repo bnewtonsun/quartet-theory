@@ -9,7 +9,8 @@ import pathlib, re, shutil, subprocess, sys, tarfile, tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 # The plugin trial is an experiment that the app does not use. The Windows workflow tests it, and needs this repository's history.
-LEFT_OUT = ("vocals/plugin/", ".github/workflows/windows.yml")
+# The Store identity belongs to the one who publishes the app there.
+LEFT_OUT = ("vocals/plugin/", ".github/workflows/windows.yml", "desktop/store/identity.json")
 PRIVATE = {
     "a key": r"sk-ant-(?!secret-1234|stand-in-1234)[\w-]{8,}|gh[pousr]_\w{20,}|github_pat_\w{20,}|AKIA[A-Z0-9]{16}|-----BEGIN [A-Z ]*PRIVATE KEY",
     "a private link": r"claude\.ai/(artifact|code|project|chat)",
@@ -29,7 +30,7 @@ def problems(folder):
             if found := re.search(pattern, text): yield f"{name} holds {what}: {found[0]}"
 
 
-def copy(target, words="Quartet Workshop"):
+def copy(target, words="Quartet Theory"):
     target = pathlib.Path(target).resolve()
     git = lambda *more, at=ROOT: subprocess.run(["git", "-C", str(at), *more], check=True, capture_output=True, text=True).stdout.strip()
     with tempfile.TemporaryDirectory() as work:

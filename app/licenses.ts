@@ -34,7 +34,7 @@ export function licenses(pdfjs: string): Plugin {
       for (const part of Object.values(bundle)) if (part.type === "chunk") for (const id of part.moduleIds) { const folder = packageOf(id); if (folder) folders.add(folder); }
       const parts = ["wasm", "standard_fonts"].flatMap((folder) => readdirSync(join(pdfjs, folder)).filter((name) => name.startsWith("LICENSE")).sort()
         .map((name) => chapter(`Part of PDF.js: ${name.replace("LICENSE_", "")}`, readFileSync(join(pdfjs, folder, name), "utf8").trim())));
-      const source = [read("licenses/credits.txt"), chapter("Quartet Workshop: GNU Affero General Public License 3.0", read("../LICENSE")),
+      const source = [read("licenses/credits.txt"), chapter("Quartet Theory: GNU Affero General Public License 3.0", read("../LICENSE")),
         chapter("Label font", read("../viewer/assets/BarbershopSans-OFL.txt")), chapter("CMU Pronouncing Dictionary", read("../vocals/cmudict.LICENSE")),
         chapter("English words", read("../reader/wordlist/COPYRIGHT.txt")), chapter("Microsoft WebView2 SDK", read("licenses/WebView2.txt")),
         ...[...new Set([...folders].map(library))].sort(),

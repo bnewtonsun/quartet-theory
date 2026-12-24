@@ -9,8 +9,8 @@ import hashlib, json, pathlib, sys, zipfile
 HERE = pathlib.Path(__file__).resolve().parent
 READER = HERE.parent
 ROOT = READER.parent
-TOP = "Quartet Workshop"
-START = "Start Quartet Workshop.bat"
+TOP = "Quartet Theory"
+START = "Start Quartet Theory.bat"
 
 
 def version():
@@ -45,7 +45,7 @@ def package(pages, target):
     files, target, new = contents(pages), pathlib.Path(target), version()
     if target.is_dir():
         if not new["date"]: raise SystemExit(f"Version {new['version']} has no date in app/changes.json yet. Add it, build the pages again and merge that first.")
-        target = target / f"Quartet Workshop {new['version']}.zip"
+        target = target / f"Quartet Theory {new['version']}.zip"
         if target.exists(): raise SystemExit(f"{target} exists already. Add a new version to app/changes.json instead of replacing it.")
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:
         for name in sorted(files): z.write(files[name], f"{TOP}/{name}")
