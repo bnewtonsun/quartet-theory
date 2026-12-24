@@ -28,7 +28,7 @@ def studio(tmp_path):
     program = tmp_path / "Studio/scripts"
     program.mkdir(parents=True)
     opened = []
-    v = vocals_service.Vocals(tmp_path / "Barbershop", lambda: dict(found=True, version="2.3.1", scripts=program, problem=None), opened.append, pause=3600)
+    v = vocals_service.Vocals(tmp_path / "Barbershop", lambda: dict(found=True, version="2.3.1", scripts=program, problem=None), opened.append, pause=3600, installed_voices=lambda: [])
     v.program, v.opened = program, opened
     return v
 
@@ -270,7 +270,7 @@ def test_the_app_writes_the_project_with_the_chosen_voices(studio):
     export(studio)
     assert settle(studio) and ask(studio, "GET", f"/handoffs/{sent['id']}")["state"] == "done"
     # Another start of the app remembers the voices, and opening the song again leaves changes by hand alone.
-    again = vocals_service.Vocals(studio.home, studio.find_studio, studio.opened.append, pause=3600)
+    again = vocals_service.Vocals(studio.home, studio.find_studio, studio.opened.append, pause=3600, installed_voices=lambda: [])
     path.write_text(json.dumps({**project, "loopEnd": 7}))
     ask(again, "POST", "/open/song")
     assert json.loads(path.read_text())["loopEnd"] == 7
@@ -288,3 +288,13 @@ def test_voices_are_found_in_projects_that_are_there_already(studio):
     (studio.home / "Songs/Damaged.svp").write_text("[]")
     (studio.home / "Songs/Old.svp").write_text(json.dumps(SAVED))
     assert ask(studio, "GET", "")["voices"]["chosen"] == dict(T="Kevin 2", L="Kevin 2", B="Liam")
+
+
+def test_installed_voices_are_offered_by_themselves(studio):
+    studio.installed_voices, studio.voices_seen = lambda: [VOICE("Danny"), VOICE("Liam")], float("-inf")
+    assert ask(studio, "GET", "")["voices"] == dict(known=["Danny", "Liam"], chosen={})
+    newer = json.loads(json.dumps(SAVED))
+    newer["tracks"][2]["mainRef"]["database"]["version"] = "202"
+    ask(studio, "POST", "/voices/project", json.dumps(newer).encode())
+    studio.voices_seen = float("-inf")
+    assert ask(studio, "GET", "")["voices"]["known"] == ["Danny", "Kevin 2", "Liam"] and studio.voices["known"]["Liam"]["version"] == "202"

@@ -31,6 +31,8 @@ export const singSongs: SingSongs = {
   send: (project, options) => json<Handoff>(`/handoffs?${new URLSearchParams(options)}`, { method: "POST", body: project, headers: { "Content-Type": "application/zip" } }),
   chooseVoices: (wanted) => json("/voices", { method: "POST", body: JSON.stringify(wanted), headers: { "Content-Type": "application/json" } }),
   addVoices: (project) => json("/voices/project", { method: "POST", body: project, headers: { "Content-Type": "application/octet-stream" } }),
+  sing: (id) => json(`${song(id)}/sing`, post),
+  stop: (id) => json(`${song(id)}/stop`, post),
   ask: (id) => json(song(id)),
   async addRecording(id, file) { await ask(`${song(id)}/recordings?${new URLSearchParams({ fileName: file.name })}`, { method: "POST", body: file }); },
   async tracks(id) {

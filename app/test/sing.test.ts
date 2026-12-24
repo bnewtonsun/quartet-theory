@@ -170,6 +170,31 @@ test("the app writes the project itself once it knows the voices", { timeout: 18
   assert.deepEqual(problems, []);
 });
 
+test("the plugin sings by itself when it is chosen in the settings", { timeout: 300000, skip: !(process.env.SINGING_HOST && process.env.SINGING_PLUGIN) && "the audio host and the stand-in plugin are not built" }, async () => {
+  for (const f of readdirSync(join(home, "Barbershop/Exports"))) rmSync(join(home, "Barbershop/Exports", f));
+  const page = await opened(example);
+  await page.click("text=Settings");
+  await page.check("text=By the Synthesizer V plugin");
+  if (process.env.KEEP) await page.screenshot({ path: join(process.env.KEEP, "who.png") });
+  await page.click(".ask >> text=Done");
+  await page.click("#tab-sing");
+  await page.click("text=Send the song again");
+  await page.fill("#sing-tempo", "160");
+  await page.click("text=Send to Synthesizer V");
+  assert.equal(await page.inputValue("#voice-R"), "Liam", "the voices are remembered");
+  await page.click(".steps >> text=Sing this song");
+  await page.waitForSelector(".steps progress");
+  assert.equal(await page.locator(".singers progress").count(), 4, "one bar for each singer");
+  await page.click(".steps >> text=Stop");
+  await page.click(".steps >> text=Sing this song");
+  await page.waitForSelector("text=part 2 of 4", { timeout: 120000 });
+  if (process.env.KEEP) await page.screenshot({ path: join(process.env.KEEP, "singing.png") });
+  await page.waitForFunction(() => (document.getElementById("instrument") as HTMLSelectElement).value === "tracks", undefined, { timeout: 200000 });
+  assert.equal(await page.locator("#tempo").inputValue(), "160");
+  await page.close();
+  assert.deepEqual(problems, []);
+});
+
 test("pages are never taken from an older version, and the app says when singing could not start", { timeout: 60000 }, async () => {
   const at = "http://localhost:8772", broken = join(home, "broken");
   mkdirSync(broken, { recursive: true });

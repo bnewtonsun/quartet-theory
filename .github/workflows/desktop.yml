@@ -2,7 +2,7 @@
 name: Desktop
 on:
   push:
-    paths: ["desktop/**", "app/**", "viewer/**", "reader/**", "vocals/*.py", ".github/workflows/desktop.yml"]
+    paths: ["desktop/**", "app/**", "viewer/**", "reader/**", "vocals/*.py", "vocals/host/**", ".github/workflows/desktop.yml"]
 permissions:
   contents: read
 concurrency:
@@ -20,7 +20,7 @@ jobs:
         env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1 }
       - run: python3 desktop/build.py app/dist "Quartet Theory Setup.exe"
       - uses: actions/upload-artifact@v4
-        with: { name: installer, path: "Quartet Theory Setup.exe" }
+        with: { name: installer, path: "Quartet Theory Setup.exe", retention-days: 1 }  # only for the next job, not for people
   use:
     needs: build
     runs-on: windows-latest
@@ -67,6 +67,11 @@ jobs:
         shell: pwsh
         working-directory: app
         run: node ../desktop/test/window.mjs "$env:LOCALAPPDATA/Programs/Barbershop Chords/Barbershop.exe" ../results
+      - name: Sing with a stand-in for the Synthesizer V plugin
+        shell: powershell
+        run: |
+          desktop/test/plugin.ps1 "$env:LOCALAPPDATA/Programs/Barbershop Chords/Barbershop.exe"
+          Get-Process Barbershop | ForEach-Object { $_.CloseMainWindow() | Out-Null; $_.WaitForExit(20000) | Out-Null }
       - name: Install over it, then uninstall
         shell: powershell
         run: |

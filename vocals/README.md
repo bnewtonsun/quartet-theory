@@ -11,9 +11,11 @@ The app looks for Synthesizer V Studio 2 Pro, version 2.1.1 or newer (`find_stud
 - watches `Barbershop/Exports` in your user folder, checks the four recordings against the song, mixes them and adds them to the open song,
 - makes the 17 learning tracks when you ask for them, from the singing in the open song. They go into a folder for each song in `Barbershop/Learning tracks`.
 
-There are two ways to get the song into Synthesizer V. Once the app knows your voices, it writes the whole project itself (`write_project.py`) and opens it, so you only export. It learns the voices from projects you saved, since Synthesizer V has no list of them to ask for. It keeps a project that you changed by hand before it writes a new one.
+There are two ways to get the song into Synthesizer V. Once the app knows your voices, it writes the whole project itself (`write_project.py`) and opens it, so you only export. It finds the installed voices that sing English in the folder where Synthesizer V keeps them (`find_voices`), and learns others from projects you saved. It keeps a project that you changed by hand before it writes a new one.
 
 The other way is the script: you run it from the Scripts menu, choose the voices and export. A project saved once as `Barbershop/Starter.svp` keeps the voices: each new song opens a copy of it from `Barbershop/Songs`. When it is not found or switched off, no step for Synthesizer V is shown, and nothing is written.
+
+A third way, chosen under Settings, needs no program window at all: the app gives the project to the Synthesizer V plugin (`sing_with_plugin.py`) and takes its sound as the exports. The plugin runs in a process of its own at low priority, which is ended when it gives no news for two minutes, when the person stops it, or with the app. It uses only the project that the plugin itself saves as plain text. `host/` holds the small library that loads the plugin. The Windows workflow builds it; `host/check.py` makes sure that the copy here belongs to the source.
 
 `service.py` does this behind `app/serve.py`. The requests are in `contract/README.md` under "Vocals service".
 
@@ -41,6 +43,8 @@ Scripts can't choose a voice, save the project or export, so those steps are don
 | `synthv/barbershop-sing.lua` | Fills the tracks from the song file. Keeps your voices, and asks before it replaces notes that you changed |
 | `synthv/fake_host.lua` | A stand-in for Synthesizer V, for the tests |
 | `write_project.py` | Writes the same singing as the script into a finished project, with the voices and the export settings. Change both together: a test compares them |
+| `sing_with_plugin.py`, `plugin_host.py`, `plugin_state.py` | Let the Synthesizer V plugin sing a project without its window |
+| `host/` | The library that loads the plugin, and `standin/`, a stand-in for the plugin for the tests |
 | `learning_tracks.py` | The 17 mixes |
 | `add_tracks.py` | Puts the exported voices into a project, for the app to play |
 | `service.py` | The hand-off for the app: installs the script, sends songs, and watches for the exports |

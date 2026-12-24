@@ -1,4 +1,5 @@
 """Looks for Synthesizer V Studio 2 on this computer, and says whether it can work with the app."""
+import json
 import os
 import re
 from pathlib import Path
@@ -82,6 +83,22 @@ def user_folder():
     if os.name == "nt": base = Path(os.environ.get("APPDATA") or Path.home() / "AppData/Roaming")
     else: base = Path.home() / "Library/Application Support"
     return base / "Dreamtonics/Synthesizer V Studio 2"
+
+
+def find_voices(home=None):
+    """The installed voices that sing English, as a project names them. Empty when the folder looks different than expected.
+
+    The program keeps a folder for each installed voice, and a small text file with its name and languages."""
+    out, folder = [], (home or user_folder()) / "databases"
+    for file in sorted(folder.glob("meta/*.json")):
+        try:
+            about = json.loads(file.read_text(encoding="utf-8-sig"))
+            name, languages = about["name"], about.get("languages") or ["english"]
+            if not any(f.is_dir() for f in (folder / file.stem).iterdir()): continue  # known to the shop, but not installed
+            if isinstance(name, str) and name and "english" in str(languages).lower():
+                out.append(dict(name=name, language="english", languageOverride="", backendType="SVR3", version="201"))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError): continue
+    return out
 
 
 def find_studio(look=None, home=None):

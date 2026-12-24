@@ -47,3 +47,15 @@ def test_the_newest_program_opens_a_project(tmp_path):
     listed = [("Synthesizer V Studio Pro", "1.11.2", str(old)), ("Synthesizer V Studio 2 Pro", "2.3.1", str(new))]
     assert find_program(listed, [], None) == find_program([], [tmp_path], lambda path: "2.3.1" if "2" in path.parent.name else "1.11.2") == (new / PROGRAM).resolve()
     assert find_program(listed[:1], [], None) is None
+
+
+def test_installed_voices_that_sing_english_are_found(tmp_path):
+    import json
+    from find_studio import find_voices
+    assert find_voices(tmp_path) == []
+    (tmp_path / "databases/meta").mkdir(parents=True)
+    for key, about, there in (("a", dict(name="Danny", languages=["english"]), True), ("b", dict(name="Not bought", languages=["english"]), False), ("c", dict(name="Only Japanese", languages=["japanese"]), True), ("d", ["odd"], True)):
+        (tmp_path / f"databases/meta/{key}.json").write_text(json.dumps(about))
+        if there: (tmp_path / f"databases/{key}/201").mkdir(parents=True)
+    (tmp_path / "databases/meta/e.json").write_text("{")
+    assert [v["name"] for v in find_voices(tmp_path)] == ["Danny"]

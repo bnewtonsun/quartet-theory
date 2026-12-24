@@ -261,7 +261,12 @@
 .steps li { position: relative; display: grid; gap: 6px; justify-items: start; padding-left: 40px; counter-increment: step; min-width: 0; }
 .steps li::before { content: counter(step); position: absolute; left: 0; top: -2px; width: 28px; height: 28px; border-radius: 50%; background: var(--blue-soft); color: var(--blue); font-weight: 700; display: grid; place-items: center; }
 .steps .ticked::before { content: "✓"; background: #1c6b3a; color: #fff; }
+.who { display: grid; gap: 10px; margin: 18px 0 0; padding: 0; border: 0; }
+.who legend { padding: 0 0 8px; font-weight: 700; }
 .voices { display: grid; gap: 8px; width: 100%; }
+.singers { display: grid; gap: 6px; width: 100%; }
+.singers label { display: grid; grid-template-columns: 90px minmax(0, 1fr); align-items: center; }
+.singers progress { width: 100%; }
 .voices .field { display: grid; grid-template-columns: 90px minmax(0, 1fr); }
 .voices .field select { max-width: none; width: 100%; }
 .path { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

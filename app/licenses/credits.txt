@@ -24,6 +24,9 @@ In the app
 - Pronunciations: CMU Pronouncing Dictionary, Carnegie Mellon University.
 - English words: SCOWL, collected by Kevin Atkinson.
 - The window on Windows: Microsoft WebView2 SDK.
+- Singing with the Synthesizer V plugin: singing_host.dll, built from vocals/host in the source code of this app with JUCE 7 by Raw
+  Material Software (https://juce.com) and the VST3 SDK by Steinberg (https://github.com/steinbergmedia/vst3sdk), both used under the
+  GNU General Public License 3.
 - The example "Aura Lee": George R. Poulton, 1861, public domain, in a setting written for this project.
 
 Downloaded from their own makers the first time the app starts on a PC

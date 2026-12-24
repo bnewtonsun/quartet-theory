@@ -3,7 +3,7 @@ name: Store
 on:
   workflow_dispatch:
   push:
-    paths: ["desktop/store/**", "desktop/src/**", "reader/windows/start.ps1", "reader/service.py", ".github/workflows/store.yml"]
+    paths: ["desktop/store/**", "desktop/src/**", "desktop/test/plugin.ps1", "vocals/host/**", "reader/windows/start.ps1", "reader/service.py", ".github/workflows/store.yml"]
 permissions:
   contents: read
 jobs:
@@ -82,6 +82,10 @@ jobs:
           }
           $now | ConvertTo-Json -Depth 5
           if ($now.state -ne "done") { throw "The singing did not come back." }
+      - name: Sing with a stand-in for the Synthesizer V plugin
+        if: "!cancelled()"
+        shell: powershell
+        run: desktop/test/plugin.ps1 "$env:LOCALAPPDATA/Microsoft/WindowsApps/Barbershop.exe"
       - name: Uninstall
         if: "!cancelled()"
         shell: powershell
@@ -108,4 +112,5 @@ jobs:
           if (Get-ChildItem $places -Recurse -File -Force -ErrorAction SilentlyContinue) { throw "Uninstalling left files behind." }
           if (Get-AppxPackage $env:APP) { throw "The app is still installed." }
       - uses: actions/upload-artifact@v4
+        if: hashFiles('desktop/store/identity.json') != ''  # a test copy is of no use to anyone
         with: { name: Quartet Theory for the Store, path: "C:/Quartet Theory for the Store.msix", if-no-files-found: error }

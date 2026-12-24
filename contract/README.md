@@ -1,4 +1,4 @@
-# The contract, version 0.14
+# The contract, version 0.16
 
 These files are all that the subsystems share. `schemas/` gives the exact fields. This page gives the rules a schema cannot hold.
 
@@ -12,7 +12,7 @@ These files are all that the subsystems share. `schemas/` gives the exact fields
 | Song file | vocals | What each singer sings, in the order it is performed, `song.schema.json` |
 | `vocals/tracks/` | vocals | The exported voices, so that the viewer can play them, `tracks.schema.json` |
 
-Version 0.14 lets the app write the synthesizer's project itself, with the voices. Version 0.13 made the learning tracks a step of their own in the vocals service. Version 0.12 added signs and marks to corrections, so `corrections.json` says 0.12, and the slides and the main speed to the song file and the vocal settings. Version 0.11 lets the vocals service say which synthesizer it found, or why the app cannot work with it. Version 0.10 added `verse` to corrections. Version 0.9 added the vocals service at the end of this page. The other files have not changed since and say 0.8 or less.
+Version 0.16 makes `share` say how far a whole part is, where it was one pass over it. Version 0.15 lets the synthesizer's plugin sing without its window. Version 0.14 let the app write the synthesizer's project itself, with the voices. Version 0.13 made the learning tracks a step of their own in the vocals service. Version 0.12 added signs and marks to corrections, so `corrections.json` says 0.12, and the slides and the main speed to the song file and the vocal settings. Version 0.11 lets the vocals service say which synthesizer it found, or why the app cannot work with it. Version 0.10 added `verse` to corrections. Version 0.9 added the vocals service at the end of this page. The other files have not changed since and say 0.8 or less.
 
 Each JSON file except the vocal settings names the score it describes by its SHA-256.
 
@@ -188,6 +188,8 @@ The app hands a song to the voice synthesizer and gets the sung tracks back over
 | `POST /api/vocals/voices` with JSON such as `{"T": "Kevin 2"}` as the body | 200 and `vocals-service.schema.json`. Chooses the voice of some singers, for this song and the next ones. 422 when a voice is not among `known` |
 | `POST /api/vocals/voices/project` with a project of the synthesizer as the body | 200 and the same. Learns the voices that its tracks use. 422 when there are none |
 | `GET /api/vocals/handoffs/<id>` | 200 and the handoff. The app asks every second or two |
+| `POST /api/vocals/handoffs/<id>/sing` | 202 and the handoff with `singing`. The synthesizer's plugin sings all parts by itself, with the chosen voices, and the recordings go into the export folder. 409 while it sings, and 422 when a singer has no voice or there is no plugin |
+| `POST /api/vocals/handoffs/<id>/stop` | 200 and the handoff. Ends the plugin's singing |
 | `POST /api/vocals/handoffs/<id>/recordings?fileName=<name>` with an audio file as the body | 204. For an export that the person saved elsewhere |
 | `GET /api/vocals/handoffs/<id>/tracks` and `/tracks/<name>` | The names of the files for `vocals/tracks/` in the project, and each file. 404 before `revision` is 1 |
 | `POST /api/vocals/open/<what>` | 204. Opens `exports`, `learning`, `scripts`, `starter` or `song` on the person's computer. `song` first writes a finished project of the song that was sent, with the chosen voices, and answers 422 when a singer has none. `learning?title=<title>` opens the learning tracks of that song |

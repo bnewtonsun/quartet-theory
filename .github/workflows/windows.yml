@@ -1,0 +1,139 @@
+# Runs the packed app, and the singing with a stand-in for the Synthesizer V plugin, on real Windows PCs.
+name: Windows
+on:
+  push:
+    paths: ["vocals/host/**", "vocals/*", "app/serve.py", "reader/service.py", "reader/windows/**", ".github/workflows/windows.yml"]
+permissions:
+  contents: read
+jobs:
+  plugin:  # builds the library that lets the Synthesizer V plugin sing, and lets a stand-in for that plugin sing with it
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - name: Build both
+        shell: pwsh
+        run: |
+          git clone --quiet --depth 1 --branch 7.0.12 https://github.com/juce-framework/JUCE.git C:/juce
+          cmake -S vocals/host -B C:/host -DJUCE_MODULES=C:/juce/modules
+          cmake --build C:/host --config Release --parallel
+          cmake -S vocals/host/standin -B C:/standin -DJUCE_MODULES=C:/juce/modules
+          cmake --build C:/standin --config Release --parallel
+      - uses: actions/upload-artifact@v4
+        with: { name: singing_host, path: C:/host/singing_host.dll, retention-days: 7 }
+      - name: Sing with it
+        shell: pwsh
+        run: |
+          pip install --quiet -r vocals/requirements.txt -r contract/requirements.txt
+          $env:SINGING_PLUGIN = "C:/standin/Pretend.vst3"
+          $env:SINGING_HOST = "C:/host/singing_host.dll"
+          python -m pytest -q -rP vocals/test_sing_with_plugin.py
+          if ($LASTEXITCODE -ne 0) { throw "The new library does not work." }
+          # The one that goes into the app has to be built from this source, and has to work as well.
+          $env:SINGING_HOST = "vocals/host/singing_host.dll"
+          python vocals/host/check.py
+          if ($LASTEXITCODE -ne 0) { throw "The library in the repository is not built from this source." }
+          python -m pytest -q vocals/test_sing_with_plugin.py
+          if ($LASTEXITCODE -ne 0) { throw "The library in the repository does not work." }
+          $left = Get-CimInstance Win32_Process -Filter "Name = 'python.exe'" | Where-Object CommandLine -like "*sing_with_plugin.py*"
+          if ($left) { throw "Something is still running: $($left.CommandLine)" }
+  tracks:  # a song is sent, exported by a stand-in, mixed and turned into the 17 learning tracks
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: |
+          pip install --quiet -r vocals/requirements.txt -r contract/requirements.txt
+          python -m pytest -q vocals/test_service.py vocals/test_learning_tracks.py
+  app:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Build and pack the app, and an earlier version
+        shell: pwsh
+        run: |
+          cd app
+          npm ci
+          npx vite build
+          cd ..
+          python reader/windows/package.py app/dist C:/new.zip
+          Expand-Archive C:/new.zip C:/new
+          # The public repository does not have the version of 2026-12-24. There, its first commit takes that place.
+          $before = "350d6de"
+          git cat-file -e "$before^{commit}" 2>$null
+          if ($LASTEXITCODE -ne 0) { $before = git rev-list --max-parents=0 HEAD | Select-Object -Last 1 }
+          "The earlier version is $before."
+          git worktree add C:/before $before
+          python C:/before/reader/windows/package.py app/dist C:/old.zip
+          Expand-Archive C:/old.zip C:/old
+      - name: Start the old version, then the new one, then the new one again
+        shell: powershell
+        run: |
+          function Start-App($name, $more) {
+            $folder = (Get-ChildItem "C:/$name" -Directory).FullName
+            Start-Process powershell -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$folder\reader\windows\start.ps1`" $more" -RedirectStandardOutput "C:/$name$more.txt" -RedirectStandardError "C:/$name$more-errors.txt" -PassThru
+          }
+          function Get-App($path) { try { Invoke-RestMethod "http://localhost:8765$path" -TimeoutSec 5 } catch { $null } }
+          $old = Start-App "old" ""
+          for ($i = 0; $i -lt 200 -and -not (Get-App "/api/reader"); $i++) { Start-Sleep 3 }
+          Get-Content C:/old*.txt
+          if (-not (Get-App "/api/vocals").folders) { throw "The old version's vocals service does not answer." }
+          $new = Start-App "new" "-Replace"
+          for ($i = 0; $i -lt 60 -and -not (Get-App "/api/app"); $i++) { Start-Sleep 2 }
+          Get-Content C:/new*.txt
+          Get-App "/api/app" | ConvertTo-Json
+          Get-App "/api/vocals" | ConvertTo-Json -Depth 5
+          if (-not (Get-App "/api/app").singing) { throw "The new version did not take over with its vocals service." }
+          # The learning tracks of a song from earlier are found, and their folder opens.
+          $tracks = "$env:USERPROFILE/Barbershop/Learning tracks/Aura Lee"
+          New-Item -ItemType Directory -Force $tracks | Out-Null
+          1..17 | ForEach-Object { Set-Content "$tracks/$_.mp3" "x" }
+          if ((Get-App "/api/vocals?title=Aura%20Lee").learning.count -ne 17) { throw "The learning tracks were not found." }
+          Invoke-RestMethod "http://localhost:8765/api/vocals/open/learning?title=Aura%20Lee" -Method Post
+          Start-Sleep 5
+          $folders = @((New-Object -ComObject Shell.Application).Windows() | ForEach-Object { $_.LocationURL })
+          "Open folders: $folders"
+          if (-not ($folders -like "*Learning%20tracks/Aura%20Lee")) { throw "The folder did not open." }
+          $again = Start-App "new" ""
+          if (-not $again.WaitForExit(60000)) { throw "Starting the same version twice did not end." }
+          Get-Content C:/new.txt
+          Invoke-RestMethod http://localhost:8765/api/app/stop -Method Post
+          if (-not $new.WaitForExit(20000)) { throw "The app did not stop when asked." }
+      - name: Look for Synthesizer V where it is missing, unlisted, new enough and too old
+        shell: powershell
+        run: |
+          Set-Location "C:/new/Quartet Theory/vocals"
+          function Look($what) {
+            $said = python -c "import find_studio, json; f = find_studio.find_studio(); print((f['problem'] or {}).get('code') or f['version'] or 'no version')"
+            "$what`: $said"
+            $script:said = $said
+          }
+          Look "not installed"; if ($said -ne "missing") { throw "wrong" }
+          $folder = "C:/Program Files/Synthesizer V Studio 2 Pro"
+          New-Item -ItemType Directory $folder | Out-Null
+          Copy-Item C:/Windows/System32/notepad.exe "$folder/synthv-studio.exe"
+          python -c "import find_studio; v = find_studio.file_version(r'C:/Windows/System32/notepad.exe'); print(v); assert v.startswith('10.0')"
+          Look "not in the list of programs"; if ($said -ne "no version") { throw "wrong" }
+          $key = "HKLM:/SOFTWARE/Microsoft/Windows/CurrentVersion/Uninstall/SynthV2Test"
+          New-Item $key | Out-Null
+          Set-ItemProperty $key DisplayName "Synthesizer V Studio 2 Pro"
+          Set-ItemProperty $key InstallLocation "C:\Program Files\Synthesizer V Studio 2 Pro\"
+          Set-ItemProperty $key DisplayVersion "2.3.1"
+          Look "installed"; if ($said -ne "2.3.1") { throw "wrong" }
+          Remove-Item "$folder/synthv-studio.exe"
+          Add-Type -TypeDefinition 'class Waits { static void Main() { System.Threading.Thread.Sleep(30000); } }' -OutputAssembly "$folder/synthv-studio.exe" -OutputType ConsoleApplication
+          Set-Content "C:/A song.svp" "{}"
+          & "$env:LOCALAPPDATA/BarbershopReader/tools/env/Scripts/python.exe" -c "import pathlib, service; service.open_project(pathlib.Path(r'C:/A song.svp'))"
+          if ($LASTEXITCODE -ne 0) { throw "The project could not be opened." }
+          Start-Sleep 3
+          $used = @(Get-CimInstance Win32_Process -Filter "Name = 'synthv-studio.exe'")
+          "Opened with: $($used.CommandLine)"
+          if (-not ("$($used.CommandLine)" -like "*Studio 2 Pro*A song.svp*")) { throw "The project was not opened with Synthesizer V Studio 2." }
+          $used | ForEach-Object { Stop-Process -Id $_.ProcessId }
+          Set-ItemProperty $key DisplayVersion "2.0.4"
+          Look "an old version"; if ($said -ne "too-old") { throw "wrong" }

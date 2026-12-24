@@ -1,5 +1,24 @@
 [
   {
+    "version": "0.11",
+    "date": "2026-12-24",
+    "title": "The plugin finishes its songs",
+    "changes": [
+      "The Synthesizer V plugin no longer sings the same part over and over until the app gives up. The app now takes the singing as soon as it is complete.",
+      "Each singer has a progress bar of their own that fills once.",
+      "If a note stays silent, the singing is kept, and the Sing tab says where to listen, under \"About how it is sung\"."
+    ]
+  },
+  {
+    "version": "0.10",
+    "date": "2026-12-24",
+    "title": "Singing without leaving the app",
+    "changes": [
+      "New to try: under Settings, let the Synthesizer V plugin sing. The app then makes the four voices by itself, without opening the program or exporting. The other way stays, and is still the one that is set.",
+      "The app looks for the English voices you have installed in Synthesizer V and offers them for each part. If one is missing, add a project that uses it."
+    ]
+  },
+  {
     "version": "0.9",
     "date": "2026-12-24",
     "title": "Quartet Theory",
