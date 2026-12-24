@@ -21,8 +21,16 @@ jobs:
           python desktop/store/build.py app/dist C:/package
           if ($LASTEXITCODE -ne 0) { throw "Building did not work." }
           $kit = Get-ChildItem "C:/Program Files (x86)/Windows Kits/10/bin/10.*/x64/makeappx.exe" | Sort-Object FullName | Select-Object -Last 1
-          & $kit pack /d C:/package /p C:/app.msix /o
+          python desktop/store/pack.py C:/package C:/app.msix
           if ($LASTEXITCODE -ne 0) { throw "Packing did not work." }
+          # Microsoft's own tool has to accept the package, and has to find the same files in it.
+          & $kit unpack /p C:/app.msix /d C:/unpacked /o | Select-Object -Last 3
+          if ($LASTEXITCODE -ne 0) { throw "makeappx does not accept the package." }
+          Push-Location C:/package; $before = Get-ChildItem -Recurse -File | ForEach-Object { "$(Resolve-Path $_ -Relative) $((Get-FileHash $_).Hash)" }; Pop-Location
+          Push-Location C:/unpacked; $after = Get-ChildItem -Recurse -File -Exclude AppxBlockMap.xml, "[[]Content_Types[]].xml" | ForEach-Object { "$(Resolve-Path $_ -Relative) $((Get-FileHash $_).Hash)" }; Pop-Location
+          $different = Compare-Object $before $after
+          if ($different) { $different; throw "The package does not hold the same files." }
+          "$($after.Count) files are the same after unpacking."
           # The Store signs what is uploaded, so the copy for it stays unsigned. The test copy gets a certificate for this PC only.
           Copy-Item C:/app.msix "C:/Quartet Theory for the Store.msix"
           $identity = ([xml](Get-Content C:/package/AppxManifest.xml -Raw)).Package.Identity

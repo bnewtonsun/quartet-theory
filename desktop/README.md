@@ -25,7 +25,8 @@ downloads and opens it.
 
 ## Microsoft Store
 
-`python desktop/store/build.py app/dist <new folder>` makes the folder that `makeappx` turns into a Store package. `.github/workflows/store.yml`
+`python desktop/store/build.py app/dist <new folder>` makes the folder, and `python desktop/store/pack.py <that folder> <file>.msix`
+turns it into a Store package. `.github/workflows/store.yml`
 tests one, signed only for the test PC. Nothing has been sent to the Store. The Store
 version keeps its reading parts and settings in `%LOCALAPPDATA%\Packages\<its name>\LocalCache\Data`, which Windows removes with the app.
 
