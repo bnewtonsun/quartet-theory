@@ -72,6 +72,38 @@ jobs:
         run: |
           desktop/test/plugin.ps1 "$env:LOCALAPPDATA/Programs/Barbershop Chords/Barbershop.exe"
           Get-Process Barbershop | ForEach-Object { $_.CloseMainWindow() | Out-Null; $_.WaitForExit(20000) | Out-Null }
+      - name: Update an older version, also while something still uses it
+        shell: powershell
+        run: |
+          $folder = "$env:LOCALAPPDATA/Programs/Barbershop Chords"
+          $new = Get-Content "$folder/app/build.txt"
+          function Install { (Start-Process "./Quartet Theory Setup.exe" -ArgumentList "/S" -Wait -PassThru).ExitCode }
+          function Set-Old {
+            Set-Content "$folder/app/build.txt" "an older version"
+            Set-Content "$folder/app/dist/index.html" "an older page"
+            Set-Content "$folder/app/only in the older version.txt" "old"
+          }
+          foreach ($used in "app/dist/index.html", "vocals/service.py") {
+            Set-Old
+            $open = [IO.File]::Open("$folder/$used", "Open", "Read", "Read")
+            $code = Install
+            $open.Close()
+            if ($code -ne 3) { throw "With $used in use, the installer gave $code instead of 3." }
+            if ((Get-Content "$folder/app/build.txt") -ne "an older version" -or -not (Test-Path "$folder/vocals/service.py")) { throw "The older version was changed although $used was in use." }
+            if (Get-ChildItem $folder -Filter "*.old") { throw "Folders were left aside." }
+          }
+          # A hidden copy of the older version that was left running does not keep its files open.
+          $env:BARBERSHOP_DATA = "$env:LOCALAPPDATA/BarbershopReader"
+          $left = Start-Process "$env:BARBERSHOP_DATA/tools/env/Scripts/python.exe" -ArgumentList "`"$folder/app/serve.py`" --pages `"$folder/app/dist`" --port 8765" -WorkingDirectory $folder -WindowStyle Hidden -PassThru
+          for ($i = 0; $i -lt 60; $i++) { try { $page = Invoke-RestMethod "http://127.0.0.1:8765/" -TimeoutSec 5; break } catch { Start-Sleep 1 } }
+          if ("$page" -notlike "*an older page*") { throw "The older version did not run." }
+          $code = Install
+          Write-Host "With a hidden copy still running, the installer gave $code."
+          cmd /c "taskkill /PID $($left.Id) /T /F >nul 2>&1"
+          if ($code -ne 0) { throw "The update did not work." }
+          if ((Get-Content "$folder/app/build.txt") -ne $new) { throw "The older version is still there." }
+          if (Test-Path "$folder/app/only in the older version.txt") { throw "A file of the older version is still there." }
+          if (Get-ChildItem $folder -Filter "*.old") { throw "Folders were left aside." }
       - name: Install over it, then uninstall
         shell: powershell
         run: |

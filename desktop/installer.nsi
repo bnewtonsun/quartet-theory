@@ -1,4 +1,4 @@
-; The installer. desktop/build.py runs makensis with VERSION, NUMBER (four parts), FILES and TARGET.
+; The installer. desktop/build.py runs makensis with VERSION, NUMBER (four parts), BUILD (what app/build.txt says), FILES and TARGET.
 ; It installs for one person, so it needs no administrator rights.
 Unicode true
 SetCompressor /SOLID lzma
@@ -18,6 +18,7 @@ OutFile "${TARGET}"
 InstallDir "$LOCALAPPDATA\Programs\${OLD}"
 RequestExecutionLevel user
 ManifestDPIAware true
+AllowSkipFiles off  ; a version with some files of another one is worse than none
 BrandingText "${APP} ${VERSION}"
 VIProductVersion "${NUMBER}"
 VIAddVersionKey ProductName "${APP}"
@@ -53,12 +54,33 @@ VIAddVersionKey LegalCopyright "AGPL-3.0-or-later"
   ${Loop}
 !macroend
 
+; Moves a folder of the version that is there out of the way. Windows refuses that as long as a program uses anything in it, so
+; an old version is either replaced as a whole or stays as it was.
+!macro SetAside NAME
+  RMDir /r "$INSTDIR\${NAME}.old"
+  ${If} ${FileExists} "$INSTDIR\${NAME}\*.*"
+    ClearErrors
+    Rename "$INSTDIR\${NAME}" "$INSTDIR\${NAME}.old"
+    ${If} ${Errors}
+      StrCpy $1 "${NAME}"
+    ${EndIf}
+  ${EndIf}
+!macroend
+
+!macro PutBack NAME
+  ${If} ${FileExists} "$INSTDIR\${NAME}.old\*.*"
+    Rename "$INSTDIR\${NAME}.old" "$INSTDIR\${NAME}"
+  ${EndIf}
+!macroend
+
 ; Only what the installer put there. The folder is the app's own, but a person may have saved a song in it.
 !macro RemoveFiles
   RMDir /r "$INSTDIR\app"
   RMDir /r "$INSTDIR\reader"
   RMDir /r "$INSTDIR\vocals"
   RMDir /r "$INSTDIR\contract"
+  RMDir /r "$INSTDIR\app.old"
+  RMDir /r "$INSTDIR\vocals.old"
   Delete "$INSTDIR\Barbershop.exe"
   Delete "$INSTDIR\Barbershop.exe.config"
   Delete "$INSTDIR\Microsoft.Web.WebView2.Core.dll"
@@ -79,9 +101,37 @@ Function un.onInit
 FunctionEnd
 
 Section
+  ${Do}
+    StrCpy $1 ""
+    !insertmacro SetAside "vocals"
+    ${If} $1 == ""
+      !insertmacro SetAside "app"
+    ${EndIf}
+    ${If} $1 == ""
+      ${Break}
+    ${EndIf}
+    !insertmacro PutBack "app"
+    !insertmacro PutBack "vocals"
+    DetailPrint "Something still uses the folder $1."
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "The version of ${APP} that is on this PC could not be replaced, because something still uses its files. Nothing was changed.$\r$\n$\r$\nWait a moment and choose Retry. If that does not help, choose Cancel, restart the PC and run this installer again before you open the app." /SD IDCANCEL IDRETRY +3
+    SetErrorLevel 3
+    Quit
+  ${Loop}
   !insertmacro RemoveFiles
   SetOutPath "$INSTDIR"
   File /r "${FILES}/*"
+  ; What is on the disk now, whatever Windows or a virus scanner said while it was written.
+  ClearErrors
+  FileOpen $2 "$INSTDIR\app\build.txt" r
+  FileRead $2 $3
+  FileClose $2
+  ${If} ${Errors}
+  ${OrIf} $3 != "${BUILD}$\n"
+  ${OrIfNot} ${FileExists} "$INSTDIR\Barbershop.exe"
+    MessageBox MB_OK|MB_ICONSTOP "${APP} ${VERSION} was not installed completely. A virus scanner may have stopped it. Restart the PC, then run this installer again." /SD IDOK
+    SetErrorLevel 4
+    Quit
+  ${EndIf}
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   Delete "$SMPROGRAMS\${OLD}.lnk"
   Delete "$DESKTOP\${OLD}.lnk"

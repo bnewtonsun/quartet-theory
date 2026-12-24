@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.12",
+    "date": null,
+    "title": "Updates that say when they fail",
+    "changes": [
+      "The installer now makes sure that the old version was really replaced. If something still uses its files, it says so and changes nothing, instead of finishing as if all went well."
+    ]
+  },
+  {
     "version": "0.11",
     "date": "2026-12-24",
     "title": "The plugin finishes its songs",

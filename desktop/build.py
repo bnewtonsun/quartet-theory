@@ -25,7 +25,7 @@ def assemble(pages, files, work):
     for name, source in contents.items():
         (files / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, files / name)
-    (files / "app/build.txt").write_text(package.build_name(contents) + "\n", encoding="utf-8")
+    (files / "app/build.txt").write_text(package.build_name(contents) + "\n", encoding="utf-8", newline="\n")
     subprocess.run(["dotnet", "build", str(HERE / "Barbershop.csproj"), "-c", "Release", "--nologo", "-v", "quiet", "-o", str(work / "program"),
                     f"-p:Version={'.'.join(parts[:3])}", f"-p:FileVersion={'.'.join(parts)}", f"-p:InformationalVersion={number}"], check=True)
     for name in PROGRAM: shutil.copy(work / "program" / name, files)
@@ -38,7 +38,7 @@ def build(pages, target):
         files = pathlib.Path(work) / "files"
         number, parts = assemble(pages, files, pathlib.Path(work))
         makensis = shutil.which("makensis") or r"C:\Program Files (x86)\NSIS\makensis.exe"
-        values = dict(VERSION=number, NUMBER=".".join(parts), FILES=files, ICON=HERE / "barbershop.ico", TARGET=pathlib.Path(target).resolve())
+        values = dict(VERSION=number, NUMBER=".".join(parts), BUILD=(files / "app/build.txt").read_text(encoding="utf-8").strip(), FILES=files, ICON=HERE / "barbershop.ico", TARGET=pathlib.Path(target).resolve())
         subprocess.run([makensis, "-V2", "-WX", "-INPUTCHARSET", "UTF8", *(f"-D{k}={v}" for k, v in values.items()), str(HERE / "installer.nsi")], check=True)
 
 
