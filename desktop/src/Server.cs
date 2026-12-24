@@ -6,6 +6,7 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
 
@@ -31,6 +32,7 @@ class Server
     static readonly string Local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     /// <summary>Where the downloaded parts and the settings are. A Store app has a folder of its own, which Windows removes together with it.</summary>
     public static readonly string Data = StorePackage() is { } package ? Path.Combine(Local, "Packages", package, "LocalCache", "Data") : Path.Combine(Local, "BarbershopReader");
+    static readonly string Python = Path.Combine(Data, @"tools\env\Scripts\python.exe");
     static readonly string Log = Path.Combine(Data, "desktop-log.txt");
 
     Process? process, setup;
@@ -41,6 +43,8 @@ class Server
     /// <summary>Installs or updates the music reading parts when that is needed.</summary>
     public async Task Prepare(Action<string> tell)
     {
+        // Almost every start: there is nothing to install and no other copy to close, so no script has to run.
+        if (IsFree(Ports[0]) && await Task.Run(IsInstalled)) return;
         var said = new List<string>();
         var script = Path.Combine(Program, @"reader\windows\start.ps1");
         var powershell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
@@ -68,13 +72,22 @@ class Server
         lock (said) throw new StartProblem("The app could not be set up. Check the internet connection, then try again. If it keeps happening, copy the text below and send it on.", string.Join("\n", said));
     }
 
+    /// <summary>Whether start.ps1 finished installing exactly what this version needs. It notes the hash of its list at the end.</summary>
+    static bool IsInstalled()
+    {
+        var done = Path.Combine(Data, @"tools\installed.txt");
+        if (!File.Exists(done) || !File.Exists(Python)) return false;
+        using var list = File.OpenRead(Path.Combine(Program, @"reader\windows\requirements.lock"));
+        using var sha = SHA256.Create();
+        return File.ReadAllText(done).Trim().Equals(BitConverter.ToString(sha.ComputeHash(list)).Replace("-", ""), StringComparison.OrdinalIgnoreCase);
+    }
+
     public async Task Start(Action<string> tell)
     {
         var told = false;
         var port = Array.Find(Ports, IsFree);
         if (port == 0) throw new StartProblem("The app could not start, because other programs use all the connections it needs. Restarting the computer usually helps.");
-        var python = Path.Combine(Data, @"tools\env\Scripts\python.exe");
-        process = Hidden(python, $"-X utf8 -u \"{Path.Combine(Program, @"app\serve.py")}\" --pages \"{Path.Combine(Program, @"app\dist")}\" --port {port} --tied");
+        process = Hidden(Python, $"-X utf8 -u \"{Path.Combine(Program, @"app\serve.py")}\" --pages \"{Path.Combine(Program, @"app\dist")}\" --port {port} --tied");
         Directory.CreateDirectory(Data);
         var log = TextWriter.Synchronized(new StreamWriter(Log, false, new UTF8Encoding(false)) { AutoFlush = true });
         process.OutputDataReceived += (_, e) => { if (e.Data != null) log.WriteLine(e.Data); };

@@ -4,6 +4,7 @@ The app in a window of its own on Windows: no browser tab, no black window. `Bar
 `app/` through WebView2, the browser part that belongs to Windows, and runs `app/serve.py` out of sight. It holds no music logic.
 
 - The first start installs the same reading parts as the ZIP version, in the same folder, with `reader/windows/start.ps1 -SetupOnly`.
+  Later starts skip that script, unless the list of parts changed or something else uses the app's address.
   Its lines appear in the window.
 - It uses the ZIP version's address, and asks before it closes a copy that is already running. Two at once would mix up the songs
   sent to Synthesizer V.

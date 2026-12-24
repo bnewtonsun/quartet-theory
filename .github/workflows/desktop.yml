@@ -72,6 +72,19 @@ jobs:
         run: |
           desktop/test/plugin.ps1 "$env:LOCALAPPDATA/Programs/Barbershop Chords/Barbershop.exe"
           Get-Process Barbershop | ForEach-Object { $_.CloseMainWindow() | Out-Null; $_.WaitForExit(20000) | Out-Null }
+      - name: Start again without the setup script
+        shell: powershell
+        run: |
+          $script = "$env:LOCALAPPDATA/Programs/Barbershop Chords/reader/windows/start.ps1"
+          Rename-Item $script "start.away"  # a start that needs it would now fail
+          $app = Start-Process "$env:LOCALAPPDATA/Programs/Barbershop Chords/Barbershop.exe" -PassThru
+          $build = $null
+          for ($i = 0; $i -lt 60 -and -not $build; $i++) { try { $build = (Invoke-RestMethod "http://127.0.0.1:8765/api/app" -TimeoutSec 5).build } catch { Start-Sleep 1 } }
+          $app.CloseMainWindow() | Out-Null
+          if (-not $app.WaitForExit(20000)) { throw "The app did not close." }
+          Rename-Item "$env:LOCALAPPDATA/Programs/Barbershop Chords/reader/windows/start.away" "start.ps1"
+          if (-not $build) { throw "The app did not start without the script." }
+          Write-Host "Started $build without the script."
       - name: Update an older version, also while something still uses it
         shell: powershell
         run: |
