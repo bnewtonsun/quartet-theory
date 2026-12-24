@@ -1,0 +1,79 @@
+# Viewer
+
+Draws the score with chord names and note numbers, plays it, explains each chord, and lets a person settle doubtful notes.
+It works out no music theory: names, numbers and moves come from `analysis.json`, through a function that the host passes in.
+`app/` shows how to mount it.
+
+```sh
+npm install
+npm test
+npm run typecheck
+```
+
+## What it opens
+
+- A saved project (`.barbershop`), which is a zip file.
+- The reader's `score.musicxml` and `reading.json`, together with the original PDF.
+- Any MusicXML file, also compressed.
+- A PDF or a picture of a page, when the host passes in `readPages`. `app/` connects that to the reader service.
+
+## What it saves
+
+| File | Contents |
+| --- | --- |
+| Project | `score.musicxml` as the reader wrote it, `reading.json`, `corrections.json`, `original.pdf` (or `.png`, `.jpg`), and the corrected score with its analysis in `corrected/`. Entries from other programs are kept |
+| Original pages with chords | The original PDF with names and numbers written on it. Nothing printed is moved, covered or removed |
+| Clean new copy | The music drawn again, with the title, credits, copyright and notes |
+| MusicXML and MIDI | The corrected score. MIDI has one track for each part, with the words |
+
+`corrections.json` and `reading.json` describe the original score, and `corrected/analysis.json` describes the corrected one.
+Each file names its score by hash.
+
+## How it is put together
+
+| File | Job |
+| --- | --- |
+| `ui.ts` | The screen. Rebuilds everything after a correction |
+| `score.ts`, `performance.ts` | Read the score and time the notes |
+| `signs.ts` | Repeats, segno and coda, tempo and loudness: what is printed and what it does. Follows `contract/performance.json` |
+| `edits.ts`, `relay.ts` | Apply corrections. `relay.ts` lays a measure out again when a note is added or changes singer |
+| `review.ts` | Lists what is worth checking, and records decisions |
+| `engrave.ts`, `circle.ts` | Draw the score and the circle of fifths |
+| `check.ts` | The dialogs of the optional AI check, shown when the host passes in `checkPages` |
+| `player.ts` | Sampled sound, and the sung tracks |
+| `tracks.ts` | Where each note is in the sung tracks that `vocals/` adds to a project |
+| `sing.ts` | The optional steps for Synthesizer V, shown when the host passes in `singSongs`, its service has found Synthesizer V and the person has not switched them off |
+| `voice.ts`, `cut.ts`, `speech.ts` | The spoken explanation |
+| `pdf.ts`, `midi.ts`, `project.ts`, `pages.ts` | Files in and out |
+
+## The voice
+
+"Explain aloud" plays recordings of the Kokoro voice "Heart". Making speech in the browser took longer than saying it, so
+`tools/voice` recorded every phrase that an explanation can hold, and `cut.ts` finds the longest phrases that make up a sentence.
+A sentence with a word that was never recorded is read by the computer's own voice.
+`app/test/voice.test.ts` fails when the analyzer says something new. Add it to `tools/voice/phrases.mjs`, then run
+`npm install && npm run record` there. A full recording takes about 40 minutes.
+
+## Sung tracks
+
+A project with `vocals/tracks/` gets a fourth sound, "Sung tracks". All tracks run on one clock at their own tempo, and a click
+on a note plays that singer's syllable. With "Hear" off, the balance is taken out of the singing again.
+
+## Limits
+
+- Chord names can be changed only when the host passes in `chordNames`, the names that the analyzer knows. Keys cannot be changed.
+- Two singers can exchange notes only when both notes start together and last equally long.
+- A fermata is held 1.8 times as long as written, and the notes under it are not shaped in any other way.
+- What "rit.", "freely" or "f" do in numbers is an estimate, in `contract/performance.json`. "Marks" switches it off.
+
+## Made with
+
+[Verovio](https://www.verovio.org) (LGPL-3.0), [pdf.js](https://mozilla.github.io/pdf.js/) (Apache-2.0),
+[pdf-lib](https://github.com/cantoo-scribe/pdf-lib), [jsPDF](https://github.com/parallax/jsPDF),
+[svg2pdf.js](https://github.com/yWorks/svg2pdf.js) and [fflate](https://github.com/101arrowz/fflate) (MIT).
+Voice: recorded with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache-2.0).
+Sounds: [FluidR3_GM](https://github.com/gleitz/midi-js-soundfonts), CC BY 3.0, made louder and shorter. Label font: a
+renamed subset of [Andika](https://software.sil.org/andika/), SIL Open Font License.
+
+The example in `app/` is Aura Lee (George R. Poulton, 1861, public domain) in a setting written for this project. The page
+was made to look scanned and then read by `reader/`, so its doubtful notes and its mistakes are real ones.

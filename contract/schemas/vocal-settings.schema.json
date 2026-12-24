@@ -1,0 +1,338 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Vocal settings",
+  "description": "What a person chose for the sung tracks. Kept in a project as vocals/settings.json, apart from the score. Everything is optional.",
+  "type": "object",
+  "properties": {
+    "contractVersion": {
+      "enum": [
+        "0.7",
+        "0.8",
+        "0.12"
+      ]
+    },
+    "singers": {
+      "type": "object",
+      "description": "The synthesizer voice for each singer id, as a reminder. The person chooses it in the synthesizer.",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "order": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string"
+      },
+      "description": "Every measureId in the order it is sung, when the score's own repeats and jumps are missing or wrong."
+    },
+    "tempo": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Replaces the score's tempo, together with every printed mark that changes the speed. The first counts from the start, wherever it is placed.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "object",
+            "description": "A place in the corrected score.",
+            "properties": {
+              "measureId": {
+                "type": "string"
+              },
+              "offset": {
+                "type": "string",
+                "pattern": "^\\d+(/[1-9]\\d*)?$",
+                "description": "Quarter notes from the start of the measure."
+              }
+            },
+            "required": [
+              "measureId",
+              "offset"
+            ],
+            "additionalProperties": false
+          },
+          "bpm": {
+            "type": "number",
+            "minimum": 10,
+            "maximum": 400,
+            "description": "Quarter notes per minute."
+          }
+        },
+        "required": [
+          "at",
+          "bpm"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "speed": {
+      "type": "number",
+      "minimum": 10,
+      "maximum": 400,
+      "description": "Quarter notes per minute for the main speed of the song. Everything that the marks change keeps its proportion to it. Not used together with tempo."
+    },
+    "followMarks": {
+      "type": "boolean",
+      "description": "False leaves out what printed marks do to the speed and the loudness. Left out means true."
+    },
+    "fermata": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 8,
+      "description": "How many times its written length a fermata lasts."
+    },
+    "breath": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 5,
+      "description": "Seconds of silence where a breath is marked."
+    },
+    "followLevels": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "How much of the chord balance the singers follow. 0 is none and 1 is all of it."
+    },
+    "adjustments": {
+      "type": "array",
+      "description": "Applied in order. Where two set the same thing for a note, the later one wins.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "where": {
+            "type": "object",
+            "properties": {
+              "noteId": {
+                "type": "string",
+                "description": "A note in the corrected score."
+              },
+              "at": {
+                "type": "object",
+                "description": "Every singer's note that starts here.",
+                "properties": {
+                  "measureId": {
+                    "type": "string"
+                  },
+                  "offset": {
+                    "type": "string",
+                    "pattern": "^\\d+(/[1-9]\\d*)?$",
+                    "description": "Quarter notes from the start of the measure."
+                  }
+                },
+                "required": [
+                  "measureId",
+                  "offset"
+                ],
+                "additionalProperties": false
+              },
+              "pass": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Only this time the measure is sung, counted from 1. Left out means every time."
+              },
+              "voice": {
+                "type": "string",
+                "description": "Only this singer."
+              },
+              "word": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Only this word, in capitals or not."
+              },
+              "syllable": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "additionalProperties": false,
+            "minProperties": 1,
+            "description": "Which notes. All the parts given must fit.",
+            "dependentRequired": {
+              "syllable": [
+                "word"
+              ]
+            },
+            "dependentSchemas": {
+              "pass": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "noteId"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "at"
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          "phonemes": {
+            "type": "array",
+            "minItems": 1,
+            "description": "Every sound of the syllable, in order. A sound with neither time is timed by the synthesizer.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "symbol": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "In the synthesizer's own spelling."
+                },
+                "beforeBeat": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 2,
+                  "description": "Seconds before the beat. 0 for the vowel that lands on it."
+                },
+                "beforeEnd": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 10,
+                  "description": "Seconds before the end of the syllable's last note, or before its gap when it has one. Counted the same way whatever follows, so that singers stay together."
+                }
+              },
+              "required": [
+                "symbol"
+              ],
+              "additionalProperties": false,
+              "not": {
+                "required": [
+                  "beforeBeat",
+                  "beforeEnd"
+                ]
+              }
+            }
+          },
+          "cents": {
+            "type": "number",
+            "minimum": -100,
+            "maximum": 100
+          },
+          "loudness": {
+            "type": "number",
+            "minimum": -24,
+            "maximum": 24
+          },
+          "gap": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 5
+          },
+          "phraseEnd": {
+            "type": "boolean",
+            "description": "Whether a phrase ends with this note, where the breath marks and rests in the score say something else."
+          },
+          "skip": {
+            "const": true,
+            "description": "Do not sing this note, such as the second note of a divided part."
+          }
+        },
+        "required": [
+          "where"
+        ],
+        "additionalProperties": false,
+        "minProperties": 2,
+        "dependentSchemas": {
+          "skip": {
+            "properties": {
+              "where": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "noteId"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "at"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "mix": {
+      "type": "object",
+      "properties": {
+        "parts": {
+          "type": "object",
+          "description": "The full mix, by singer id.",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "db": {
+                "type": "number",
+                "minimum": -60,
+                "maximum": 12
+              },
+              "pan": {
+                "type": "number",
+                "minimum": -1,
+                "maximum": 1,
+                "description": "-1 is left, 0 is the center and 1 is right."
+              }
+            },
+            "required": [
+              "db",
+              "pan"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "predominantCut": {
+          "type": "number",
+          "minimum": -60,
+          "maximum": 0,
+          "description": "Decibels taken off the other parts when one part is predominant."
+        },
+        "compressor": {
+          "type": "object",
+          "properties": {
+            "threshold": {
+              "type": "number",
+              "maximum": 0
+            },
+            "ratio": {
+              "type": "number",
+              "minimum": 1
+            },
+            "attack": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Milliseconds."
+            },
+            "release": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Milliseconds."
+            }
+          },
+          "required": [
+            "threshold",
+            "ratio",
+            "attack",
+            "release"
+          ],
+          "additionalProperties": false
+        },
+        "peak": {
+          "type": "number",
+          "maximum": 0,
+          "description": "The loudest moment of a finished track, in decibels."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "contractVersion"
+  ],
+  "additionalProperties": false
+}

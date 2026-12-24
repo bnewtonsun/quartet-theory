@@ -1,0 +1,84 @@
+# What a person would do on the screen, for window.mjs. Prints one line of JSON.
+param([string]$Do, [string]$Title = "", [string]$Text = "", [string]$Button = "")
+$ErrorActionPreference = "Stop"
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public static class Native {
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessageW(IntPtr window, int message, IntPtr more, IntPtr rest);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern int GetWindowThreadProcessId(IntPtr window, out int process);
+    [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr window, int message, IntPtr more, IntPtr rest);
+}
+"@
+$all = [System.Windows.Automation.Condition]::TrueCondition
+$AE = [System.Windows.Automation.AutomationElement]
+function Find($from, $property, $value, $kind) {
+    $wanted = New-Object System.Windows.Automation.PropertyCondition($property, $value)
+    if ($kind) { $wanted = New-Object System.Windows.Automation.AndCondition($wanted, (New-Object System.Windows.Automation.PropertyCondition($AE::ClassNameProperty, $kind))) }
+    $from.FindFirst("Descendants", $wanted)
+}
+
+function Get-Windows { $AE::RootElement.FindAll("Children", $all) | Where-Object { -not $_.Current.IsOffscreen } }
+
+function Wait-Dialog {
+    for ($i = 0; $i -lt 60; $i++) {
+        foreach ($p in Get-Process Barbershop, powershell -ErrorAction SilentlyContinue | Where-Object Id -ne $PID) {
+            foreach ($w in $AE::RootElement.FindAll("Children", (New-Object System.Windows.Automation.PropertyCondition($AE::ProcessIdProperty, $p.Id)))) {
+                if ($w.Current.ClassName -eq "#32770") { return $w }
+                $d = Find $w $AE::ClassNameProperty "#32770"
+                if ($d) { return $d }
+            }
+        }
+        Start-Sleep -Milliseconds 250
+    }
+    throw "No dialog appeared."
+}
+
+switch ($Do) {
+    "windows" {  # every visible window, to see that no black one is among them
+        ConvertTo-Json -Compress @(Get-Windows | ForEach-Object { @{ title = $_.Current.Name; kind = $_.Current.ClassName; program = (Get-Process -Id $_.Current.ProcessId -ErrorAction SilentlyContinue).ProcessName } })
+    }
+    "dialog" {
+        $d = Wait-Dialog
+        $words = @($d.FindAll("Descendants", $all) | Where-Object { $_.Current.ClassName -eq "Static" } | ForEach-Object { $_.Current.Name }) -join " "
+        $title = $d.Current.Name
+        Start-Sleep -Milliseconds 700  # its parts load one after the other
+        if ($Text) {
+            $name = Find $d $AE::AutomationIdProperty "1001" "Edit"
+            $box = [IntPtr]$name.Current.NativeWindowHandle
+            [Native]::SendMessageW($box, 0x00B1, [IntPtr]::Zero, [IntPtr]-1) | Out-Null  # chooses all of the suggested name
+            foreach ($letter in $Text.ToCharArray()) { [Native]::SendMessageW($box, 0x0102, [IntPtr][int]$letter, [IntPtr]::Zero) | Out-Null }  # types over it
+            $typed = try { $name.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value } catch { "unknown" }
+        }
+        # WM_COMMAND, as when the button is pressed: 1 is OK or Save, 2 is Cancel.
+        [Native]::PostMessageW($d.Current.NativeWindowHandle, 0x0111, [IntPtr][int]$Button, [IntPtr]::Zero) | Out-Null
+        ConvertTo-Json -Compress @{ title = $title; words = $words; typed = $typed }
+    }
+    "front" {
+        $id = 0
+        [Native]::GetWindowThreadProcessId([Native]::GetForegroundWindow(), [ref]$id) | Out-Null
+        ConvertTo-Json -Compress @{ program = (Get-Process -Id $id -ErrorAction SilentlyContinue).ProcessName }
+    }
+    "close" {
+        (Get-Process Barbershop).CloseMainWindow() | Out-Null
+        '{}'
+    }
+    "installer" {  # goes through its pages with the button that is Next, Install and Finish in turn; the last one starts the app
+        $setup = Get-Process -Id ([int]$Text)
+        for ($i = 0; $i -lt 60 -and -not $setup.HasExited; $i++) {
+            $setup.Refresh()
+            if ($setup.MainWindowHandle -ne 0) { [Native]::PostMessageW($setup.MainWindowHandle, 0x0111, [IntPtr]1, [IntPtr]::Zero) | Out-Null }
+            Start-Sleep -Seconds 1
+        }
+        ConvertTo-Json -Compress @{ ended = $setup.HasExited; seconds = $i }
+    }
+    "picture" {
+        $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+        $image = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+        $g = [System.Drawing.Graphics]::FromImage($image)
+        $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+        $image.Save($Text, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+        '{}'
+    }
+}

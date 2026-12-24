@@ -1,0 +1,135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Vocals service",
+  "description": "What the vocals service says about itself, so that the app can offer the steps for singing a song.",
+  "type": "object",
+  "properties": {
+    "contractVersion": {
+      "enum": [
+        "0.13"
+      ]
+    },
+    "synthesizer": {
+      "type": "object",
+      "properties": {
+        "found": {
+          "type": "boolean",
+          "description": "Whether the synthesizer is installed on this computer."
+        },
+        "script": {
+          "enum": [
+            "missing",
+            "installed",
+            "ready"
+          ],
+          "description": "missing: not in the scripts folder, or an older one. installed: put there, and not run yet, so the person may have to rescan. ready: it has run."
+        },
+        "scriptsFolder": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string",
+          "description": "Left out when it cannot be read."
+        },
+        "problem": {
+          "type": "object",
+          "description": "Why the app cannot work with it. Left out when it can. The app then hides the steps for singing.",
+          "properties": {
+            "code": {
+              "enum": [
+                "missing",
+                "too-old"
+              ]
+            },
+            "message": {
+              "type": "string",
+              "minLength": 1,
+              "description": "A sentence for the person."
+            }
+          },
+          "required": [
+            "code",
+            "message"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "found",
+        "script"
+      ],
+      "additionalProperties": false
+    },
+    "folders": {
+      "type": "object",
+      "properties": {
+        "exports": {
+          "type": "string",
+          "description": "Where the person exports the voices to."
+        },
+        "learning": {
+          "type": "string",
+          "description": "Where the learning tracks go."
+        },
+        "starter": {
+          "type": "string",
+          "description": "The project that the person may save once with a voice chosen for each singer."
+        }
+      },
+      "required": [
+        "exports",
+        "learning",
+        "starter"
+      ],
+      "additionalProperties": false
+    },
+    "hasStarter": {
+      "type": "boolean"
+    },
+    "learning": {
+      "type": "object",
+      "description": "The learning tracks of the song that the app asked about with `title`: the ones being made now, or all that were made earlier. Left out when there are none.",
+      "properties": {
+        "state": {
+          "enum": [
+            "making",
+            "done",
+            "failed"
+          ]
+        },
+        "folder": {
+          "type": "string",
+          "description": "Where they are or will be, on the person's computer."
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "How many are finished. There are 17."
+        },
+        "problem": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A sentence for the person, when it failed."
+        }
+      },
+      "required": [
+        "state",
+        "folder",
+        "count"
+      ],
+      "additionalProperties": false
+    },
+    "handoff": {
+      "type": "object",
+      "description": "The song that is with the synthesizer now, handoff.schema.json. Left out when there is none."
+    }
+  },
+  "required": [
+    "contractVersion",
+    "synthesizer",
+    "folders",
+    "hasStarter"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,405 @@
+"""Hands songs to Synthesizer V and takes the sung tracks back, for the app. The rules are in contract/README.md under "Vocals service".
+
+It works in the folder Barbershop in the user folder. `app/serve.py` puts it at /api/vocals on the app's own address."""
+import json
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import traceback
+import urllib.parse
+import zipfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from add_tracks import FOLDER, NAMES, SOUNDS, Refused, add  # noqa: E402
+from build_song import build  # noqa: E402
+from find_studio import find_studio  # noqa: E402
+from learning_tracks import PARTS, file_name as safe, make_tracks, recipes  # noqa: E402
+
+CONTRACT = "0.13"
+LOOK_AGAIN = 20  # seconds, since someone may install Synthesizer V while the app is open
+SCRIPT = HERE / "synthv/barbershop-sing.lua"
+SCRIPT_VERSION = int(re.search(r"^local VERSION = (\d+)", SCRIPT.read_text(encoding="utf-8"), re.M)[1])
+REMARKS = {"unknown words": "Not in the dictionary, so perhaps misread on the page. Synthesizer V guesses how to say them"}
+PATHS = {".mp3": "audio/mpeg", ".json": "application/json"}
+MAX_MEGABYTES = 300
+SETTLED, SETTLED_AGAIN = 3, 10  # seconds that the files must stay as they are. Longer when only some of them are new
+SINGER = re.compile(rf"(?<![a-z])({'|'.join(NAMES.values())})(?![a-z])", re.I)
+
+
+class Problem(Exception):
+    """A request that is refused, with a sentence for the person."""
+
+    def __init__(self, status, code, message):
+        super().__init__(message)
+        self.status, self.code = status, code
+
+
+def show(path):
+    """Open a file or folder as a double click would."""
+    if os.name == "nt": os.startfile(path)
+    else: subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def song_code(data):
+    """The code of a song file, worked out as the script does."""
+    code = 7
+    for byte in data: code = (code * 31 + byte) % 10007
+    return code
+
+
+def replace(source, target):
+    """Windows refuses this for a moment while another program reads the file."""
+    for wait in (.1, .3, 1, None):
+        try: return os.replace(source, target)
+        except PermissionError:
+            if wait is None: raise
+            time.sleep(wait)
+
+
+def read_json(path):
+    try: return json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError): return None
+
+
+class Vocals:
+    """One song at a time is with Synthesizer V, because the script reads one song file."""
+
+    def __init__(self, home=None, find=find_studio, opener=show, pause=1.0):
+        self.home = Path(home or Path.home() / "Barbershop")
+        self.exports, self.learning, self.starter = self.home / "Exports", self.home / "Learning tracks", self.home / "Starter.svp"
+        self.private = self.home / "App data"  # the song that was sent, and its finished tracks
+        self.find_studio, self.opener, self.pause = find, opener, pause
+        self.known = (None, 0.0)
+        self.lock, self.seen = threading.RLock(), (None, 0.0)
+        kept = read_json(self.private / "handoff.json")
+        self.handoff = kept if isinstance(kept, dict) and kept.get("contractVersion") in ("0.9", CONTRACT) and (self.private / "song.json").exists() else None
+        if self.handoff:  # the app was closed while it was mixing
+            self.handoff["contractVersion"] = CONTRACT
+            if self.handoff["state"] == "mixing": self.handoff.update(state="waiting", tried=None)
+        self.making = None  # the learning tracks that were asked for last
+        for left in self.private.glob("learning-*"): shutil.rmtree(left, ignore_errors=True)
+        threading.Thread(target=self.watch, daemon=True).start()
+
+    def keep(self):
+        self.private.mkdir(parents=True, exist_ok=True)
+        draft = self.private / "handoff.part"
+        draft.write_text(json.dumps(self.handoff, indent=1), encoding="utf-8")
+        replace(draft, self.private / "handoff.json")
+
+    # The program and the script
+
+    def studio(self):
+        if self.known[0] is None or time.monotonic() - self.known[1] > LOOK_AGAIN: self.known = (self.find_studio(), time.monotonic())
+        return self.known[0]
+
+    def scripts(self): return self.studio()["scripts"]
+
+    def installed(self):
+        """Every copy of the script that Synthesizer V finds, since a person may have put it in a folder of their own."""
+        folder = self.scripts()
+        return sorted(folder.rglob(SCRIPT.name)) if folder and folder.is_dir() else []
+
+    def install(self):
+        folder = self.scripts()
+        if not folder: return
+        for target in self.installed() or [folder / SCRIPT.name]:
+            if target.exists() and target.read_bytes() == SCRIPT.read_bytes(): continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(SCRIPT, target)
+
+    def learned(self, title):
+        """The learning tracks of a song: the ones being made, or all that were made earlier. None when there are none."""
+        with self.lock:
+            if self.making and title and safe(self.making["title"]) == safe(title) and self.making["state"] != "done":
+                return {k: v for k, v in self.making.items() if k != "title"}
+        folder = self.learning / safe(title)
+        count = len(list(folder.glob("*.mp3"))) if title and folder.is_dir() else 0
+        return dict(state="done", folder=str(folder), count=count) if count >= len(recipes()) else None
+
+    def about(self, title=""):
+        studio, receipt, copies = self.studio(), read_json(self.home / "received.json") or {}, self.installed()
+        new = SCRIPT.read_bytes()
+        script = "missing" if not copies or any(c.read_bytes() != new for c in copies) else "ready" if receipt.get("script") == SCRIPT_VERSION else "installed"
+        learned = self.learned(title)
+        more = {"version": studio["version"], "problem": studio["problem"], "scriptsFolder": studio["scripts"] and str(studio["scripts"])}
+        return dict(contractVersion=CONTRACT, synthesizer=dict(found=studio["found"], script=script, **{k: v for k, v in more.items() if v}),
+                    folders=dict(exports=str(self.exports), learning=str(self.learning), starter=str(self.starter)), hasStarter=self.starter.exists(),
+                    **({"learning": learned} if learned else {}), **({"handoff": self.public()} if self.handoff else {}))
+
+    def set_up(self):
+        for folder in (self.home, self.exports, self.learning): folder.mkdir(parents=True, exist_ok=True)
+        try: self.install()
+        except OSError as e: raise Problem(500, "internal", f"The script could not be put into the scripts folder of Synthesizer V: {e.strerror or e}.")
+        return self.about()
+
+    # Sending a song
+
+    def public(self):
+        h, receipt = self.handoff, read_json(self.home / "received.json") or {}
+        out = {k: h[k] for k in ("contractVersion", "id", "title", "scoreSha256", "state", "voices", "found", "remarks", "revision", "problem") if k in h}
+        # Synthesizer V may have run an older song file, or the script from before receipts, so tracks also count as an arrival.
+        return out | dict(received=receipt.get("code") == h["code"] or h["state"] in ("mixing", "done"))
+
+    def send(self, project, title):
+        """`project` is a file that this may move away."""
+        self.set_up()
+        work = self.private / f"new-{secrets.token_hex(4)}"
+        work.mkdir(parents=True)
+        try:
+            os.replace(project, work / "project.barbershop")
+            try: problems, report = build(work / "project.barbershop", work / "song.json")
+            except (Exception, SystemExit):
+                traceback.print_exc()
+                raise Problem(422, "not-singable", "This song could not be prepared for singing. Check the notes that are marked as doubtful, then try again.")
+            if problems:
+                print("\n".join(problems), file=sys.stderr)
+                raise Problem(422, "not-singable", f"This song could not be prepared for singing. {problems[0]}")
+            data = (work / "song.json").read_bytes()
+            song = json.loads(data)
+            with self.lock:
+                for name in ("project.barbershop", "song.json"): replace(work / name, self.private / name)
+                for old in self.private.glob("tracks-*"): shutil.rmtree(old, ignore_errors=True)
+                self.handoff = dict(contractVersion=CONTRACT, id=secrets.token_urlsafe(16), title=title, scoreSha256=song["scoreSha256"], state="waiting",
+                                    voices=[p["voice"] for p in song["parts"]], found=[], revision=0, sent=time.time(), code=song_code(data), tried=None,
+                                    remarks=[f"{REMARKS.get(what) or what[0].upper() + what[1:]}: {', '.join(items)}." for what, items in report.items()])
+                self.keep()
+                (self.home / "song.part").write_bytes(data)
+                replace(self.home / "song.part", self.home / "song.json")
+                return self.public()
+        finally: shutil.rmtree(work, ignore_errors=True)
+
+    # Taking the tracks back
+
+    def recordings(self, h):
+        """The newest file of each singer that was written after the song was sent."""
+        out = {}
+        try: files = [(f, f.stat()) for f in self.exports.iterdir() if f.suffix.lower() in SOUNDS]
+        except OSError: return out
+        singers = {NAMES.get(v, v).lower(): v for v in h["voices"]}
+        # The mix of all tracks can be there too. Its name is the start of the others, or ends with "Master".
+        stems = [f.stem for f, _ in files]
+        files = [(f, x) for f, x in files if not re.search(r"(?<![a-z])(master|mixdown)$", f.stem, re.I)
+                 and not any(re.match(rf"{re.escape(f.stem)}[ _-]", s) and SINGER.search(s[len(f.stem):]) for s in stems)]
+        for f, facts in sorted(files, key=lambda x: x[1].st_mtime_ns):
+            named = SINGER.findall(f.stem)  # the program puts the name of the track last, and a title can hold one too
+            if named and named[-1].lower() in singers and facts.st_mtime >= h["sent"] - 1 and facts.st_size > 1000:
+                out[singers[named[-1].lower()]] = (f, [f.name, facts.st_size, facts.st_mtime_ns])
+        return out
+
+    def look(self, now=time.monotonic):
+        """One look at the folder. Returns the files to mix once they are complete and nobody writes to them any more."""
+        with self.lock:
+            h = self.handoff
+            if not h: return None
+            files = self.recordings(h)
+            found = [v for v in h["voices"] if v in files]
+            if found != h["found"]:
+                h["found"] = found
+                self.keep()
+            key = [files[v][1] for v in found]
+            if self.seen[0] != (h["id"], key): self.seen = ((h["id"], key), now())
+            if len(found) < len(h["voices"]) or key == h["tried"]: return None
+            some_old = any(k in (h["tried"] or []) for k in key)
+            if now() - self.seen[1] < (SETTLED_AGAIN if some_old else SETTLED): return None
+            return h, key, {v: files[v][0] for v in found}
+
+    def watch(self):
+        while True:
+            try:
+                ready = self.look()
+                if ready: self.take(*ready)
+            except Exception: traceback.print_exc()
+            time.sleep(self.pause)
+
+    def update(self, h, **facts):
+        """False when a newer song has taken this one's place."""
+        with self.lock:
+            if self.handoff is not h: return False
+            h.update(facts)
+            self.keep()
+            return True
+
+    def take(self, h, key, files):
+        with self.lock:
+            if self.handoff is not h: return
+            before = h["state"]
+            h.pop("problem", None)
+            self.update(h, state="mixing", tried=key)
+        work = self.private / f"work-{secrets.token_hex(4)}"
+        stems = work / "stems"
+        stems.mkdir(parents=True)
+        try:
+            try:
+                for voice, f in files.items(): shutil.copyfile(f, stems / f"{NAMES.get(voice, voice)}{f.suffix.lower()}")
+            except PermissionError:  # still being written
+                self.update(h, state=before, tried=None)
+                return
+            add(self.private / "project.barbershop", stems, self.private / "song.json", work / "sung.barbershop")
+            revision = h["revision"] + 1
+            with zipfile.ZipFile(work / "sung.barbershop") as z:
+                for name in z.namelist():
+                    if name.startswith(FOLDER): z.extract(name, work / "out")
+            target = self.private / f"tracks-{h['id']}-{revision}"
+            with self.lock:
+                if self.handoff is not h: return
+                replace(work / "out" / FOLDER, target)
+            self.update(h, state="done", revision=revision)
+        except Refused as why: self.fail(h, str(why))
+        except Exception:
+            traceback.print_exc()
+            self.fail(h, "The tracks could not be mixed. Export them again as WAV files.")
+        finally: shutil.rmtree(work, ignore_errors=True)
+
+    def fail(self, h, why): self.update(h, state="failed", problem=dict(code="wrong-tracks", message=why))
+
+    # The learning tracks
+
+    def learn(self, project, title, artist, collection):
+        """Start making the learning tracks from the singing in a saved project."""
+        folder, work = self.learning / safe(title), self.private / f"learning-{secrets.token_hex(4)}"
+        with self.lock:
+            if self.making and self.making["state"] == "making": raise Problem(409, "busy", f"The learning tracks of \"{self.making['title']}\" are still being made. Try again when they are ready.")
+            mine = self.making = dict(title=title, state="making", folder=str(folder), count=0)
+        try:
+            with zipfile.ZipFile(project) as z:
+                for name in z.namelist():
+                    if name.startswith(FOLDER) and not name.endswith("/"): z.extract(name, work)
+            sung = work / FOLDER
+            parts = (read_json(sung / "tracks.json") or {}).get("parts", {})
+            singers = {NAMES.get(v, v): v for v in parts}
+            missing = [p for p in PARTS if p not in singers]
+            if len(missing) == len(PARTS): raise Problem(422, "no-singing", "This song has no singing yet. Send it to Synthesizer V and export the four voices first.")
+            if missing: raise Problem(422, "no-singing", f"There is no singing for {' and '.join(missing)} yet. Export that voice from Synthesizer V first.")
+            files = {p: sung / Path(parts[v]["file"]).name for p, v in singers.items() if p in PARTS}
+            starts = {p: parts[v]["songStart"] for p, v in singers.items() if p in PARTS}
+            originals = self.originals(sung)
+        except (OSError, zipfile.BadZipFile, AttributeError, KeyError, TypeError): given = Problem(422, "no-singing", "The singing in this song could not be read. Export the four voices from Synthesizer V again.")
+        except Problem as problem: given = problem
+        else: given = None
+        if given:
+            shutil.rmtree(work, ignore_errors=True)
+            with self.lock: self.making = None
+            raise given
+        threading.Thread(target=self.make, args=(mine, work, originals or files, starts, not originals, artist, collection), daemon=True).start()
+        return self.learned(title)
+
+    def originals(self, sung):
+        """The exports that this singing was made from, which sound a little better. None when they have changed or are gone."""
+        with self.lock: h = self.handoff
+        if not h or not h["revision"]: return None
+        ours, files = self.private / f"tracks-{h['id']}-{h['revision']}", self.recordings(h)
+        try:
+            if {f.name: f.read_bytes() for f in ours.iterdir()} != {f.name: f.read_bytes() for f in sung.iterdir()}: return None
+        except OSError: return None
+        if [files[v][1] for v in h["voices"] if v in files] != h["tried"]: return None
+        return {NAMES.get(v, v): f for v, (f, _) in files.items()}
+
+    def make(self, mine, work, files, starts, mixed, artist, collection):
+        """All the tracks go into their folder together, so that it never holds only some of them."""
+        def tell(count):
+            with self.lock: mine["count"] = count
+        folder, now = Path(mine["folder"]), dict(state="done")
+        try:
+            made = make_tracks(mine["title"], files, work / "made", artist, collection, starts=starts, mixed=mixed, tell=tell)
+            folder.mkdir(parents=True, exist_ok=True)
+            for path in made: replace(path, folder / path.name)
+        except PermissionError: now = dict(state="failed", problem=f"The learning tracks could not be put into {folder}. One of them may be open in a player. Close it and try again.")
+        except Exception as why:
+            traceback.print_exc()
+            now = dict(state="failed", problem=f"The learning tracks could not be made. {why}"[:400])
+        finally: shutil.rmtree(work, ignore_errors=True)
+        with self.lock: mine.update(now)
+
+    # Opening things on the computer
+
+    def open(self, what, title=""):
+        with self.lock: h = self.handoff
+        if what == "starter":
+            if not self.starter.exists(): raise Problem(404, "not-found", f"There is no project at {self.starter} yet.")
+            # A song keeps its own copy, so changes made by hand for it are there next time.
+            path = self.home / "Songs" / f"{safe(h['title']) if h else 'Song'}.svp"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if not path.exists(): shutil.copyfile(self.starter, path)
+        elif what == "exports": path = self.exports
+        elif what == "learning": path = Path(self.learned(title)["folder"]) if self.learned(title) else self.learning
+        elif what == "scripts": path = SCRIPT.parent
+        else: raise Problem(404, "not-found", "There is nothing here.")
+        try: self.opener(path)
+        except OSError: raise Problem(500, "internal", f"Your computer could not open {path}. Open it by hand.")
+
+    # Answering the app
+
+    def find(self, given):
+        with self.lock:
+            if not self.handoff or self.handoff["id"] != given: raise Problem(404, "not-found", "Another song has been sent to Synthesizer V since then. Send this one again.")
+            return self.handoff
+
+    def answer(self, method, url, size, stream):
+        """(status, body, content type or None) for a request under /api/vocals. Raises Problem. `stream` holds `size` bytes."""
+        at = urllib.parse.urlsplit(url)
+        steps = [urllib.parse.unquote(s) for s in at.path.split("/")[3:]]
+        ask = {k: v[0] for k, v in urllib.parse.parse_qs(at.query).items()}
+        match method, steps:
+            case "GET", []:
+                with self.lock: return 200, self.about(ask.get("title", "")), None
+            case "POST", ["set-up"]: return 200, self.set_up(), None
+            case "POST", ["open", what]:
+                self.open(what, ask.get("title", ""))
+                return 204, None, None
+            case "POST", ["handoffs"]:
+                upload = self.receive(stream, size)
+                try: return 201, self.send(upload, ask.get("title") or "Song"), None
+                finally: upload.unlink(missing_ok=True)
+            case "POST", ["learning"]:
+                upload = self.receive(stream, size)
+                try: return 202, self.learn(upload, ask.get("title") or "Song", ask.get("artist", ""), ask.get("collection", "")), None
+                finally: upload.unlink(missing_ok=True)
+            case "GET", ["handoffs", given]:
+                self.find(given)
+                with self.lock: return 200, self.public(), None
+            case "GET", ["handoffs", given, "tracks"]:
+                folder = self.tracks(given)
+                return 200, sorted(f.name for f in folder.iterdir()), None
+            case "GET", ["handoffs", given, "tracks", name]:
+                folder = self.tracks(given)
+                if name not in {f.name for f in folder.iterdir()}: raise Problem(404, "not-found", "There is no such track.")
+                return 200, (folder / name).read_bytes(), PATHS.get(Path(name).suffix, "application/octet-stream")
+            case "POST", ["handoffs", given, "recordings"]:
+                h, name = self.find(given), Path(ask.get("fileName", "").replace("\\", "/")).name
+                named = SINGER.findall(Path(name).stem)
+                if Path(name).suffix.lower() not in SOUNDS or not named:
+                    raise Problem(415, "unsupported-file", f"{name or 'This file'} is not a WAV, FLAC or MP3 file with {', '.join(NAMES.get(v, v) for v in h['voices'])} in its name.")
+                upload = self.receive(stream, size)
+                try:
+                    self.exports.mkdir(parents=True, exist_ok=True)
+                    replace(upload, self.exports / f"{safe(Path(name).stem)}{Path(name).suffix.lower()}")
+                finally: upload.unlink(missing_ok=True)
+                return 204, None, None
+        raise Problem(404, "not-found", "There is nothing here.")
+
+    def tracks(self, given):
+        h = self.find(given)
+        folder = self.private / f"tracks-{given}-{h['revision']}"
+        if not h["revision"] or not folder.is_dir(): raise Problem(404, "not-found", "The tracks are not ready.")
+        return folder
+
+    def receive(self, stream, size):
+        if size is None or not size: raise Problem(415, "unsupported-file", "The file is empty.")
+        if size > MAX_MEGABYTES * 10**6: raise Problem(413, "too-large", f"This file is larger than {MAX_MEGABYTES} MB.")
+        self.private.mkdir(parents=True, exist_ok=True)
+        path, left = self.private / f"upload-{secrets.token_hex(4)}", size
+        with open(path, "wb") as f:
+            while left > 0 and (piece := stream.read(min(left, 1 << 20))):
+                f.write(piece)
+                left -= len(piece)
+        if left:
+            path.unlink()
+            raise ConnectionError("the browser went away")
+        return path

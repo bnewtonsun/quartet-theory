@@ -1,0 +1,7 @@
+{
+  "name": "barbershop-voice",
+  "private": true,
+  "type": "module",
+  "scripts": { "record": "node record.mjs" },
+  "dependencies": { "kokoro-js": "^1.2.1" }
+}

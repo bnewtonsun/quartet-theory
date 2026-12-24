@@ -1,0 +1,31 @@
+{
+  "name": "@barbershop-chords/viewer",
+  "version": "0.1.0",
+  "description": "Interactive barbershop score: chords, playback, corrections and PDF export.",
+  "license": "AGPL-3.0-or-later",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "@cantoo/pdf-lib": "^2.11.1",
+    "@pdf-lib/fontkit": "^1.1.1",
+    "fflate": "^0.8.4",
+    "jspdf": "^4.0.0",
+    "pdfjs-dist": "^6.5.438",
+    "svg2pdf.js": "^2.5.0",
+    "verovio": "^6.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@xmldom/xmldom": "^0.9.8",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  }
+}

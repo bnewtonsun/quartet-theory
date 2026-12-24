@@ -1,0 +1,422 @@
+{
+  "contractVersion": "0.8",
+  "scoreSha256": "c3828f651271a2b1b6e95450b589df0fc9517cb0babf1542eb0fc898fd930019",
+  "reader": {
+    "name": "hand-made sample",
+    "version": "0"
+  },
+  "source": {
+    "fileName": "contract-test-tag.pdf",
+    "kind": "scanned-pdf",
+    "pageCount": 1
+  },
+  "voices": [
+    {
+      "id": "T",
+      "name": "Tenor",
+      "part": "P1",
+      "voice": "1"
+    },
+    {
+      "id": "L",
+      "name": "Lead",
+      "part": "P1",
+      "voice": "2"
+    },
+    {
+      "id": "R",
+      "name": "Baritone",
+      "part": "P2",
+      "voice": "1"
+    },
+    {
+      "id": "B",
+      "name": "Bass",
+      "part": "P2",
+      "voice": "2"
+    }
+  ],
+  "text": [
+    {
+      "role": "title",
+      "text": "Contract Test Tag",
+      "page": 1,
+      "box": [
+        0.3,
+        0.05,
+        0.4,
+        0.03
+      ],
+      "confidence": 0.99
+    },
+    {
+      "role": "arranger",
+      "text": "Sample data",
+      "page": 1,
+      "box": [
+        0.7,
+        0.09,
+        0.2,
+        0.02
+      ],
+      "confidence": 0.97
+    },
+    {
+      "role": "copyright",
+      "text": "Free to use",
+      "page": 1,
+      "box": [
+        0.3,
+        0.95,
+        0.4,
+        0.02
+      ],
+      "confidence": 0.96
+    }
+  ],
+  "notes": {
+    "n1T": {
+      "page": 1,
+      "box": [
+        0.1,
+        0.2,
+        0.012,
+        0.008
+      ],
+      "confidence": {
+        "pitch": 0.98,
+        "rhythm": 0.99,
+        "voice": 0.99
+      }
+    },
+    "n1L": {
+      "page": 1,
+      "box": [
+        0.1,
+        0.23,
+        0.012,
+        0.008
+      ],
+      "confidence": {
+        "pitch": 0.98,
+        "rhythm": 0.99,
+        "voice": 0.99
+      }
+    },
+    "n1R": {
+      "page": 1,
+      "box": [
+        0.1,
+        0.3,
+        0.012,
+        0.008
+      ],
+      "confidence": {
+        "pitch": 0.98,
+        "rhythm": 0.99,
+        "voice": 0.99
+      }
+    },
+    "n1B": {
+      "page": 1,
+      "box": [
+        0.1,
+        0.33,
+        0.012,
+        0.008
+      ],
+      "confidence": {
+        "pitch": 0.98,
+        "rhythm": 0.99,
+        "voice": 0.99
+      }
+    },
+    "n2T": {
+      "page": 1,
+      "box": [
+        0.23,
+        0.2,
+        0.012,
+        0.008
+      ],
+      "confidence": {
+        "pitch": 0.98,
+        "rhythm": 0.99,
+        "voice": 0.99
+      }
+    },
+    "n2L": {
+      "page": 1,
+      "box": [
+        0.23,
+        0.23,
+        0.012,
+        0.008
+      ],
+      "confidence": {
+        "pitch": 0.98,
+        "rhythm": 0.99,
+        "voice": 0.99
+      }
+    },
+    "n2R": {
+      "page": 1,
+      "box": [
+        0.23,
+        0.3,
+        0.012,
+        0.008
+      ],
+      "confidence": {
+        "pitch": 0.98,
+        "rhythm": 0.99,
+        "voice": 0.99
+      }
+    },
+    "n2B": {
+      "page": 1,
+      "box": [
+        0.23,
+        0.33,
+        0.012,
+        0.008
+      ],
+      "confidence": {
+        "pitch": 0.98,
+        "rhythm": 0.99,
+        "voice": 0.99
+      }
+    },
+    "n3T": {
+      "page": 1,
+      "box": [
+        0.36,
+        0.2,
+        0.012,
+        0.008
+      ],
+      "confidence": {
+        "pitch": 0.98,
+        "rhythm": 0.99,
+        "voice": 0.99
+      }
+    },
+    "n3L": {
+      "page": 1,
+      "box": [
+        0.36,
+        0.23,
+        0.012,
+        0.008
+      ],
+      "confidence": {
+        "pitch": 0.98,
+        "rhythm": 0.99,
+        "voice": 0.99
+      }
+    },
+    "n3R": {
+      "page": 1,
+      "box": [
+        0.36,
+        0.3,
+        0.012,
+        0.008
+      ],
+      "confidence": {
+        "pitch": 0.55,
+        "rhythm": 0.97,
+        "voice": 0.99
+      },
+      "alternatives": [
+        {
+          "pitch": "E3",
+          "confidence": 0.38
+        }
+      ]
+    },
+    "n3B": {
+      "page": 1,
+      "box": [
+        0.36,
+        0.33,
+        0.012,
+        0.008
+      ],
+      "confidence": {
+        "pitch": 0.98,
+        "rhythm": 0.99,
+        "voice": 0.99
+      }
+    },
+    "n4T": {
+      "page": 1,
+      "box": [
+        0.49,
+        0.2,
+        0.012,
+        0.008
+      ],
+      "confidence": {
+        "pitch": 0.98,
+        "rhythm": 0.99,
+        "voice": 0.99
+      }
+    },
+    "n4L": {
+      "page": 1,
+      "box": [
+        0.49,
+        0.23,
+        0.012,
+        0.008
+      ],
+      "confidence": {
+        "pitch": 0.98,
+        "rhythm": 0.99,
+        "voice": 0.99
+      }
+    },
+    "n4R": {
+      "page": 1,
+      "box": [
+        0.49,
+        0.3,
+        0.012,
+        0.008
+      ],
+      "confidence": {
+        "pitch": 0.98,
+        "rhythm": 0.99,
+        "voice": 0.99
+      }
+    },
+    "n4B": {
+      "page": 1,
+      "box": [
+        0.49,
+        0.33,
+        0.012,
+        0.008
+      ],
+      "confidence": {
+        "pitch": 0.98,
+        "rhythm": 0.99,
+        "voice": 0.99
+      }
+    },
+    "n5T": {
+      "page": 1,
+      "box": [
+        0.62,
+        0.2,
+        0.012,
+        0.008
+      ],
+      "confidence": {
+        "pitch": 0.98,
+        "rhythm": 0.99,
+        "voice": 0.99
+      }
+    },
+    "n5L": {
+      "page": 1,
+      "box": [
+        0.62,
+        0.23,
+        0.012,
+        0.008
+      ],
+      "confidence": {
+        "pitch": 0.98,
+        "rhythm": 0.99,
+        "voice": 0.99
+      }
+    },
+    "n5B": {
+      "page": 1,
+      "box": [
+        0.62,
+        0.33,
+        0.012,
+        0.008
+      ],
+      "confidence": {
+        "pitch": 0.98,
+        "rhythm": 0.99,
+        "voice": 0.99
+      }
+    },
+    "n6T": {
+      "page": 1,
+      "box": [
+        0.75,
+        0.2,
+        0.012,
+        0.008
+      ],
+      "confidence": {
+        "pitch": 0.98,
+        "rhythm": 0.99,
+        "voice": 0.99
+      }
+    },
+    "n6L": {
+      "page": 1,
+      "box": [
+        0.75,
+        0.23,
+        0.012,
+        0.008
+      ],
+      "confidence": {
+        "pitch": 0.98,
+        "rhythm": 0.99,
+        "voice": 0.99
+      }
+    },
+    "n6R": {
+      "page": 1,
+      "box": [
+        0.75,
+        0.3,
+        0.012,
+        0.008
+      ],
+      "confidence": {
+        "pitch": 0.98,
+        "rhythm": 0.99,
+        "voice": 0.99
+      }
+    },
+    "n6B": {
+      "page": 1,
+      "box": [
+        0.75,
+        0.33,
+        0.012,
+        0.008
+      ],
+      "confidence": {
+        "pitch": 0.98,
+        "rhythm": 0.99,
+        "voice": 0.99
+      }
+    }
+  },
+  "issues": [
+    {
+      "kind": "low-confidence",
+      "noteIds": [
+        "n3R"
+      ],
+      "message": "The baritone note could be F or E."
+    },
+    {
+      "kind": "missing-voice",
+      "noteIds": [],
+      "measureId": "m3",
+      "message": "No baritone note or rest was found in this measure."
+    }
+  ]
+}

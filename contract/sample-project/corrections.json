@@ -1,0 +1,161 @@
+{
+  "contractVersion": "0.12",
+  "scoreSha256": "c3828f651271a2b1b6e95450b589df0fc9517cb0babf1542eb0fc898fd930019",
+  "edits": [
+    {
+      "id": "e1",
+      "op": "insert",
+      "noteId": "x1",
+      "at": {
+        "measureId": "m3",
+        "offset": "0"
+      },
+      "duration": "4",
+      "voice": "R",
+      "after": "Db3",
+      "by": {
+        "kind": "person"
+      }
+    },
+    {
+      "id": "e2",
+      "op": "set",
+      "field": "chord-name",
+      "at": {
+        "measureId": "m3",
+        "offset": "0"
+      },
+      "duration": "4",
+      "before": "C7b5(b9), no root",
+      "after": "Gb7",
+      "by": {
+        "kind": "person"
+      }
+    },
+    {
+      "id": "e3",
+      "op": "confirm",
+      "field": "key",
+      "at": {
+        "measureId": "m1",
+        "offset": "0"
+      },
+      "before": "F major",
+      "after": "F major",
+      "by": {
+        "kind": "person"
+      }
+    },
+    {
+      "id": "e4",
+      "op": "set",
+      "noteId": "n4T",
+      "field": "tie",
+      "before": "",
+      "after": "start",
+      "confidence": 0.7,
+      "reason": "A faint curve joins the two notes.",
+      "by": {
+        "kind": "ai",
+        "name": "sample-model"
+      },
+      "status": "proposed"
+    },
+    {
+      "id": "e5",
+      "group": "g1",
+      "op": "set",
+      "noteId": "n6L",
+      "field": "duration",
+      "before": "4",
+      "after": "2",
+      "confidence": 0.4,
+      "reason": "The notehead looks like a half note.",
+      "by": {
+        "kind": "ai",
+        "name": "sample-model"
+      },
+      "status": "proposed"
+    },
+    {
+      "id": "e6",
+      "group": "g1",
+      "op": "insert",
+      "noteId": "x2",
+      "at": {
+        "measureId": "m4",
+        "offset": "2"
+      },
+      "duration": "2",
+      "voice": "L",
+      "after": "A3",
+      "confidence": 0.4,
+      "reason": "A second notehead may follow it.",
+      "by": {
+        "kind": "ai",
+        "name": "sample-model"
+      },
+      "status": "proposed"
+    },
+    {
+      "id": "e7",
+      "op": "set",
+      "noteId": "n4T",
+      "field": "tie",
+      "before": "",
+      "after": "start",
+      "answers": "e4",
+      "by": {
+        "kind": "person"
+      }
+    },
+    {
+      "id": "e8",
+      "op": "reject",
+      "answers": "g1",
+      "by": {
+        "kind": "person"
+      }
+    },
+    {
+      "id": "e9",
+      "op": "set",
+      "noteId": "n6L",
+      "field": "lyric",
+      "verse": 2,
+      "before": "",
+      "after": "then",
+      "by": {
+        "kind": "person"
+      }
+    },
+    {
+      "id": "e10",
+      "op": "set",
+      "field": "signs",
+      "at": {
+        "measureId": "m4",
+        "offset": "0"
+      },
+      "before": "",
+      "after": "fine",
+      "by": {
+        "kind": "person"
+      }
+    },
+    {
+      "id": "e11",
+      "op": "set",
+      "field": "mark",
+      "at": {
+        "measureId": "m4",
+        "offset": "0"
+      },
+      "before": "",
+      "after": "rit.",
+      "by": {
+        "kind": "person"
+      }
+    }
+  ]
+}

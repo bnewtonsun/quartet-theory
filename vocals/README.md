@@ -1,0 +1,84 @@
+# Vocal track maker
+
+Turns a saved project into four sung parts in Synthesizer V, and the four parts into 17 learning tracks. It is optional and runs on your own PC, because it needs your own copy of Synthesizer V Studio 2 Pro (2.1.1 or later). It never changes a note.
+
+## In the app
+
+The app looks for Synthesizer V Studio 2 Pro, version 2.1.1 or newer (`find_studio.py`), and shows these steps only when it is there. Settings says what was found, and can hide them. Open a song and choose the Sing tab. The app then
+
+- puts the script into the scripts folder of Synthesizer V, and keeps it up to date,
+- writes each song you send to where the script looks for it,
+- watches `Barbershop/Exports` in your user folder, checks the four recordings against the song, mixes them and adds them to the open song,
+- makes the 17 learning tracks when you ask for them, from the singing in the open song. They go into a folder for each song in `Barbershop/Learning tracks`.
+
+You run the script from the Scripts menu, choose the voices and export. A project saved once as `Barbershop/Starter.svp` keeps the voices: each new song opens a copy of it from `Barbershop/Songs`. When it is not found or switched off, no step for Synthesizer V is shown, and nothing is written.
+
+`service.py` does this behind `app/serve.py`. The requests are in `contract/README.md` under "Vocals service".
+
+## By hand
+
+```sh
+pip install -r requirements.txt
+python build_song.py song.barbershop       # writes Barbershop/song.json in your user folder
+```
+
+1. Copy `synthv/barbershop-sing.lua` into the scripts folder of Synthesizer V and choose Rescan.
+2. Run "Barbershop - sing the song" from the Scripts menu. Choose a voice for each new track.
+3. Export one mono WAV file for each track.
+4. `learning_tracks.py` mixes the 17 MP3 files. `--artist` and `--collection` fill in the tags, such as the album "Bari Solo - My Chorus".
+5. To hear the voices in the app, add them to the project: `python add_tracks.py song.barbershop FOLDER`, with the folder that holds the four exports. Open the new file it writes. It refuses recordings that don't keep to the song's tempo and notes all the way through, or that have no singer.
+
+Scripts can't choose a voice, save the project or export, so those steps are done by hand in both cases.
+
+| File | Does |
+| --- | --- |
+| `build_song.py` | Song order, tempo, words, tuning and timing. Writes the song file and checks it against `contract/` |
+| `pronounce.py` | Cuts English words into the sounds of each syllable, from the CMU Pronouncing Dictionary and the rules of a sung accent |
+| `singing.json` | Words corrected by ear, as a Synthesizer V dictionary. The rules come from them |
+| `carols.json` | Latin words of carols and hymns as churches sing them, and a few names, in the same format |
+| `synthv/barbershop-sing.lua` | Fills the tracks from the song file. Keeps your voices, and asks before it replaces notes that you changed |
+| `synthv/fake_host.lua` | A stand-in for Synthesizer V, for the tests |
+| `learning_tracks.py` | The 17 mixes |
+| `add_tracks.py` | Puts the exported voices into a project, for the app to play |
+| `service.py` | The hand-off for the app: installs the script, sends songs, and watches for the exports |
+| `pretend_studio.py` | Runs the script in the stand-in and exports buzzing voices, for tests of the whole path |
+| `align.py` | Finds where the song begins in a recording, and checks that it lines up to the end |
+
+## What it decides
+
+- **Pitch:** a steady line for each note, tuned to pure intervals above the chord's root, with no vibrato. Each singer drifts around it in their own way, by about 6 cents (`VARIATION` in `barbershop-sing.lua`), because perfectly still pitches sound synthetic. Chords the analyzer is less than 50% sure of are not tuned. With `NATURAL = true` each voice keeps its own movements instead, and the script moves the middle of each note onto the chord. That needs the voices first: in a new project, run it, choose the voices, and run it again.
+- **Tone:** each singer gets a slightly different gender, tension and breathiness (`TONE` in `barbershop-sing.lua`), so that two parts sung by one voice blend like two people.
+- **Vowels** start on the beat. Consonants before a vowel take 0.04 to 0.12 seconds each, and those after it end just as the next word begins. p, t, k, b, d and g get 0.04, because the voice is silent while they are held. p, t and k before a vowel get 0.07 for their puff of air.
+- **Slides:** with natural movement, where a voice takes more than 0.06 seconds to reach a note, or leaves it early, a short pitch line holds it. The rest of the note stays natural.
+- **Printed marks** for the order, the tempo and the loudness are followed as `contract/README.md` says. A staccato note stops early, for all singers who end a syllable there. A printed slide takes the last 0.45 seconds of the note, or half of a short one.
+- **Diphthongs** are written as two vowels, and the second starts 0.15 seconds before the end of the vowel. The "ee" in words like "shine" gets only 0.05 seconds.
+- **m, n, ng and l** are held for 0.35 seconds at the end of a long phrase, and 0.6 seconds at the end of the song.
+- **Singers with the same syllable at the same time** get the same times. In short notes everything but the vowel shrinks.
+- **"The"** is "thee" before a vowel sound, such as "the air" or "the hour", and "thuh" elsewhere.
+- **Words** that are printed for one singer are sung by all who start a note with it. The second time through a repeat has the words of the second verse, and a refrain that is printed once has the same words every time.
+
+Any of this can be changed for a word, a note or a singer in `vocals/settings.json`, as `contract/README.md` explains. The numbers are at the top of `build_song.py`.
+
+## The 17 mixes
+
+Each voice is compressed and made equally loud first. Where several voices sound together, the overtones of each get their own fixed phase shift, because voices that are tuned and timed exactly alike add up to a synthetic sound. It changes no pitch, and `SPREAD = 0` turns it off. `add_tracks.py` does the same. The numbers are at the top of `learning_tracks.py`.
+
+| Track | Mix |
+| --- | --- |
+| Full-Mix | Lead center at 0 dB, bass left at -2, bari 30% left at -3, tenor right at -4 |
+| Bari-Solo | The part alone, in the center |
+| No-Bari | The full mix without the part |
+| Bari-Predominant | The part in the center, the others 5 dB lower than in the full mix. The lead takes the place the part left |
+| Bari-Left | The part on the left, the others on the right |
+
+The last four are made for every part.
+
+## What it can't do yet
+
+- Grace notes are not sung, and are reported. A loudness mark in the middle of a held note counts from the next note.
+- A jump whose goal is not on the page is reported. Put the order in the settings.
+- The slides have only been tried with a stand-in for Synthesizer V.
+- Changes made by hand in Synthesizer V are noticed, and not yet read back into the settings.
+- Your own corrections go in `Barbershop/dictionary.json` in your user folder, in the format of a Synthesizer V dictionary. English only. The synthesizer pronounces words that are not in the dictionary by itself.
+
+`python -m pytest` runs the tests. They use made-up tones and a stand-in for Synthesizer V.

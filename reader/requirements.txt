@@ -1,0 +1,10 @@
+homr[cpu]==1.0.0
+rapidocr==3.10.1
+pypdfium2==5.16.0
+opencv-python-headless
+lxml
+numpy
+scipy
+# tests
+jsonschema==4.26.0
+pytest

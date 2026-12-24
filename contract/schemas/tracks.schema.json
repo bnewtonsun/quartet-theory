@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Sung tracks",
+  "description": "The exported voice of each singer, kept in a project as vocals/tracks/tracks.json. The audio files and the song file they were sung from lie beside it.",
+  "type": "object",
+  "properties": {
+    "contractVersion": {
+      "enum": [
+        "0.8"
+      ]
+    },
+    "songSha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Hash of vocals/tracks/song.json."
+    },
+    "parts": {
+      "type": "object",
+      "minProperties": 1,
+      "description": "By singer id, as in the song file. A singer without a recording is left out.",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string",
+            "pattern": "^[^/\\\\]+\\.(mp3|flac|wav)$",
+            "description": "A mono file in the same folder. All of them are equally loud, before db is applied."
+          },
+          "songStart": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 60,
+            "description": "Seconds from the start of this file to the first beat of the song."
+          },
+          "db": {
+            "type": "number",
+            "minimum": -60,
+            "maximum": 12,
+            "description": "How loud this singer is in the full mix."
+          },
+          "pan": {
+            "type": "number",
+            "minimum": -1,
+            "maximum": 1,
+            "description": "Where this singer stands in the full mix. -1 is left, 0 is the center and 1 is right."
+          }
+        },
+        "required": [
+          "file",
+          "songStart",
+          "db",
+          "pan"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "contractVersion",
+    "songSha256",
+    "parts"
+  ],
+  "additionalProperties": false
+}

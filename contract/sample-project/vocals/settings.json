@@ -1,0 +1,187 @@
+{
+  "contractVersion": "0.8",
+  "singers": {
+    "T": "Kevin 2",
+    "L": "Kevin 2",
+    "R": "Liam",
+    "B": "Liam"
+  },
+  "tempo": [
+    {
+      "at": {
+        "measureId": "m1",
+        "offset": "0"
+      },
+      "bpm": 80
+    },
+    {
+      "at": {
+        "measureId": "m4",
+        "offset": "0"
+      },
+      "bpm": 72
+    }
+  ],
+  "fermata": 2,
+  "breath": 0.3,
+  "followLevels": 1,
+  "adjustments": [
+    {
+      "where": {
+        "word": "Ring"
+      },
+      "phonemes": [
+        {
+          "symbol": "r",
+          "beforeBeat": 0.06
+        },
+        {
+          "symbol": "ih",
+          "beforeBeat": 0
+        },
+        {
+          "symbol": "ng",
+          "beforeEnd": 0.18
+        }
+      ]
+    },
+    {
+      "where": {
+        "word": "that"
+      },
+      "phonemes": [
+        {
+          "symbol": "dh",
+          "beforeBeat": 0.06
+        },
+        {
+          "symbol": "ae",
+          "beforeBeat": 0
+        },
+        {
+          "symbol": "t",
+          "beforeEnd": 0.14
+        }
+      ]
+    },
+    {
+      "where": {
+        "word": "chord"
+      },
+      "phonemes": [
+        {
+          "symbol": "k",
+          "beforeBeat": 0.06
+        },
+        {
+          "symbol": "ao",
+          "beforeBeat": 0
+        },
+        {
+          "symbol": "r",
+          "beforeEnd": 0.2
+        },
+        {
+          "symbol": "d",
+          "beforeEnd": 0.12
+        }
+      ]
+    },
+    {
+      "where": {
+        "word": "once"
+      },
+      "phonemes": [
+        {
+          "symbol": "w",
+          "beforeBeat": 0.06
+        },
+        {
+          "symbol": "ah",
+          "beforeBeat": 0
+        },
+        {
+          "symbol": "n",
+          "beforeEnd": 0.26
+        },
+        {
+          "symbol": "s",
+          "beforeEnd": 0.18
+        }
+      ]
+    },
+    {
+      "where": {
+        "word": "more"
+      },
+      "phonemes": [
+        {
+          "symbol": "m",
+          "beforeBeat": 0.06
+        },
+        {
+          "symbol": "ao",
+          "beforeBeat": 0
+        },
+        {
+          "symbol": "r",
+          "beforeEnd": 0.18
+        }
+      ]
+    },
+    {
+      "where": {
+        "word": "now"
+      },
+      "phonemes": [
+        {
+          "symbol": "n",
+          "beforeBeat": 0.06
+        },
+        {
+          "symbol": "aa",
+          "beforeBeat": 0
+        },
+        {
+          "symbol": "uh",
+          "beforeEnd": 0.21
+        }
+      ]
+    },
+    {
+      "where": {
+        "noteId": "n2R",
+        "pass": 1
+      },
+      "cents": -10
+    }
+  ],
+  "mix": {
+    "parts": {
+      "T": {
+        "db": -5,
+        "pan": -1
+      },
+      "L": {
+        "db": 0,
+        "pan": 0
+      },
+      "R": {
+        "db": -5,
+        "pan": 0.333
+      },
+      "B": {
+        "db": -2,
+        "pan": 1
+      }
+    },
+    "predominantCut": -6,
+    "compressor": {
+      "threshold": -20,
+      "ratio": 3,
+      "attack": 10,
+      "release": 200
+    },
+    "peak": -1
+  }
+}

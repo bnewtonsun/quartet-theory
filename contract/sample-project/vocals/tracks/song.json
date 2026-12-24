@@ -1,0 +1,731 @@
+{
+  "contractVersion": "0.8",
+  "scoreSha256": "a7fce87db14958bf87964078afd8c9036df722b68e774cf85ca053e3de13e08a",
+  "analysisSha256": "762541b501d5a031856ec5d0dd4f6895da6f40724c5f24017896be2eefca0900",
+  "settingsSha256": "ad3c2c1c2750f9a5e6d18b9b59627c405489548021b522502e319468405e8893",
+  "order": [
+    {
+      "measureId": "m1",
+      "at": "0"
+    },
+    {
+      "measureId": "m2",
+      "at": "4"
+    },
+    {
+      "measureId": "m3",
+      "at": "8"
+    },
+    {
+      "measureId": "m4",
+      "at": "12"
+    }
+  ],
+  "tempo": [
+    {
+      "at": "0",
+      "bpm": 80
+    },
+    {
+      "at": "12",
+      "bpm": 72
+    }
+  ],
+  "parts": [
+    {
+      "voice": "T",
+      "notes": [
+        {
+          "id": "n1T.1",
+          "noteIds": [
+            "n1T"
+          ],
+          "at": "0",
+          "pitch": "C4",
+          "cents": 2,
+          "word": "Ring",
+          "syllable": 1,
+          "wordFrom": "L",
+          "phonemes": [
+            {
+              "symbol": "r",
+              "start": -0.06
+            },
+            {
+              "symbol": "ih",
+              "start": 0
+            },
+            {
+              "symbol": "ng",
+              "start": 1.32
+            }
+          ],
+          "loudness": 0.9,
+          "duration": "2"
+        },
+        {
+          "id": "n2T.1",
+          "noteIds": [
+            "n2T"
+          ],
+          "at": "2",
+          "pitch": "C4",
+          "cents": -31,
+          "word": "that",
+          "syllable": 1,
+          "wordFrom": "L",
+          "phonemes": [
+            {
+              "symbol": "dh",
+              "start": -0.06
+            },
+            {
+              "symbol": "ae",
+              "start": 0
+            },
+            {
+              "symbol": "t",
+              "start": 1.36
+            }
+          ],
+          "loudness": -1.1,
+          "duration": "2"
+        },
+        {
+          "id": "n3T.1",
+          "noteIds": [
+            "n3T"
+          ],
+          "at": "4",
+          "pitch": "D4",
+          "cents": 2,
+          "word": "chord",
+          "syllable": 1,
+          "wordFrom": "L",
+          "phonemes": [
+            {
+              "symbol": "k",
+              "start": -0.06
+            },
+            {
+              "symbol": "ao",
+              "start": 0
+            },
+            {
+              "symbol": "r",
+              "start": 1.3
+            },
+            {
+              "symbol": "d",
+              "start": 1.38
+            }
+          ],
+          "loudness": 0.9,
+          "duration": "2"
+        },
+        {
+          "id": "n4T.1",
+          "noteIds": [
+            "n4T",
+            "n5T"
+          ],
+          "at": "6",
+          "pitch": "E4",
+          "cents": -14,
+          "word": "once",
+          "syllable": 1,
+          "wordFrom": "L",
+          "phonemes": [
+            {
+              "symbol": "w",
+              "start": -0.06
+            },
+            {
+              "symbol": "ah",
+              "start": 0
+            },
+            {
+              "symbol": "n",
+              "start": 4.24
+            },
+            {
+              "symbol": "s",
+              "start": 4.32
+            }
+          ],
+          "loudness": -1.5,
+          "duration": "6"
+        },
+        {
+          "id": "n6T.1",
+          "noteIds": [
+            "n6T"
+          ],
+          "at": "12",
+          "pitch": "F4",
+          "cents": 0,
+          "word": "now",
+          "syllable": 1,
+          "wordFrom": "L",
+          "phonemes": [
+            {
+              "symbol": "n",
+              "start": -0.06
+            },
+            {
+              "symbol": "aa",
+              "start": 0
+            },
+            {
+              "symbol": "uh",
+              "start": 3.1233
+            }
+          ],
+          "loudness": 1.9,
+          "duration": "4",
+          "phraseEnd": "end"
+        }
+      ]
+    },
+    {
+      "voice": "L",
+      "notes": [
+        {
+          "id": "n1L.1",
+          "noteIds": [
+            "n1L"
+          ],
+          "at": "0",
+          "pitch": "A3",
+          "cents": -14,
+          "word": "Ring",
+          "syllable": 1,
+          "phonemes": [
+            {
+              "symbol": "r",
+              "start": -0.06
+            },
+            {
+              "symbol": "ih",
+              "start": 0
+            },
+            {
+              "symbol": "ng",
+              "start": 1.32
+            }
+          ],
+          "loudness": -0.5,
+          "duration": "2"
+        },
+        {
+          "id": "n2L.1",
+          "noteIds": [
+            "n2L"
+          ],
+          "at": "2",
+          "pitch": "A3",
+          "cents": 2,
+          "word": "that",
+          "syllable": 1,
+          "phonemes": [
+            {
+              "symbol": "dh",
+              "start": -0.06
+            },
+            {
+              "symbol": "ae",
+              "start": 0
+            },
+            {
+              "symbol": "t",
+              "start": 1.36
+            }
+          ],
+          "loudness": 2.5,
+          "duration": "2"
+        },
+        {
+          "id": "n3L.1",
+          "noteIds": [
+            "n3L"
+          ],
+          "at": "4",
+          "pitch": "B3",
+          "cents": -14,
+          "word": "chord",
+          "syllable": 1,
+          "phonemes": [
+            {
+              "symbol": "k",
+              "start": -0.06
+            },
+            {
+              "symbol": "ao",
+              "start": 0
+            },
+            {
+              "symbol": "r",
+              "start": 1.3
+            },
+            {
+              "symbol": "d",
+              "start": 1.38
+            }
+          ],
+          "loudness": -0.5,
+          "duration": "2"
+        },
+        {
+          "id": "n4L.1",
+          "noteIds": [
+            "n4L"
+          ],
+          "at": "6",
+          "pitch": "Bb3",
+          "cents": -31,
+          "word": "once",
+          "syllable": 1,
+          "phonemes": [
+            {
+              "symbol": "w",
+              "start": -0.06
+            },
+            {
+              "symbol": "ah",
+              "start": 0
+            },
+            {
+              "symbol": "n",
+              "start": 1.24
+            },
+            {
+              "symbol": "s",
+              "start": 1.32
+            }
+          ],
+          "loudness": 0.5,
+          "duration": "2"
+        },
+        {
+          "id": "n5L.1",
+          "noteIds": [
+            "n5L"
+          ],
+          "at": "8",
+          "pitch": "Bb3",
+          "cents": -14,
+          "word": "more",
+          "syllable": 1,
+          "phonemes": [
+            {
+              "symbol": "m",
+              "start": -0.06
+            },
+            {
+              "symbol": "ao",
+              "start": 0
+            },
+            {
+              "symbol": "r",
+              "start": 2.82
+            }
+          ],
+          "loudness": -0.5,
+          "duration": "4"
+        },
+        {
+          "id": "n6L.1",
+          "noteIds": [
+            "n6L"
+          ],
+          "at": "12",
+          "pitch": "A3",
+          "cents": -14,
+          "word": "now",
+          "syllable": 1,
+          "phonemes": [
+            {
+              "symbol": "n",
+              "start": -0.06
+            },
+            {
+              "symbol": "aa",
+              "start": 0
+            },
+            {
+              "symbol": "uh",
+              "start": 3.1233
+            }
+          ],
+          "loudness": -0.5,
+          "duration": "4",
+          "phraseEnd": "end"
+        }
+      ]
+    },
+    {
+      "voice": "R",
+      "notes": [
+        {
+          "id": "n1R.1",
+          "noteIds": [
+            "n1R"
+          ],
+          "at": "0",
+          "pitch": "F3",
+          "cents": 0,
+          "word": "Ring",
+          "syllable": 1,
+          "wordFrom": "L",
+          "phonemes": [
+            {
+              "symbol": "r",
+              "start": -0.06
+            },
+            {
+              "symbol": "ih",
+              "start": 0
+            },
+            {
+              "symbol": "ng",
+              "start": 1.32
+            }
+          ],
+          "loudness": 1.5,
+          "duration": "2"
+        },
+        {
+          "id": "n2R.1",
+          "noteIds": [
+            "n2R"
+          ],
+          "at": "2",
+          "pitch": "F#3",
+          "cents": -10,
+          "word": "that",
+          "syllable": 1,
+          "wordFrom": "L",
+          "phonemes": [
+            {
+              "symbol": "dh",
+              "start": -0.06
+            },
+            {
+              "symbol": "ae",
+              "start": 0
+            },
+            {
+              "symbol": "t",
+              "start": 1.36
+            }
+          ],
+          "loudness": -2.5,
+          "duration": "2"
+        },
+        {
+          "id": "n3R.1",
+          "noteIds": [
+            "n3R"
+          ],
+          "at": "4",
+          "pitch": "F3",
+          "cents": -31,
+          "word": "chord",
+          "syllable": 1,
+          "wordFrom": "L",
+          "phonemes": [
+            {
+              "symbol": "k",
+              "start": -0.06
+            },
+            {
+              "symbol": "ao",
+              "start": 0
+            },
+            {
+              "symbol": "r",
+              "start": 1.3
+            },
+            {
+              "symbol": "d",
+              "start": 1.38
+            }
+          ],
+          "loudness": -1.5,
+          "duration": "2"
+        },
+        {
+          "id": "n4R.1",
+          "noteIds": [
+            "n4R"
+          ],
+          "at": "6",
+          "pitch": "G3",
+          "cents": 2,
+          "word": "once",
+          "syllable": 1,
+          "wordFrom": "L",
+          "phonemes": [
+            {
+              "symbol": "w",
+              "start": -0.06
+            },
+            {
+              "symbol": "ah",
+              "start": 0
+            },
+            {
+              "symbol": "n",
+              "start": 1.24
+            },
+            {
+              "symbol": "s",
+              "start": 1.32
+            }
+          ],
+          "loudness": 0.5,
+          "duration": "2"
+        },
+        {
+          "id": "x1.1",
+          "noteIds": [
+            "x1"
+          ],
+          "at": "8",
+          "pitch": "Db3",
+          "cents": 2,
+          "word": "more",
+          "syllable": 1,
+          "wordFrom": "L",
+          "phonemes": [
+            {
+              "symbol": "m",
+              "start": -0.06
+            },
+            {
+              "symbol": "ao",
+              "start": 0
+            },
+            {
+              "symbol": "r",
+              "start": 2.82
+            }
+          ],
+          "loudness": 0.5,
+          "duration": "4"
+        },
+        {
+          "id": "n6R.1",
+          "noteIds": [
+            "n6R"
+          ],
+          "at": "12",
+          "pitch": "C3",
+          "cents": 2,
+          "word": "now",
+          "syllable": 1,
+          "wordFrom": "L",
+          "phonemes": [
+            {
+              "symbol": "n",
+              "start": -0.06
+            },
+            {
+              "symbol": "aa",
+              "start": 0
+            },
+            {
+              "symbol": "uh",
+              "start": 3.1233
+            }
+          ],
+          "loudness": 0.5,
+          "duration": "4",
+          "phraseEnd": "end"
+        }
+      ]
+    },
+    {
+      "voice": "B",
+      "notes": [
+        {
+          "id": "n1B.1",
+          "noteIds": [
+            "n1B"
+          ],
+          "at": "0",
+          "pitch": "F2",
+          "cents": 0,
+          "word": "Ring",
+          "syllable": 1,
+          "wordFrom": "L",
+          "phonemes": [
+            {
+              "symbol": "r",
+              "start": -0.06
+            },
+            {
+              "symbol": "ih",
+              "start": 0
+            },
+            {
+              "symbol": "ng",
+              "start": 1.32
+            }
+          ],
+          "loudness": 0.0,
+          "duration": "2"
+        },
+        {
+          "id": "n2B.1",
+          "noteIds": [
+            "n2B"
+          ],
+          "at": "2",
+          "pitch": "D3",
+          "cents": 0,
+          "word": "that",
+          "syllable": 1,
+          "wordFrom": "L",
+          "phonemes": [
+            {
+              "symbol": "dh",
+              "start": -0.06
+            },
+            {
+              "symbol": "ae",
+              "start": 0
+            },
+            {
+              "symbol": "t",
+              "start": 1.36
+            }
+          ],
+          "loudness": 0.0,
+          "duration": "2"
+        },
+        {
+          "id": "n3B.1",
+          "noteIds": [
+            "n3B"
+          ],
+          "at": "4",
+          "pitch": "G2",
+          "cents": 0,
+          "word": "chord",
+          "syllable": 1,
+          "wordFrom": "L",
+          "phonemes": [
+            {
+              "symbol": "k",
+              "start": -0.06
+            },
+            {
+              "symbol": "ao",
+              "start": 0
+            },
+            {
+              "symbol": "r",
+              "start": 1.3
+            },
+            {
+              "symbol": "d",
+              "start": 1.38
+            }
+          ],
+          "loudness": 0.0,
+          "duration": "2"
+        },
+        {
+          "id": "n4B.1",
+          "noteIds": [
+            "n4B"
+          ],
+          "at": "6",
+          "pitch": "C3",
+          "cents": 0,
+          "word": "once",
+          "syllable": 1,
+          "wordFrom": "L",
+          "phonemes": [
+            {
+              "symbol": "w",
+              "start": -0.06
+            },
+            {
+              "symbol": "ah",
+              "start": 0
+            },
+            {
+              "symbol": "n",
+              "start": 1.24
+            },
+            {
+              "symbol": "s",
+              "start": 1.32
+            }
+          ],
+          "loudness": 0.0,
+          "duration": "2"
+        },
+        {
+          "id": "n5B.1",
+          "noteIds": [
+            "n5B"
+          ],
+          "at": "8",
+          "pitch": "Gb2",
+          "cents": 0,
+          "word": "more",
+          "syllable": 1,
+          "wordFrom": "L",
+          "phonemes": [
+            {
+              "symbol": "m",
+              "start": -0.06
+            },
+            {
+              "symbol": "ao",
+              "start": 0
+            },
+            {
+              "symbol": "r",
+              "start": 2.82
+            }
+          ],
+          "loudness": 0.0,
+          "duration": "4"
+        },
+        {
+          "id": "n6B.1",
+          "noteIds": [
+            "n6B"
+          ],
+          "at": "12",
+          "pitch": "F2",
+          "cents": 0,
+          "word": "now",
+          "syllable": 1,
+          "wordFrom": "L",
+          "phonemes": [
+            {
+              "symbol": "n",
+              "start": -0.06
+            },
+            {
+              "symbol": "aa",
+              "start": 0
+            },
+            {
+              "symbol": "uh",
+              "start": 3.1233
+            }
+          ],
+          "loudness": 0.0,
+          "duration": "4",
+          "phraseEnd": "end"
+        }
+      ]
+    }
+  ]
+}

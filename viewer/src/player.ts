@@ -1,0 +1,281 @@
+/** Plays sampled instruments through Web Audio. */
+import { phrase, type Sung } from "./phrase.ts";
+import type { Clip, Track } from "./tracks.ts";
+import trims from "../assets/sounds/trim.json";
+
+export interface Tone {
+  voice: string;
+  midi: number;
+  start: number;
+  length: number;
+  /** Decibels compared with the loudest note. */
+  level?: number;
+  /** New levels while the note is held: seconds since it began, and decibels. */
+  swells?: { at: number; level: number }[];
+  /** The pitch that the end slides to. */
+  slideTo?: number;
+}
+
+
+export const INSTRUMENTS = [["voices", "Voices"], ["piano", "Piano"], ["organ", "Organ"]] as const;
+export type Instrument = (typeof INSTRUMENTS)[number][0];
+
+const FILES = import.meta.glob("../assets/sounds/*/*.mp3", { eager: true, query: "?url", import: "default" }) as Record<string, string>;
+const LOW = 36, HIGH = 84, SPACING = 3;
+/** Seconds of sound handed to the audio system in advance. Timers slow down in a background tab, so this is generous. */
+const AHEAD = 1.6;
+const RELEASE: Record<Instrument, number> = { voices: 0.22, piano: 0.25, organ: 0.08 };
+/** How long the first note of a phrase takes to reach full strength. */
+const ATTACK: Record<Instrument, number> = { voices: 0.11, piano: 0.004, organ: 0.03 };
+/** How long two notes of a phrase overlap, centered a little after the beat so that the change is heard on time. */
+const MELT = 0.11, EARLY = 0.04;
+/** How long a held note takes to reach a new level. */
+const GLIDE = 0.25;
+const gainOf = (decibels: number): number => 10 ** (decibels / 20);
+const RISE = Float32Array.from({ length: 33 }, (_, i) => Math.sin((i / 32) * (Math.PI / 2)));
+
+
+export class Player {
+  private context: AudioContext | null = null;
+  private output!: AudioNode;
+  /** The tracks have been mixed already, so they only need protection from clipping. */
+  private safety!: AudioNode;
+  private readonly samples = new Map<string, Promise<AudioBuffer>>();
+  private readonly lines = new Map<string, { gain: GainNode; pan: StereoPannerNode }>();
+  private readonly levels = new Map<string, number>();
+  private readonly sounding = new Set<AudioBufferSourceNode>();
+  private turn = 0;
+  private sung: { track: Track; buffer: AudioBuffer }[] = [];
+  instrument: Instrument = "voices";
+
+  /** Browsers allow sound only after a click, so this runs on the first one. */
+  private ready(): AudioContext {
+    if (!this.context) {
+      this.context = new AudioContext();
+      const limiter = this.context.createDynamicsCompressor();
+      limiter.threshold.value = -12;
+      limiter.connect(this.context.destination);
+      this.output = limiter;
+      const safety = this.context.createDynamicsCompressor();
+      [safety.threshold.value, safety.knee.value, safety.ratio.value, safety.attack.value] = [-1, 0, 20, 0.001];
+      safety.connect(this.context.destination);
+      this.safety = safety;
+    }
+    void this.context.resume();
+    return this.context;
+  }
+
+  /** 0 silences a part. It takes effect at once, also while playing. */
+  setLevel(voice: string, level: number): void {
+    this.levels.set(voice, level);
+    if (this.context) for (const key of [voice, `${voice}/sung`]) this.lines.get(key)?.gain.gain.setTargetAtTime(level, this.context.currentTime, 0.02);
+  }
+
+  /** A sung track has a line of its own, because it comes with its own volume and place. */
+  private line(voice: string, track?: Track): AudioNode {
+    const key = track ? `${voice}/sung` : voice;
+    let line = this.lines.get(key);
+    if (!line) {
+      line = { gain: this.context!.createGain(), pan: this.context!.createStereoPanner() };
+      line.gain.gain.value = this.levels.get(voice) ?? 1;
+      line.pan.pan.value = ({ B: -0.4, R: -0.15, L: 0, T: 0.4 } as Record<string, number>)[voice] ?? 0;
+      if (track) {
+        const volume = this.context!.createGain();
+        volume.gain.value = gainOf(track.db);
+        line.pan.pan.value = track.pan;
+        line.gain.connect(volume).connect(line.pan).connect(this.safety);
+      } else line.gain.connect(line.pan).connect(this.output);
+      this.lines.set(key, line);
+    }
+    return line.gain;
+  }
+
+  private sample(instrument: Instrument, midi: number): Promise<AudioBuffer> {
+    const key = `../assets/sounds/${instrument}/${midi}.mp3`;
+    let found = this.samples.get(key);
+    if (!found) {
+      found = (async () => {
+        const answer = await fetch(FILES[key]);
+        if (!answer.ok) throw new Error(`The ${instrument} sound could not be loaded.`);
+        const sound = await this.context!.decodeAudioData(await answer.arrayBuffer());
+        return instrument === "piano" ? sound : seamless(this.context!, sound);
+      })();
+      found.catch(() => this.samples.delete(key));
+      this.samples.set(key, found);
+    }
+    return found;
+  }
+
+  private async strike(tone: Sung, when: number): Promise<void> {
+    const mine = this.turn, instrument = this.instrument;
+    const nearest = Math.min(HIGH, Math.max(LOW, LOW + SPACING * Math.round((tone.midi - LOW) / SPACING)));
+    const buffer = await this.sample(instrument, nearest);
+    const context = this.context!;
+    if (mine !== this.turn) return;
+    const late = Math.max(0, context.currentTime - when);
+    if (late > tone.length) return;
+    const source = context.createBufferSource(), shape = context.createGain();
+    source.buffer = buffer;
+    source.playbackRate.value = 2 ** ((tone.midi - nearest) / 12);
+    if (tone.slideTo !== undefined) {
+      const over = Math.min(0.45, tone.length / 2), end = when + tone.length;
+      source.playbackRate.setValueAtTime(source.playbackRate.value, Math.max(context.currentTime, end - over));
+      source.playbackRate.exponentialRampToValueAtTime(2 ** ((tone.slideTo - nearest) / 12), end);
+    }
+    const holds = instrument !== "piano", joined = holds && tone.fromBefore, joins = holds && tone.intoNext, full = 0.5;
+    if (holds) { source.loop = true; source.loopStart = LOOP_START; source.loopEnd = buffer.duration; }
+    const start = Math.max(context.currentTime, when + late - (joined ? EARLY : 0)), end = Math.max(start + 0.05, when + tone.length);
+    const rise = Math.min(joined ? MELT : ATTACK[instrument], (end - start) / 2);
+    const fallAt = Math.max(start + rise, joins ? end - EARLY : end - 0.03), fall = joins ? MELT : RELEASE[instrument] + 0.03;
+    // Both halves follow a sine, so that two different notes keep the same strength together while one replaces the other.
+    shape.gain.setValueAtTime(0, start);
+    shape.gain.setValueCurveAtTime(RISE.map((x) => x * full), start, rise);
+    shape.gain.setValueCurveAtTime(RISE.map((_, i) => RISE[32 - i] * full), fallAt + 0.001, fall);
+    // The recordings are not equally loud, so each is evened out before the chord's own balance is applied.
+    const level = context.createGain(), trim = (trims[instrument] as Record<string, number>)[nearest] ?? 0;
+    let now = gainOf(trim + (tone.level ?? 0));
+    level.gain.setValueAtTime(now, start);
+    let free = start;
+    for (const s of tone.swells ?? []) {
+      const at = Math.max(free, when + s.at - GLIDE / 2);
+      free = at + GLIDE;
+      level.gain.setValueAtTime(now, at);
+      now = gainOf(trim + s.level);
+      level.gain.linearRampToValueAtTime(now, free);
+    }
+    source.connect(shape).connect(level).connect(this.line(tone.voice));
+    // A joined note begins in the held part of the recording, past the singers' own onset, and not always at the same place.
+    if (joined) source.start(start, LOOP_START + ((tone.start * 0.37) % 1) * (buffer.duration - LOOP_START)); else source.start(start);
+    source.stop(fallAt + fall + 0.05);
+    this.sounding.add(source);
+    source.onended = () => { this.sounding.delete(source); level.disconnect(); };
+  }
+
+  /** Loads every sample these tones need, so that the first chord is not late. */
+  async prepare(tones: Tone[]): Promise<void> {
+    this.ready();
+    const needed = new Set(tones.map((t) => Math.min(HIGH, Math.max(LOW, LOW + SPACING * Math.round((t.midi - LOW) / SPACING)))));
+    await Promise.all([...needed].map((m) => this.sample(this.instrument, m)));
+  }
+
+  /** Plays the tones from `from` seconds on. `onTime` runs on every frame. Resolves true at the end, or false when stopped. */
+  async play(tones: Tone[], { from = 0, until, onTime }: { from?: number; until?: number; onTime?: (seconds: number) => void } = {}): Promise<boolean> {
+    this.stop();
+    const mine = this.turn;
+    const context = this.ready();
+    const queue = phrase(tones).filter((t) => t.start + t.length > from + 0.01).sort((a, b) => a.start - b.start);
+    await this.prepare(queue);
+    if (mine !== this.turn) return false;
+    const origin = context.currentTime + 0.08 - from;
+    const end = until ?? Math.max(from, ...queue.map((t) => t.start + t.length));
+    let next = 0;
+    const feed = (): void => {
+      while (next < queue.length && origin + queue[next].start < context.currentTime + AHEAD) {
+        const t = queue[next++], cut = Math.max(0, from - t.start);
+        void this.strike({ ...t, ...later(t, cut), length: t.length - cut, fromBefore: t.fromBefore && !cut }, origin + t.start + cut);
+      }
+    };
+    return this.watch({ mine, origin, from, end, onTime, feed });
+  }
+
+  /** Reports the time until the end is reached, or until something else plays. */
+  private watch({ mine, origin, from, end, onTime, feed }: { mine: number; origin: number; from: number; end: number; onTime?: (seconds: number) => void; feed?: () => void }): Promise<boolean> {
+    const context = this.context!;
+    return new Promise((resolve) => {
+      feed?.();
+      const timer = setInterval(() => {
+        if (mine !== this.turn) { clearInterval(timer); resolve(false); return; }
+        feed?.();
+        if (context.currentTime - origin >= end) { clearInterval(timer); onTime?.(end); resolve(true); }
+      }, 60);
+      const frame = (): void => {
+        if (mine !== this.turn || context.currentTime - origin >= end) return;
+        onTime?.(Math.max(from, context.currentTime - origin));
+        requestAnimationFrame(frame);
+      };
+      if (onTime) requestAnimationFrame(frame);
+    });
+  }
+
+  /** Decodes the tracks of a song. An empty list forgets them. */
+  async loadTracks(tracks: Track[]): Promise<void> {
+    if (tracks.length === this.sung.length && tracks.every((t, i) => t === this.sung[i].track)) return;
+    this.sung = [];
+    for (const [key, line] of this.lines) if (key.endsWith("/sung")) { line.pan.disconnect(); this.lines.delete(key); }
+    if (!tracks.length) return;
+    const context = this.ready();
+    // Decoding takes over the bytes it is given, and the project still needs them for saving.
+    this.sung = await Promise.all(tracks.map(async (track) => ({ track, buffer: await context.decodeAudioData(track.bytes.slice().buffer as ArrayBuffer) })));
+  }
+
+  private sing({ track, buffer }: { track: Track; buffer: AudioBuffer }, when: number, from: number, to: number, even: boolean): void {
+    const context = this.context!, source = context.createBufferSource(), shape = context.createGain(), fade = Math.min(0.02, (to - from) / 3), end = when + to - from;
+    source.buffer = buffer;
+    shape.gain.setValueAtTime(0, when);
+    shape.gain.linearRampToValueAtTime(1, when + fade);
+    shape.gain.setValueAtTime(1, end - fade);
+    shape.gain.linearRampToValueAtTime(0, end);
+    let last: AudioNode = shape;
+    if (even) {
+      const level = context.createGain();
+      let now = gainOf(track.even.findLast((e) => e.at <= from + GLIDE)?.level ?? track.even[0]?.level ?? 0), free = when;
+      level.gain.setValueAtTime(now, when);
+      for (const e of track.even) {
+        const next = gainOf(e.level), at = Math.max(free, when + e.at - from - GLIDE / 2);
+        if (e.at <= from + GLIDE || e.at >= to || next === now) continue;
+        level.gain.setValueAtTime(now, at);
+        level.gain.linearRampToValueAtTime(next, at + GLIDE);
+        [now, free] = [next, at + GLIDE];
+      }
+      last = shape.connect(level);
+    }
+    source.connect(shape);
+    last.connect(this.line(track.voice, track));
+    source.start(when, Math.max(0, track.songStart + from), to - from + 0.05);
+    this.sounding.add(source);
+    source.onended = () => { this.sounding.delete(source); last.disconnect(); };
+  }
+
+  /** Plays all the tracks on one clock. `even` takes the balance out of the singing. */
+  async playTracks({ from = 0, until, even = false, onTime }: { from?: number; until: number; even?: boolean; onTime?: (seconds: number) => void }): Promise<boolean> {
+    this.stop();
+    const mine = this.turn, context = this.ready(), when = context.currentTime + 0.08;
+    for (const s of this.sung) this.sing(s, when, from, until + 0.6, even);
+    return this.watch({ mine, origin: when - from, from, end: until, onTime });
+  }
+
+  /** Plays parts of the tracks. Each clip starts `after` seconds from now. */
+  async playClips(clips: (Clip & { after?: number })[], even = false): Promise<boolean> {
+    this.stop();
+    const mine = this.turn, context = this.ready(), when = context.currentTime + 0.05;
+    for (const c of clips) for (const s of this.sung) if (s.track.voice === c.voice && c.to > c.from) this.sing(s, when + (c.after ?? 0), c.from, c.to, even);
+    return this.watch({ mine, origin: when, from: 0, end: Math.max(0, ...clips.map((c) => (c.after ?? 0) + c.to - c.from)) });
+  }
+
+  stop(): void {
+    this.turn++;
+    for (const s of this.sounding) try { s.stop(); } catch { /* It had not started yet. */ }
+    this.sounding.clear();
+  }
+}
+
+/** The levels of a tone that is picked up part of the way through. */
+function later(t: Tone, cut: number): Pick<Tone, "level" | "swells"> {
+  if (!cut || !t.swells) return { level: t.level, swells: t.swells };
+  return { level: t.swells.findLast((s) => s.at <= cut)?.level ?? t.level, swells: t.swells.filter((s) => s.at > cut).map((s) => ({ ...s, at: s.at - cut })) };
+}
+
+const LOOP_START = 0.9, CROSSFADE = 0.5;
+
+/** Blends the end of a sustained sample into its middle, so that it can be held for any length. */
+function seamless(context: AudioContext, sound: AudioBuffer): AudioBuffer {
+  const rate = sound.sampleRate, end = Math.floor((sound.duration - 0.15) * rate), fade = Math.floor(CROSSFADE * rate), start = Math.floor(LOOP_START * rate);
+  const out = context.createBuffer(1, end, rate);
+  const from = sound.getChannelData(0), to = out.getChannelData(0);
+  to.set(from.subarray(0, end));
+  for (let i = 0; i < fade; i++) {
+    const x = (i / fade) * (Math.PI / 2);
+    to[end - fade + i] = from[end - fade + i] * Math.cos(x) + from[start - fade + i] * Math.sin(x);
+  }
+  return out;
+}

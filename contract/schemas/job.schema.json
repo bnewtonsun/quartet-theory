@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Reading job",
+  "description": "What the reader service answers while it reads one file. See contract/README.md.",
+  "type": "object",
+  "properties": {
+    "contractVersion": {
+      "enum": [
+        "0.4",
+        "0.5",
+        "0.6",
+        "0.7",
+        "0.8"
+      ]
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{22,64}$",
+      "description": "Random, so that nobody can guess another person's job."
+    },
+    "fileName": {
+      "type": "string"
+    },
+    "state": {
+      "enum": [
+        "waiting",
+        "reading",
+        "done",
+        "failed"
+      ]
+    },
+    "page": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The page being read now."
+    },
+    "pageCount": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "secondsLeft": {
+      "type": "number",
+      "minimum": 0,
+      "description": "A rough estimate."
+    },
+    "problem": {
+      "type": "object",
+      "description": "Why the job failed. A refused request answers with only this object, under the same name.",
+      "properties": {
+        "code": {
+          "enum": [
+            "unsupported-file",
+            "too-large",
+            "damaged",
+            "locked",
+            "no-music",
+            "busy",
+            "not-found",
+            "internal"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "description": "One plain sentence for the person."
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "contractVersion",
+    "id",
+    "fileName",
+    "state"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "const": "failed"
+          }
+        },
+        "required": [
+          "state"
+        ]
+      },
+      "then": {
+        "required": [
+          "problem"
+        ]
+      },
+      "else": {
+        "properties": {
+          "problem": false
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "const": "reading"
+          }
+        },
+        "required": [
+          "state"
+        ]
+      },
+      "then": {
+        "required": [
+          "page",
+          "pageCount"
+        ]
+      }
+    }
+  ]
+}

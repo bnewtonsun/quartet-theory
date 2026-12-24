@@ -1,0 +1,88 @@
+# Builds the installer of the desktop version, then installs and uses it on a real Windows PC.
+name: Desktop
+on:
+  push:
+    paths: ["desktop/**", "app/**", "viewer/**", "reader/**", "vocals/*.py", ".github/workflows/desktop.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq nsis
+      - run: npm ci && npx vite build
+        working-directory: app
+        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1 }
+      - run: python3 desktop/build.py app/dist "Quartet Workshop Setup.exe"
+      - uses: actions/upload-artifact@v4
+        with: { name: installer, path: "Quartet Workshop Setup.exe" }
+  use:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: installer }
+      - run: npm ci --ignore-scripts
+        working-directory: app
+      - name: Install with the mouse, and let the last page start the app
+        shell: powershell
+        run: |
+          $setup = Start-Process "./Quartet Workshop Setup.exe" -PassThru
+          $went = desktop/test/screen.ps1 -Do installer -Text $setup.Id | ConvertFrom-Json
+          if (-not $went.ended) { throw "The installer did not close by itself." }
+          Write-Host "The installer closed after $($went.seconds) s."
+          for ($i = 0; $i -lt 24; $i++) {
+            Start-Sleep 5
+            $app = Get-Process Barbershop -ErrorAction SilentlyContinue
+            if (-not $app -or -not $app.Responding) { throw "The app did not stay open after the installer started it." }
+          }
+          Write-Host "The app stayed open for two minutes."
+          Get-WinEvent -FilterHashtable @{ LogName = "Application"; Level = 2 } -MaxEvents 5 -ErrorAction SilentlyContinue | Where-Object Message -like "*Barbershop*" | Format-List
+          $app.CloseMainWindow() | Out-Null
+          if (-not $app.WaitForExit(20000)) { throw "The app did not close." }
+      - name: Install
+        shell: powershell
+        run: |
+          $menu = "$env:APPDATA/Microsoft/Windows/Start Menu/Programs"
+          Set-Content "$menu/Barbershop Chords.lnk" "from before the app was renamed"
+          $setup = Start-Process "./Quartet Workshop Setup.exe" -ArgumentList "/S" -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "The installer gave $($setup.ExitCode)." }
+          Get-ChildItem "$env:LOCALAPPDATA/Programs/Barbershop Chords"
+          if (-not (Test-Path "$menu/Quartet Workshop.lnk")) { throw "There is no entry in the Start menu." }
+          if (Test-Path "$menu/Barbershop Chords.lnk") { throw "The old name is still in the Start menu." }
+      - name: Let the test reach the page in the window
+        shell: powershell
+        run: |  # WebView2 takes this from an administrator's policy only, because programs on this PC run as administrator
+          $key = "HKLM:/SOFTWARE/Policies/Microsoft/Edge/WebView2/AdditionalBrowserArguments"
+          New-Item $key -Force | Out-Null
+          New-ItemProperty $key -Name "Barbershop.exe" -Value "--remote-debugging-port=9333" | Out-Null
+      - name: Use the app
+        shell: pwsh
+        working-directory: app
+        run: node ../desktop/test/window.mjs "$env:LOCALAPPDATA/Programs/Barbershop Chords/Barbershop.exe" ../results
+      - name: Install over it, then uninstall
+        shell: powershell
+        run: |
+          $folder = "$env:LOCALAPPDATA/Programs/Barbershop Chords"
+          Set-Content "$folder/my song.barbershop" "a song saved here"
+          Start-Process "./Quartet Workshop Setup.exe" -ArgumentList "/S" -Wait
+          if (-not (Test-Path "$folder/Barbershop.exe")) { throw "Installing twice did not work." }
+          Start-Process "$folder/Uninstall.exe" -ArgumentList "/S"
+          for ($i = 0; $i -lt 60 -and (Test-Path "$folder/Uninstall.exe"); $i++) { Start-Sleep -Milliseconds 500 }
+          $left = @(Get-ChildItem $folder -Name)
+          if ("$left" -ne "my song.barbershop") { throw "Uninstalling left: $left" }
+          if (Test-Path "HKCU:/Software/Classes/.barbershop") { throw "The file type is still there." }
+      - name: The app's own log
+        if: always()
+        shell: powershell
+        run: Get-Content "$env:LOCALAPPDATA/BarbershopReader/desktop-log.txt" -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: results, path: results }

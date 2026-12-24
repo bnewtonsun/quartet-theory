@@ -1,0 +1,411 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Corrections",
+  "description": "Written when a person or the optional AI checker confirms or changes something. Kept apart from the reader's output and applied in order.",
+  "type": "object",
+  "properties": {
+    "contractVersion": {
+      "enum": [
+        "0.1",
+        "0.2",
+        "0.3",
+        "0.4",
+        "0.5",
+        "0.6",
+        "0.7",
+        "0.8",
+        "0.10",
+        "0.12"
+      ]
+    },
+    "scoreSha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Hash of the exact score.musicxml this file describes."
+    },
+    "edits": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "op": {
+            "enum": [
+              "confirm",
+              "set",
+              "insert",
+              "delete",
+              "reject"
+            ]
+          },
+          "noteId": {
+            "type": "string",
+            "description": "The note to change. For an insert, a new id that the score does not use yet."
+          },
+          "chordId": {
+            "type": "string",
+            "description": "Used before version 0.4. Chord ids change when the score is analyzed again, so use at instead."
+          },
+          "at": {
+            "type": "object",
+            "description": "A place in the corrected score. An insert, a chord name, a key, signs and a mark need it.",
+            "properties": {
+              "measureId": {
+                "type": "string"
+              },
+              "offset": {
+                "type": "string",
+                "pattern": "^\\d+(/[1-9]\\d*)?$",
+                "description": "Quarter notes from the start of the measure."
+              }
+            },
+            "required": [
+              "measureId",
+              "offset"
+            ],
+            "additionalProperties": false
+          },
+          "duration": {
+            "type": "string",
+            "pattern": "^\\d+(/[1-9]\\d*)?$",
+            "description": "Quarter notes. How long an inserted note lasts, or how long a chord name holds, which may run past the barline."
+          },
+          "voice": {
+            "type": "string",
+            "description": "The singer of an inserted note, as an id from voices in reading.json."
+          },
+          "field": {
+            "enum": [
+              "pitch",
+              "duration",
+              "voice",
+              "lyric",
+              "tie",
+              "chord-name",
+              "key",
+              "signs",
+              "mark"
+            ]
+          },
+          "verse": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9,
+            "description": "For a lyric: which verse the syllable belongs to, as in the number of a lyric in MusicXML. Left out means the first."
+          },
+          "before": {
+            "type": "string"
+          },
+          "after": {
+            "type": "string",
+            "description": "The new value: a pitch such as Bb3, a length in quarter notes, a voice id, lyric text, start or nothing for a tie, a chord name such as D7, or a key such as Bb major, the signs of a measure such as repeat-start segno, or a printed mark such as rit. or mf."
+          },
+          "by": {
+            "type": "object",
+            "description": "Who made the edit. Left out means a person.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "person",
+                  "ai"
+                ]
+              },
+              "name": {
+                "type": "string",
+                "description": "For an AI, the exact model name."
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "additionalProperties": false
+          },
+          "status": {
+            "enum": [
+              "applied",
+              "proposed",
+              "undone"
+            ],
+            "description": "Left out means applied. A proposed or undone edit is kept but does not change the score."
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "reason": {
+            "type": "string",
+            "description": "What was seen on the page. Required from an AI."
+          },
+          "group": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Edits with the same group are one decision. They stand next to each other and are applied, answered and undone together."
+          },
+          "answers": {
+            "type": "string",
+            "description": "On a person's edits: the proposal they answer, as its group, or its id when it has no group."
+          }
+        },
+        "required": [
+          "id",
+          "op"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "by": {
+                  "properties": {
+                    "kind": {
+                      "const": "ai"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ]
+                }
+              },
+              "required": [
+                "by"
+              ]
+            },
+            "then": {
+              "required": [
+                "reason",
+                "confidence"
+              ],
+              "properties": {
+                "by": {
+                  "required": [
+                    "kind",
+                    "name"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "op": {
+                  "const": "reject"
+                }
+              },
+              "required": [
+                "op"
+              ]
+            },
+            "then": {
+              "required": [
+                "answers"
+              ]
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "verse"
+              ]
+            },
+            "then": {
+              "required": [
+                "field",
+                "noteId"
+              ],
+              "properties": {
+                "field": {
+                  "const": "lyric"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "field": {
+                  "const": "tie"
+                }
+              },
+              "required": [
+                "field"
+              ]
+            },
+            "then": {
+              "required": [
+                "noteId",
+                "after"
+              ],
+              "properties": {
+                "before": {
+                  "enum": [
+                    "",
+                    "start"
+                  ]
+                },
+                "after": {
+                  "enum": [
+                    "",
+                    "start"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "field": {
+                  "enum": [
+                    "signs",
+                    "mark"
+                  ]
+                }
+              },
+              "required": [
+                "field"
+              ]
+            },
+            "then": {
+              "required": [
+                "at",
+                "before",
+                "after"
+              ]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "field": {
+                  "const": "signs"
+                }
+              },
+              "required": [
+                "field"
+              ]
+            },
+            "then": {
+              "properties": {
+                "at": {
+                  "properties": {
+                    "offset": {
+                      "const": "0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "required": [
+    "contractVersion",
+    "scoreSha256",
+    "edits"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "contractVersion": {
+            "not": {
+              "enum": [
+                "0.1",
+                "0.2",
+                "0.3"
+              ]
+            }
+          }
+        },
+        "required": [
+          "contractVersion"
+        ]
+      },
+      "then": {
+        "properties": {
+          "edits": {
+            "items": {
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "op": {
+                        "const": "insert"
+                      }
+                    },
+                    "required": [
+                      "op"
+                    ]
+                  },
+                  "then": {
+                    "required": [
+                      "noteId",
+                      "at",
+                      "duration",
+                      "voice",
+                      "after"
+                    ],
+                    "properties": {
+                      "after": {
+                        "pattern": "^[A-G](#{1,2}|b{1,2})?\\d$"
+                      }
+                    }
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "field": {
+                        "const": "chord-name"
+                      }
+                    },
+                    "required": [
+                      "field"
+                    ]
+                  },
+                  "then": {
+                    "required": [
+                      "at",
+                      "duration",
+                      "after"
+                    ]
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "field": {
+                        "const": "key"
+                      }
+                    },
+                    "required": [
+                      "field"
+                    ]
+                  },
+                  "then": {
+                    "required": [
+                      "at",
+                      "after"
+                    ],
+                    "properties": {
+                      "after": {
+                        "pattern": "^[A-G](#{1,2}|b{1,2})? (major|minor|dorian|phrygian|lydian|mixolydian|locrian)$"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}

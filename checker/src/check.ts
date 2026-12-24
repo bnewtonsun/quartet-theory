@@ -1,0 +1,250 @@
+/** The check itself: which measures to look at, two looks at each difference, and the corrections that follow. */
+import { corrections, Names, signCorrections, ties, type Verdict } from "./changes.ts";
+import { CheckProblem, Claude, type Difference, guess, MODEL, type OtherSigns, type Question, type Settings, stopper } from "./claude.ts";
+import { DOUBT, type Edit, isApplied, isPerson, type Reading } from "./contract.ts";
+import { type Region, regions } from "./layout.ts";
+import { lengthOf, type Printed, readLine, sameWord, writeLine } from "./line.ts";
+import { cut, type NewCanvas, PAGE_WIDTH, pictureTokens } from "./picture.ts";
+import { Corrected, inQuarters, type Measure, QUARTER, readScore, type Score } from "./score.ts";
+import { otherMarks, readSigns, type Signs, signsText, writeSigns } from "./signs.ts";
+
+export interface Song {
+  /** The score exactly as the reader wrote it. */
+  xml: string;
+  reading: Reading;
+  /** Every correction so far, by a person or an AI. */
+  edits: Edit[];
+  /** Draws a page of the original file, this many pixels wide. Pages count from 1. */
+  page(number: number, width: number): Promise<HTMLCanvasElement>;
+}
+
+/** "doubtful" looks only at measures with a note that the reader doubts and nobody has settled. */
+export type Scope = "doubtful" | "all";
+
+export interface Progress { done: number; total: number; dollars: number }
+
+export interface Report {
+  version: 1;
+  model: string;
+  scope: Scope;
+  /** Dollars, from the tokens that Claude counted. */
+  dollars: number;
+  checked: string[];
+  /** Measures that should have been looked at and were not. */
+  unchecked: string[];
+  /** Things the person should know that are not corrections. */
+  remarks: { measureId?: string; message: string }[];
+  /** Why the check ended early, if it did. */
+  stopped?: string;
+}
+
+export interface Result { edits: Edit[]; report: Report }
+
+export interface Options extends Settings {
+  scope: Scope;
+  /** No new request is sent once the cost so far, with a generous guess for the requests under way, passes this. */
+  maxDollars: number;
+  onProgress?: (p: Progress) => void;
+  /** For use outside a browser. */
+  newCanvas?: NewCanvas;
+}
+
+const AT_ONCE = 4;
+/**
+ * The tokens Claude writes per request, thinking included, and how many pictures need a second look. In the one real check so far, about 400
+ * tokens were written per request and 3 of 10 pictures needed a second look. That page had no wrong notes, so these are a little higher.
+ */
+const WRITTEN = { look: 700, choose: 500 }, SECOND_LOOKS = 0.4, INSTRUCTIONS = 1900;
+/** How much an AI's word counts in the corrections. These are fixed grades, not measured chances. */
+const SURE = 0.95, SPLIT = 0.4, SAME = 0.9;
+
+interface Plan { song: Song; score: Score; now: Corrected; regions: Region[]; missing: string[]; names: Map<string, string> }
+
+function doubtful(song: Song, score: Score, now: Corrected): Set<string> {
+  const out = new Set<string>(), settled = new Set(song.edits.filter((e) => isApplied(e) && isPerson(e) && e.field !== "lyric").map((e) => e.noteId));
+  const add = (noteIds: string[]): void => { for (const id of noteIds) { const n = now.notes.get(id); if (n && !settled.has(id)) out.add(n.measure); } };
+  for (const issue of song.reading.issues) {
+    if (issue.noteIds.length) add(issue.noteIds);
+    else if (issue.measureId && !song.edits.some((e) => e.op === "insert" && isApplied(e) && e.at?.measureId === issue.measureId)) out.add(issue.measureId);
+  }
+  for (const [id, n] of Object.entries(song.reading.notes)) if (Math.min(n.confidence.pitch, n.confidence.rhythm, n.confidence.voice) < DOUBT) add([id]);
+  return new Set(score.measures.map((m) => m.id).filter((id) => out.has(id)));
+}
+
+function plan(song: Song, scope: Scope): Plan {
+  const score = readScore(song.xml, song.reading.voices), now = Corrected.of(score, song.edits);
+  const wanted = scope === "all" ? new Set(score.measures.map((m) => m.id)) : doubtful(song, score, now);
+  const found = regions(score, song.reading, wanted), shown = new Set(found.flatMap((r) => r.places.map((p) => p.measure)));
+  return { song, score, now, regions: found, missing: [...wanted].filter((id) => !shown.has(id)), names: new Map(score.measures.map((m) => [m.id, `m${m.number || m.id}`])) };
+}
+
+const pictureWidth = (r: Region): number => Math.min(2200, Math.max(900, r.area[2] * PAGE_WIDTH * 1.4));
+
+/** What a check would look at, and roughly what it would cost. Sends nothing. */
+export function estimate(song: Song, scope: Scope, model = MODEL): { measures: number; dollars: number } {
+  const { regions: all } = plan(song, scope);
+  const dollars = all.reduce((sum, r) => {
+    // A page is about 1.3 times as high as it is wide.
+    const width = pictureWidth(r), tokens = pictureTokens(width, (width * r.area[3] * 1.3) / r.area[2]) + INSTRUCTIONS + 150 * r.places.length;
+    return sum + guess(model, tokens, WRITTEN.look) + SECOND_LOOKS * guess(model, tokens, WRITTEN.choose);
+  }, 0);
+  return { measures: all.reduce((sum, r) => sum + r.places.length, 0), dollars };
+}
+
+const KEYS = { sharps: "F# C# G# D# A# E# B#".split(" "), flats: "Bb Eb Ab Db Gb Cb Fb".split(" ") };
+const keyName = (fifths: number): string => (fifths ? (fifths > 0 ? KEYS.sharps : KEYS.flats).slice(0, Math.abs(fifths)).join(" ") : "no sharps or flats");
+
+interface Doubt { measure: Measure; singer: string; now: string; page: string; printed: Printed[]; seen: string }
+interface SignDoubt { measure: Measure; now: string; page: string; signs: Signs; seen: string }
+
+export async function check(song: Song, options: Options): Promise<Result> {
+  const claude = new Claude(options), p = plan(song, options.scope), { score, now, names } = p;
+  const byName = new Map(score.measures.map((m) => [names.get(m.id)!, m])), singers = song.reading.voices;
+  const report: Report = { version: 1, model: claude.model, scope: options.scope, dollars: 0, checked: [], unchecked: [...p.missing], remarks: [] };
+  const settled: { doubt: Doubt; verdict: Verdict }[] = [];
+  const newNames = new Names(score.notes.keys(), song.edits), edits: Edit[] = [];
+  for (const id of p.missing) report.remarks.push({ measureId: id, message: "The place of this measure on the page is not known, so Claude could not look at it." });
+
+  const lineOf = (measure: Measure, singer: string): string | null => writeLine(now.line(measure.id, singer), measure.full, score.octaves[singer] ?? 0, (n) => now.isTied(n));
+  const nameOf = (singer: string): string => singers.find((v) => v.id === singer)?.name.toLowerCase() ?? singer;
+  const about = (m: Measure): string => `${names.get(m.id)}, meter ${m.meter}${m.full === null ? " (a pickup, so not full)" : ""}, key signature ${keyName(m.fifths)}`;
+  const say = (m: Measure, message: string): void => { report.remarks.push({ measureId: m.id, message }); };
+
+  async function picture(region: Region): Promise<Question["picture"]> {
+    return cut(await song.page(region.page, PAGE_WIDTH), region, names, pictureWidth(region), options.newCanvas);
+  }
+
+  /** First look: the reading beside the page. `left` gets every line that Claude did not simply accept. */
+  async function look(region: Region, left: Set<string>): Promise<{ notes: Doubt[]; signs: SignDoubt[] }> {
+    const measures = region.places.map((x) => byName.get(names.get(x.measure)!)!);
+    const text = measures.map((m) => [`${about(m)}:`, `signs: ${writeSigns(now.signs.get(m.id)!)}`, ...singers.map((v) => `${v.id}: ${lineOf(m, v.id) ?? "two notes at once, leave this line out"}`)].join("\n")).join("\n\n");
+    const { value } = await claude.look({ picture: await picture(region), text: `The program's reading:\n\n${text}` });
+    if (value.other.trim()) say(measures[0], value.other.trim());
+    const doubts = new Map<string, Doubt>();
+    for (const d of value.differences) {
+      left.add(`${byName.get(d.measure)?.id}/${d.singer}`);
+      const doubt = understand(d, measures);
+      if (doubt) doubts.set(`${doubt.measure.id}/${doubt.singer}`, doubt);
+    }
+    return { notes: [...doubts.values()], signs: (value.signs ?? []).map((s) => understandSigns(s, measures)).filter((s) => s !== null) };
+  }
+
+  function understandSigns(d: OtherSigns, measures: Measure[]): SignDoubt | null {
+    const measure = byName.get(d.measure), seen = d.seen.trim() || "The signs here differ from the page.";
+    if (!measure || !measures.includes(measure)) return null;
+    const mine = now.signs.get(measure.id)!, long = Math.max(measure.full ?? 0, ...singers.flatMap((v) => now.line(measure.id, v.id).map((n) => n.start + n.length))) / QUARTER;
+    const signs = readSigns(d.printed, long);
+    if (!signs) { say(measure, `Claude sees other signs here, but could not write them down in a form that the app knows: ${seen}`); return null; }
+    // The same coda sign can be meant as the end of one measure or the start of the next. The reading has already decided that from the whole song.
+    const at = score.measures.indexOf(measure), has = (i: number, sign: string): boolean => now.signs.get(score.measures[i]?.id ?? "")?.signs.includes(sign) ?? false;
+    signs.signs = signs.signs.filter((s) => mine.signs.includes(s) || !(s === "coda" && has(at - 1, "to-coda")) && !(s === "to-coda" && has(at + 1, "coda")) && !(s === "segno" && has(at - 1, "dal-segno")));
+    const { gone, more } = otherMarks(mine.marks, signs.marks);
+    return signsText(signs.signs) === signsText(mine.signs) && !gone.length && !more.length ? null : { measure, now: writeSigns(mine), page: writeSigns(signs), signs, seen };
+  }
+
+  function understand(d: Difference, measures: Measure[]): Doubt | null {
+    const measure = byName.get(d.measure), before = measure && lineOf(measure, d.singer);
+    if (!measure || !measures.includes(measure)) return null;
+    const printed = readLine(d.printed, score.octaves[d.singer] ?? 0), seen = d.seen.trim() || "This differs from the page.";
+    const others = singers.filter((v) => v.id !== d.singer).map((v) => now.line(measure.id, v.id).at(-1)).map((n) => (n ? n.start + n.length : 0));
+    if (!printed || before === null || lengthOf(printed) !== measure.full && (measure.full !== null || !others.includes(lengthOf(printed)))) {
+      say(measure, `Claude sees something else for the ${nameOf(d.singer)} here, but could not write it down as notes that fill the measure: ${seen}`);
+      return null;
+    }
+    const sung = printed.filter((x) => x.pitch), line = now.line(measure.id, d.singer);
+    const same = sung.length === line.length && sung.every((x, i) => x.start === line[i].start && x.length === line[i].length && x.pitch === line[i].pitch && sameWord(line[i].word, x.word)
+      && now.isTied(line[i]) === x.tied);
+    return same ? null : { measure, singer: d.singer, now: before!, page: d.printed.trim(), printed, seen };
+  }
+
+  /** Second look: the measure alone, enlarged, with both readings and no hint which is whose. */
+  async function settle(region: Region, { notes, signs }: { notes: Doubt[]; signs: SignDoubt[] }): Promise<Edit[]> {
+    const questions: Question[] = [], order: { doubt: Doubt | SignDoubt; page: "A" | "B" }[] = [];
+    for (const place of region.places) {
+      const mine = [...notes, ...signs].filter((d) => d.measure.id === place.measure);
+      if (!mine.length) continue;
+      const left = Math.max(0, place.left - 0.045), right = Math.min(1, place.right + 0.035);
+      const lines = mine.map((doubt) => {
+        const page = order.length % 2 ? "B" : "A";
+        order.push({ doubt, page });
+        const [a, b] = page === "A" ? [doubt.page, doubt.now] : [doubt.now, doubt.page];
+        return `Question ${order.length}, ${"singer" in doubt ? `${nameOf(doubt.singer)} (${doubt.singer})` : "signs of the measure"}:\nA: ${a}\nB: ${b}`;
+      });
+      questions.push({ picture: await picture({ ...region, area: [left, region.area[1], right - left, region.area[3]], places: [place] }), text: `${about(mine[0].measure)}.\n${lines.join("\n")}` });
+    }
+    const { value, model } = await claude.choose(questions);
+    return order.flatMap(({ doubt, page }, i) => {
+      const answer = value.choices.find((c) => c.question === i + 1)?.answer ?? "neither";
+      if (answer !== page && answer !== "neither") return []; // on a closer look, the reading was right
+      const verdict: Verdict = { sure: answer === page, confidence: answer === page ? SURE : SPLIT, reason: doubt.seen, model };
+      if (!("singer" in doubt)) return signCorrections(now, doubt.measure.id, doubt.signs, verdict, [...song.edits, ...edits], newNames);
+      settled.push({ doubt, verdict });
+      return corrections(now, doubt.measure.id, doubt.singer, doubt.printed, verdict, [...song.edits, ...edits], newNames);
+    });
+  }
+
+  /** Says of each doubtful note that was left alone that it matches the page. */
+  function confirm(region: Region, left: Set<string>): Edit[] {
+    const out: Edit[] = [];
+    for (const { measure } of region.places) for (const { id: singer } of singers) {
+      if (left.has(`${measure}/${singer}`)) continue;
+      const line = now.line(measure, singer), full = score.measures.find((m) => m.id === measure)!.full, last = line.at(-1);
+      if (full !== null && last && last.start + last.length > full) continue; // it cannot be right as it is
+      for (const n of line) {
+        const doubt = song.reading.notes[n.id]?.confidence;
+        for (const [field, value, before] of [["pitch", doubt?.pitch, n.pitch!], ["duration", doubt?.rhythm, inQuarters(n.length)], ["voice", doubt?.voice, singer]] as const) {
+          if (value === undefined || value >= DOUBT || now.isAgainstPerson({ op: "set", noteId: n.id, field })) continue;
+          if ([...song.edits, ...edits].some((e) => e.op === "confirm" && e.noteId === n.id && e.field === field && e.after === before && isApplied(e))) continue;
+          out.push({ id: newNames.give("c"), op: "confirm", noteId: n.id, field, before, after: before, by: { kind: "ai", name: claude.model }, status: "applied", confidence: SAME, reason: "Claude compared this note with the page and saw the same." });
+        }
+      }
+    }
+    return out;
+  }
+
+  let done = 0, underway = 0, stop: CheckProblem | null = null;
+  const queue = [...p.regions], most = guess(claude.model, 8000, 4000);
+  const progress = (): void => options.onProgress?.({ done, total: p.regions.length, dollars: claude.dollars });
+  async function work(): Promise<void> {
+    for (let region = queue.shift(); region; region = queue.shift()) {
+      const ids = region.places.map((x) => x.measure);
+      const tight = claude.dollars + (underway + 1) * most > options.maxDollars;
+      if (!stop && tight && underway) { queue.unshift(region); return; } // the others go on, one fewer at a time
+      if (!stop && tight) stop = new CheckProblem(`The check stopped to stay within about $${options.maxDollars.toFixed(2)}.`);
+      if (!stop && options.signal?.aborted) stop = new CheckProblem("You stopped the check.");
+      if (stop) { report.unchecked.push(...ids); continue; }
+      underway++;
+      try {
+        const left = new Set<string>(), doubts = await look(region, left), found = doubts.notes.length + doubts.signs.length ? await settle(region, doubts) : [];
+        edits.push(...found, ...confirm(region, left));
+        report.checked.push(...ids);
+      } catch (error) {
+        report.unchecked.push(...ids);
+        if (options.signal?.aborted) stop ??= new CheckProblem("You stopped the check.");
+        else {
+          const problem = stopper(error);
+          if (problem) stop ??= problem;
+          else { report.remarks.push({ measureId: ids[0], message: `Claude could not check ${ids.length === 1 ? "this measure" : `measures ${names.get(ids[0])!.slice(1)} to ${names.get(ids.at(-1)!)!.slice(1)}`}. Checking again may help.` }); }
+        }
+      }
+      underway--;
+      done++;
+      progress();
+    }
+  }
+  progress();
+  await Promise.all(Array.from({ length: AT_ONCE }, work));
+  for (const { doubt, verdict } of settled) edits.push(...ties(now, doubt.measure.id, doubt.singer, doubt.printed, verdict, [...song.edits, ...edits], newNames));
+  // TypeScript cannot see that the workers set it.
+  const ended = stop as CheckProblem | null;
+  if (ended && !report.checked.length) throw ended;
+
+  const place = new Map(score.measures.map((m, i) => [m.id, i]));
+  const byPlace = (a: string | undefined, b: string | undefined): number => (place.get(a ?? "") ?? -1) - (place.get(b ?? "") ?? -1);
+  report.checked.sort(byPlace);
+  report.unchecked.sort(byPlace);
+  report.remarks.sort((a, b) => byPlace(a.measureId, b.measureId));
+  report.dollars = Math.round(claude.dollars * 1e4) / 1e4;
+  if (ended) report.stopped = ended.message;
+  return { edits, report };
+}

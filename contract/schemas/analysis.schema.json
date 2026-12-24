@@ -1,0 +1,415 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Chord analysis",
+  "description": "Written by the analyzer. Never changes the score; it only describes it.",
+  "type": "object",
+  "properties": {
+    "contractVersion": {
+      "enum": [
+        "0.1",
+        "0.2",
+        "0.3",
+        "0.4",
+        "0.5",
+        "0.6",
+        "0.7",
+        "0.8"
+      ]
+    },
+    "scoreSha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Hash of the exact score.musicxml this file describes."
+    },
+    "analyzer": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "keys": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "measureId": {
+            "type": "string"
+          },
+          "offset": {
+            "type": "string",
+            "pattern": "^\\d+(/[1-9]\\d*)?$",
+            "description": "Exact length in quarter notes, such as \"3/2\"."
+          },
+          "tonic": {
+            "type": "string",
+            "pattern": "^[A-G](#{1,2}|b{1,2})?$"
+          },
+          "mode": {
+            "enum": [
+              "major",
+              "minor",
+              "dorian",
+              "phrygian",
+              "lydian",
+              "mixolydian",
+              "locrian"
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "matchesPrinted": {
+            "type": "boolean"
+          },
+          "fifthsFromC": {
+            "type": "integer",
+            "description": "Fifths from C to the tonic as spelled: F -1, C 0, G 1, F# 6, Gb -6. Take it modulo 12 for the place on the circle, clockwise from C."
+          },
+          "fromCorrection": {
+            "type": "string",
+            "description": "The id of the edit in corrections.json that fixed this. The analyzer then uses the given name, with a confidence of 1."
+          }
+        },
+        "required": [
+          "measureId",
+          "offset",
+          "tonic",
+          "mode",
+          "confidence",
+          "matchesPrinted"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1
+    },
+    "chords": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "measureId": {
+            "type": "string"
+          },
+          "offset": {
+            "type": "string",
+            "pattern": "^\\d+(/[1-9]\\d*)?$",
+            "description": "Exact length in quarter notes, such as \"3/2\"."
+          },
+          "duration": {
+            "type": "string",
+            "pattern": "^\\d+(/[1-9]\\d*)?$",
+            "description": "Exact length in quarter notes, such as \"3/2\"."
+          },
+          "name": {
+            "type": "string",
+            "description": "\"N.C.\" when nothing can be named, such as a unison or one part singing alone. The root is then null and the function is empty."
+          },
+          "root": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-G](#{1,2}|b{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quality": {
+            "type": "string"
+          },
+          "bass": {
+            "type": "string",
+            "pattern": "^[A-G](#{1,2}|b{1,2})?$"
+          },
+          "function": {
+            "type": "string"
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "How sure the analyzer is of the theory, taking the notes as correct. The viewer combines it with the note confidence in reading.json."
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "noteId": {
+                  "type": "string"
+                },
+                "voice": {
+                  "type": "string"
+                },
+                "degree": {
+                  "type": "string",
+                  "pattern": "^((b|#){0,2}(1|2|3|4|5|6|7|9|11|13)|non-chord)$"
+                },
+                "printed": {
+                  "type": "string",
+                  "pattern": "^[A-G](#{1,2}|b{1,2})?\\d$",
+                  "description": "Sounding pitch, such as Bb3."
+                },
+                "spelled": {
+                  "type": "string",
+                  "pattern": "^[A-G](#{1,2}|b{1,2})?\\d$",
+                  "description": "Sounding pitch, such as Bb3."
+                },
+                "nonChordKind": {
+                  "enum": [
+                    "passing",
+                    "neighbor",
+                    "suspension",
+                    "anticipation",
+                    "pedal",
+                    "other"
+                  ],
+                  "description": "Only for a member whose degree is non-chord."
+                },
+                "level": {
+                  "type": "number",
+                  "minimum": -24,
+                  "maximum": 0,
+                  "description": "How loud this note should be, in decibels compared with the loudest note of the chord, which is 0. Every member has one, or none has."
+                }
+              },
+              "required": [
+                "noteId",
+                "voice",
+                "degree",
+                "printed",
+                "spelled"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "alternatives": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "confidence": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "confidence",
+                "reason"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "explanation": {
+            "type": "string"
+          },
+          "motion": {
+            "type": "object",
+            "description": "How the harmony moves to the next chord with a different name, skipping repeats and N.C. Left out when there is none.",
+            "properties": {
+              "toChordId": {
+                "type": "string"
+              },
+              "steps": {
+                "type": "integer",
+                "minimum": -5,
+                "maximum": 6,
+                "description": "Steps around the circle. Negative is counterclockwise, so D7 to G is -1."
+              },
+              "kind": {
+                "enum": [
+                  "same-root",
+                  "falling-fifth",
+                  "rising-fifth",
+                  "half-step",
+                  "whole-step",
+                  "third",
+                  "tritone"
+                ]
+              }
+            },
+            "required": [
+              "toChordId",
+              "steps",
+              "kind"
+            ],
+            "additionalProperties": false
+          },
+          "standsFor": {
+            "type": "object",
+            "description": "The chord this one replaces, such as C7 for a Gb7 that leads to F.",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "root": {
+                "type": "string",
+                "pattern": "^[A-G](#{1,2}|b{1,2})?$"
+              },
+              "relation": {
+                "enum": [
+                  "tritone-substitute",
+                  "other"
+                ]
+              },
+              "fifthsFromC": {
+                "type": "integer",
+                "description": "Fifths from C to the replaced root as spelled: F -1, C 0, G 1, F# 6, Gb -6. Take it modulo 12 for the place on the circle, clockwise from C."
+              }
+            },
+            "required": [
+              "name",
+              "root",
+              "fifthsFromC",
+              "relation"
+            ],
+            "additionalProperties": false
+          },
+          "fifthsFromC": {
+            "type": "integer",
+            "description": "Fifths from C to the root as spelled: F -1, C 0, G 1, F# 6, Gb -6. Take it modulo 12 for the place on the circle, clockwise from C. Left out when there is no root."
+          },
+          "keyIndex": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The entry in keys that the function is relative to, counted from 0."
+          },
+          "fromCorrection": {
+            "type": "string",
+            "description": "The id of the edit in corrections.json that fixed this. The analyzer then uses the given name, with a confidence of 1."
+          },
+          "balance": {
+            "type": "string",
+            "minLength": 1,
+            "description": "One or two plain sentences on why the levels are as they are. Only beside levels."
+          }
+        },
+        "required": [
+          "id",
+          "measureId",
+          "offset",
+          "duration",
+          "name",
+          "root",
+          "quality",
+          "bass",
+          "function",
+          "confidence",
+          "members",
+          "missing",
+          "alternatives",
+          "explanation"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "suspectNotes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "noteId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "suggestedPitch": {
+            "type": "string",
+            "pattern": "^[A-G](#{1,2}|b{1,2})?\\d$",
+            "description": "Sounding pitch, such as Bb3."
+          }
+        },
+        "required": [
+          "noteId",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "progressions": {
+      "type": "array",
+      "description": "Runs of chords worth naming, in score order. Runs may overlap.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z-]*$",
+            "description": "Open list, so new kinds need no version change. In use: circle-of-fifths, ii-V-I, tritone-substitution, authentic-cadence, half-cadence, plagal-cadence, deceptive-cadence, turnaround, chromatic-slide."
+          },
+          "name": {
+            "type": "string"
+          },
+          "chordIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 2,
+            "description": "In score order. Repeats of the previous chord and N.C. entries may be skipped."
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "explanation": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "chordIds",
+          "confidence",
+          "explanation"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "contractVersion",
+    "scoreSha256",
+    "analyzer",
+    "keys",
+    "chords",
+    "suspectNotes"
+  ],
+  "additionalProperties": false
+}

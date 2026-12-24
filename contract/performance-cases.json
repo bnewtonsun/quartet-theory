@@ -1,0 +1,35 @@
+{
+ "about": "Examples that performance.py and the viewer must both get right. Places are quarter notes from the start of the measure or, in the answers, of the song.",
+ "order": [
+  {"signs": ["", ""], "sung": [0, 1]},
+  {"signs": ["", "repeat-start", "repeat-end", ""], "sung": [0, 1, 2, 1, 2, 3]},
+  {"signs": ["", "ending-1 repeat-end", "ending-2", ""], "sung": [0, 1, 0, 2, 3]},
+  {"signs": ["", "ending-1-2 repeat-end", "ending-3"], "sung": [0, 1, 0, 1, 0, 2]},
+  {"signs": ["", "repeat-end-3", ""], "sung": [0, 1, 0, 1, 0, 1, 2]},
+  {"signs": ["repeat-end", "repeat-end"], "sung": [0, 0, 1, 1]},
+  {"signs": ["", "fine", "da-capo"], "sung": [0, 1, 2, 0, 1]},
+  {"signs": ["", "segno", "to-coda", "dal-segno", "coda"], "sung": [0, 1, 2, 3, 1, 2, 4]},
+  {"signs": ["", "ending-1 repeat-end", "ending-2", "da-capo", ""], "sung": [0, 1, 0, 2, 3, 0, 2, 3, 4]},
+  {"signs": ["", "segno to-coda", "dal-segno", "coda", ""], "sung": [0, 1, 2, 1, 3, 4]},
+  {"signs": ["", "dal-segno", ""], "sung": [0, 1, 2]},
+  {"signs": ["", "to-coda", "da-capo"], "sung": [0, 1, 2, 0, 1, 2]}
+ ],
+ "pace": [
+  {"what": "a rit. printed at both staves counts once", "bpm": 100, "bars": [{"marks": [[0, "rit."]], "lower": [[0, "rit."]]}], "speeds": [[0, 92.5], [1, 85], [2, 77.5], [3, 70]]},
+  {"what": "a rit. until a tempo", "bpm": 100, "bars": [{}, {"marks": [[0, "rit."]]}, {"marks": [[2, "a tempo"]]}], "speeds": [[0, 100], [4, 95], [5, 90], [6, 85], [7, 80], [8, 75], [9, 70], [10, 100]]},
+  {"what": "a rit. that a fermata ends", "bpm": 100, "bars": [{"marks": [[1, "poco rit."]], "held": [3]}, {}], "speeds": [[0, 100], [1, 92.5], [2, 85], [3, 100]]},
+  {"what": "freely, then the main speed", "bpm": 132, "bars": [{"marks": [[0, "freely"]]}, {"marks": [[0, "Brightly"]]}, {"marks": [[0, "slower"]]}, {"marks": [[0, "a tempo"]]}], "speeds": [[0, 112.2], [4, 132], [8, 105.6], [12, 132]]},
+  {"what": "cut time, and a speed in numbers", "bpm": 150, "bars": [{"cut": true, "marks": [[0, "Moderately"]]}, {"cut": true, "marks": [[0, "Slowly = 80"]]}], "speeds": [[0, 150], [4, 80]]},
+  {"what": "swing leaves other beats alone", "bpm": 90, "bars": [{"marks": [[0, "Swing"]], "onsets": [0, 0.5, 1, 1.25, 1.5, 2, 3]}, {"marks": [[1, "straight"]], "onsets": [0, 0.5, 1, 1.5]}], "speeds": [[0, 67.5], [0.5, 135], [1, 90], [4, 67.5], [4.5, 135], [5, 90]]},
+  {"what": "a rit. without an end lasts four measures at most", "bpm": 100, "bars": [{"marks": [[0, "accel."]]}, {}, {}, {}, {}], "last": [16, 100]}
+ ],
+ "loudness": [
+  {"what": "a mark at one staff counts for both, until the other has its own", "bars": [{"marks": [[0, "p"]]}, {"marks": [[0, "cresc."]], "lower": [[0, "mf"]]}, {"marks": [[0, "f"]]}], "upper": [[0, -6], [4, -3.75], [5, -1.5], [6, 0.75], [7, 3]], "lower": [[0, -6], [4, 0], [8, 3]]},
+  {"what": "a hairpin ends where it is closed, and keeps its level", "bars": [{"marks": [[0, "crescendo hairpin"], [2, "hairpin ends"]]}, {"marks": [[0, "diminuendo hairpin"], [2, "hairpin ends"]]}], "upper": [[0, 2], [1, 4], [4, 2], [5, 0]]},
+  {"what": "a hairpin leads to the level printed right after it", "bars": [{"marks": [[0, "p"], [1, "crescendo hairpin"], [3, "hairpin ends"]]}, {"marks": [[0, "f"]]}], "upper": [[0, -6], [1, -1.5], [2, 3]]},
+  {"what": "two hairpins that touch", "bars": [{"marks": [[0, "crescendo hairpin"], [2, "hairpin ends"], [2, "diminuendo hairpin"]]}, {"marks": [[0, "hairpin ends"]]}], "upper": [[0, 2], [1, 4], [2, 2], [3, 0]]},
+  {"what": "many hairpins do not grow without end", "bars": [{"marks": [[0, "crescendo hairpin"], [1, "hairpin ends"], [1, "crescendo hairpin"], [2, "hairpin ends"], [2, "crescendo hairpin"], [3, "hairpin ends"]]}], "upper": [[0, 4], [1, 7]]},
+  {"what": "a dim. without a goal", "bars": [{"marks": [[2, "dim."]]}, {"marks": [[2, "accel."]]}], "upper": [[0, 0], [2, -0.67], [3, -1.33], [4, -2], [5, -2.67], [6, -3.33], [7, -4]]}
+ ],
+ "stress": {"bars": [{"marks": [[1, "sfz"]]}], "upper": [[1, 5]]}
+}

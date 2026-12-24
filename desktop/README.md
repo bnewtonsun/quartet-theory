@@ -1,0 +1,29 @@
+# Desktop version
+
+The app in a window of its own on Windows: no browser tab, no black window. `Barbershop.exe`, named after the project's first days, is small. It shows the pages of
+`app/` through WebView2, the browser part that belongs to Windows, and runs `app/serve.py` out of sight. It holds no music logic.
+
+- The first start installs the same reading parts as the ZIP version, in the same folder, with `reader/windows/start.ps1 -SetupOnly`.
+  Its lines appear in the window.
+- It uses the ZIP version's address, and asks before it closes a copy that is already running. Two at once would mix up the songs
+  sent to Synthesizer V.
+- `serve.py --tied` ends when the window's program ends, however that happens.
+- Page and window talk through `app/src/desktop.ts` and `src/MainWindow.cs`: files opened from a folder, and whether a file was saved.
+- Its own files are in `%LOCALAPPDATA%\BarbershopReader`: `desktop/` (settings, as a browser keeps them), `desktop-window.txt` (where the
+  window was) and `desktop-log.txt` (what `serve.py` said).
+
+## Build
+
+```sh
+cd app && npm ci && npx vite build && cd ..
+python desktop/build.py app/dist "Quartet Workshop Setup.exe"   # needs the .NET SDK and NSIS, on Linux or Windows
+python desktop/build.py app/dist <folder>                 # the ZIP to hand out, named after the version
+```
+
+The version number is the newest one in `app/changes.json`. The installer is not signed, so Windows shows a warning when someone
+downloads and opens it.
+
+## Test
+
+`.github/workflows/desktop.yml` builds the installer, then installs and uses it on a real Windows PC with `test/window.mjs`. Its log
+holds pictures of the screen, as lines that begin with `PICTURE`. `app/test/desktop.test.ts` tests the page's side on any computer.

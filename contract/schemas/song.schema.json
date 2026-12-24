@@ -1,0 +1,241 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Song file",
+  "description": "What each singer sings, in the order it is performed. Built by vocals/ from the corrected score, its analysis and the vocal settings. Built again after any change and never edited by hand.",
+  "type": "object",
+  "properties": {
+    "contractVersion": {
+      "enum": [
+        "0.7",
+        "0.8",
+        "0.12"
+      ]
+    },
+    "scoreSha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Hash of the corrected score."
+    },
+    "analysisSha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Hash of the analysis that the tuning and the loudness come from. Left out when there was none."
+    },
+    "settingsSha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Hash of vocals/settings.json. Left out when there was none."
+    },
+    "order": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Every measure in the order it is sung, with repeats and jumps written out.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "measureId": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "pattern": "^\\d+(/[1-9]\\d*)?$",
+            "description": "Quarter notes from the start of the song."
+          }
+        },
+        "required": [
+          "measureId",
+          "at"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "tempo": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Every change of tempo, in order. The first is at 0. A fermata is a slower tempo under the held notes.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "pattern": "^\\d+(/[1-9]\\d*)?$",
+            "description": "Quarter notes from the start of the song."
+          },
+          "bpm": {
+            "type": "number",
+            "minimum": 10,
+            "maximum": 400,
+            "description": "Quarter notes per minute."
+          }
+        },
+        "required": [
+          "at",
+          "bpm"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "parts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "voice": {
+            "type": "string",
+            "description": "The singer, with the same id as in the analysis."
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "The first noteId, a dot, and how many times its measure has now been sung, such as n12T.2. Stays the same when the file is built again."
+                },
+                "noteIds": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The notes in the score. More than one when they are tied."
+                },
+                "at": {
+                  "type": "string",
+                  "pattern": "^\\d+(/[1-9]\\d*)?$",
+                  "description": "Quarter notes from the start of the song."
+                },
+                "duration": {
+                  "type": "string",
+                  "pattern": "^\\d+(/[1-9]\\d*)?$",
+                  "description": "Quarter notes, as written, with tied notes added together."
+                },
+                "pitch": {
+                  "type": "string",
+                  "pattern": "^[A-G](#{1,2}|b{1,2})?\\d$"
+                },
+                "cents": {
+                  "type": "number",
+                  "minimum": -100,
+                  "maximum": 100,
+                  "description": "How far to tune the note from its place on the piano. One value for the whole note, 0 without an analysis."
+                },
+                "word": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The whole word, also on its later syllables. Left out when no word is known."
+                },
+                "syllable": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Which syllable of the word this is."
+                },
+                "wordFrom": {
+                  "type": "string",
+                  "description": "The singer the word was taken from, when none is printed for this one."
+                },
+                "extends": {
+                  "const": true,
+                  "description": "The note goes on with the syllable of the note before it."
+                },
+                "phonemes": {
+                  "type": "array",
+                  "minItems": 1,
+                  "description": "Every sound of the syllable, in order. Left out when the synthesizer chooses them.",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "symbol": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "In the synthesizer's own spelling."
+                      },
+                      "start": {
+                        "type": "number",
+                        "description": "Seconds from the start of the syllable. Negative when the sound comes before the beat. Left out when the synthesizer times the sound, which is not the same as 0."
+                      }
+                    },
+                    "required": [
+                      "symbol"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "loudness": {
+                  "type": "number",
+                  "minimum": -24,
+                  "maximum": 24,
+                  "description": "Decibels above or below this singer's average over the song. Printed loudness marks and accents are counted in."
+                },
+                "phraseEnd": {
+                  "enum": [
+                    "breath",
+                    "rest",
+                    "fermata",
+                    "end"
+                  ],
+                  "description": "A phrase ends with this note, and why. Consonants that can be sung may be held here."
+                },
+                "gap": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 5,
+                  "description": "Seconds of silence at the end of the note, such as for a breath."
+                },
+                "slideTo": {
+                  "type": "string",
+                  "pattern": "^[A-G](#{1,2}|b{1,2})?\\d$",
+                  "description": "The pitch that the end of this note slides to, where a slide is printed."
+                }
+              },
+              "required": [
+                "id",
+                "noteIds",
+                "at",
+                "duration",
+                "pitch",
+                "cents"
+              ],
+              "additionalProperties": false,
+              "dependentRequired": {
+                "syllable": [
+                  "word"
+                ],
+                "word": [
+                  "syllable"
+                ],
+                "wordFrom": [
+                  "word"
+                ]
+              },
+              "dependentSchemas": {
+                "extends": {
+                  "properties": {
+                    "word": false,
+                    "phonemes": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "voice",
+          "notes"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "contractVersion",
+    "scoreSha256",
+    "order",
+    "tempo",
+    "parts"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Reader service",
+  "description": "What the reader service says about itself, so the app knows whether it can read a PDF.",
+  "type": "object",
+  "properties": {
+    "contractVersion": {
+      "enum": [
+        "0.4",
+        "0.5",
+        "0.6",
+        "0.7",
+        "0.8"
+      ]
+    },
+    "reader": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "accepts": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "description": "Content types, such as application/pdf."
+    },
+    "maxMegabytes": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "secondsPerPage": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Usual speed on this computer, once it is known."
+    }
+  },
+  "required": [
+    "contractVersion",
+    "reader",
+    "accepts",
+    "maxMegabytes"
+  ],
+  "additionalProperties": false
+}

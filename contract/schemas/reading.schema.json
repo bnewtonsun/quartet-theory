@@ -1,0 +1,281 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Reading report",
+  "description": "Written by the reader next to score.musicxml. Says where each note came from and how sure the reader is.",
+  "type": "object",
+  "properties": {
+    "contractVersion": {
+      "enum": [
+        "0.1",
+        "0.2",
+        "0.3",
+        "0.4",
+        "0.5",
+        "0.6",
+        "0.7",
+        "0.8"
+      ]
+    },
+    "scoreSha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Hash of the exact score.musicxml this file describes."
+    },
+    "reader": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "fileName": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "engraved-pdf",
+            "scanned-pdf",
+            "musicxml",
+            "midi"
+          ]
+        },
+        "pageCount": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "fileName",
+        "kind",
+        "pageCount"
+      ],
+      "additionalProperties": false
+    },
+    "voices": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "part": {
+            "type": "string"
+          },
+          "voice": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "part",
+          "voice"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1
+    },
+    "text": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "enum": [
+              "title",
+              "subtitle",
+              "composer",
+              "lyricist",
+              "arranger",
+              "copyright",
+              "date",
+              "performance-note",
+              "tempo",
+              "other"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "box": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "minItems": 4,
+            "maxItems": 4,
+            "description": "x, y, width, height as fractions of the page."
+          }
+        },
+        "required": [
+          "role",
+          "text",
+          "confidence"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "notes": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "confidence": {
+            "type": "object",
+            "properties": {
+              "pitch": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "rhythm": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "voice": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "lyric": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": [
+              "pitch",
+              "rhythm",
+              "voice"
+            ],
+            "additionalProperties": false
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "box": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "minItems": 4,
+            "maxItems": 4,
+            "description": "x, y, width, height as fractions of the page."
+          },
+          "alternatives": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "confidence": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "pitch": {
+                  "type": "string",
+                  "pattern": "^[A-G](#{1,2}|b{1,2})?\\d$",
+                  "description": "Sounding pitch, such as Bb3."
+                },
+                "duration": {
+                  "type": "string",
+                  "pattern": "^\\d+(/[1-9]\\d*)?$",
+                  "description": "Exact length in quarter notes, such as \"3/2\"."
+                },
+                "voice": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "confidence"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "confidence"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "issues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "low-confidence",
+              "measure-length",
+              "missing-voice",
+              "extra-voice",
+              "unreadable",
+              "other"
+            ]
+          },
+          "noteIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "message": {
+            "type": "string"
+          },
+          "measureId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "noteIds",
+          "message"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "contractVersion",
+    "scoreSha256",
+    "reader",
+    "source",
+    "voices",
+    "text",
+    "notes",
+    "issues"
+  ],
+  "additionalProperties": false
+}

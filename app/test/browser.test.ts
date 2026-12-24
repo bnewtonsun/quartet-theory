@@ -1,0 +1,209 @@
+/** Drives the built page in Chromium. Run `npm run build` first. */
+import assert from "node:assert/strict";
+import { type ChildProcess, spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { after, before, test } from "node:test";
+import { strFromU8, unzipSync } from "fflate";
+import { type Browser, chromium, type Page } from "playwright";
+import { preview, type PreviewServer } from "vite";
+
+const sample = new URL("../../contract/sample/", import.meta.url).pathname;
+const example = new URL("../public/examples/aura-lee.barbershop", import.meta.url).pathname;
+let server: PreviewServer, browser: Browser, address: string, reader: ChildProcess;
+const READER = "http://127.0.0.1:8769";
+const problems: string[] = [];
+
+before(async () => {
+  // The contract's stand-in reader answers every file with the sample score.
+  reader = spawn(process.env.PYTHON ?? "python3", [new URL("../../contract/stub_reader.py", import.meta.url).pathname, "8769", new URL("../dist", import.meta.url).pathname], { stdio: "ignore" });
+  server = await preview({ root: new URL("..", import.meta.url).pathname, preview: { port: 4199 }, logLevel: "error" });
+  address = server.resolvedUrls!.local[0];
+  browser = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"], ...(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {}) });
+});
+after(async () => { reader?.kill(); await browser?.close(); await server?.close(); });
+
+async function opened(...files: string[]): Promise<Page> {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  page.setDefaultTimeout(10000);
+  page.on("pageerror", (e) => problems.push(e.message));
+  page.on("console", (m) => { if (m.type() === "error" && !/\/api\/(vocals|app)$/.test(m.location().url)) /* only the PC version has these */ problems.push(m.text()); });
+  await page.goto(address);
+  await page.setInputFiles("input[type=file]", files);
+  await page.waitForSelector("g.note .degree");
+  return page;
+}
+const words = async (page: Page, selector: string): Promise<string[]> => (await page.locator(selector).allTextContents()).map((t) => t.trim());
+
+async function saved(page: Page, name: string): Promise<Buffer> {
+  await page.click(".actions >> text=Save");
+  const [file] = await Promise.all([page.waitForEvent("download"), page.click(`#save-menu button:has-text("${name}")`)]);
+  return readFileSync(await file.path());
+}
+
+test("the sample shows its chord names, note numbers and doubtful note", async () => {
+  const page = await opened(`${sample}score.musicxml`, `${sample}reading.json`);
+  assert.deepEqual(await words(page, ".chord-name"), ["F", "D7", "G7?", "C7", "G♭7", "F"]);
+  assert.equal(await page.locator("g.note.doubtful").getAttribute("id"), "n3R");
+  await page.locator('[id="n5T"] .notehead').click();
+  assert.deepEqual(await words(page, ".members .number"), ["♭7", "3", "5", "1"]);
+  assert.match((await words(page, ".members .pitch"))[0], /F♭ printed E/);
+  assert.deepEqual(await words(page, ".body .circle .center"), ["G♭7"]);
+  await page.close();
+});
+
+test("choosing another reading corrects the note, renames the chord, survives saving and can be undone", async () => {
+  const page = await opened(`${sample}score.musicxml`, `${sample}reading.json`);
+  await page.click("#tab-check");
+  await page.click(".item");
+  await page.locator(".card", { hasText: "The reader's other guess" }).getByText("Commit this alternative").click();
+  await page.waitForSelector("g.note.corrected#n3R");
+  assert.notEqual((await words(page, ".chord-name"))[2], "G7?");
+  const project = await saved(page, "Project");
+  await page.setInputFiles("input[type=file]", { name: "again.barbershop", mimeType: "application/zip", buffer: project });
+  await page.waitForFunction(() => document.querySelector("#tab-chord")?.getAttribute("aria-selected") === "true");
+  await page.waitForSelector("g.note.corrected#n3R");
+  await page.click("#tab-check");
+  await page.locator("summary", { hasText: "Settled" }).click();
+  await page.locator(".item", { hasText: "Measure 2, baritone" }).click();
+  await page.click("text=Undo my answer");
+  await page.waitForSelector("g.note.doubtful#n3R");
+  await page.close();
+});
+
+test("the balance of a chord can be seen and switched off, and the choice is remembered", async () => {
+  const page = await opened(example);
+  assert.ok(await page.locator(".sheet .loudness").count() > 20);
+  await page.locator("g.note .notehead").first().click();
+  assert.equal(await page.locator(".members .meter").count(), 4);
+  await page.click(".levels >> text=Hear");
+  await page.click(".levels >> text=Show");
+  await page.waitForFunction(() => !document.querySelector(".sheet .loudness") && document.querySelector("g.note .degree"));
+  assert.equal(await page.locator(".members .meter").count(), 0);
+  await page.reload();
+  await page.setInputFiles("input[type=file]", example);
+  await page.waitForSelector("g.note .degree");
+  assert.equal(await page.locator(".sheet .loudness").count(), 0);
+  assert.deepEqual(await page.locator(".levels button").evaluateAll((all) => all.map((b) => b.getAttribute("aria-pressed"))), ["false", "false", "true"]);
+  await page.close();
+});
+
+test("a click on a word opens the words of that singer's measure, and the order and marks can be corrected", async () => {
+  const page = await opened(example);
+  await page.locator("g.syl").first().click();
+  const field = page.locator(".words input:focus");
+  assert.equal(await field.inputValue(), "As");
+  await field.fill("When");
+  await page.click("text=Commit these words");
+  await page.waitForFunction(() => document.querySelector("g.syl")!.textContent!.trim() === "When");
+  await page.click(".place >> text=Close");
+
+  const duration = (): Promise<string | null> => page.locator(".where .clock").last().textContent();
+  const before = await duration();
+  await page.click("text=Repeats, tempo and loudness");
+  await page.selectOption("#sign-times", "2");
+  assert.match((await page.locator(".signs .sum").textContent())!, /measures 1/);
+  await page.click("text=Commit this order");
+  await page.waitForFunction((was) => [...document.querySelectorAll(".where .clock")].at(-1)!.textContent !== was, before);
+  const longer = await duration();
+  await page.fill("#mark-text", "slower");
+  await page.click("text=Add this mark");
+  await page.waitForFunction((was) => [...document.querySelectorAll(".where .clock")].at(-1)!.textContent !== was, longer);
+  const edits = JSON.parse(strFromU8(unzipSync(await saved(page, "project"))["corrections.json"])).edits as { field: string }[];
+  assert.deepEqual(edits.map((e) => e.field), ["lyric", "signs", "mark"]);
+  await page.close();
+});
+
+test("playback moves through the chords, and the example saves in every format", async () => {
+  const page = await opened(example);
+  await page.click("[aria-label=Play]");
+  await page.waitForFunction(() => document.querySelector(".body .circle .center")?.textContent === "C7");
+  await page.click("[aria-label=Pause]");
+  assert.equal((await saved(page, "Original pages")).subarray(0, 4).toString(), "%PDF");
+  assert.equal((await saved(page, "Clean new copy")).subarray(0, 4).toString(), "%PDF");
+  assert.equal((await saved(page, "MIDI")).subarray(0, 4).toString(), "MThd");
+  assert.match((await saved(page, "MusicXML")).toString(), /<score-partwise/);
+  await page.close();
+});
+
+test("a PDF is read, shown and saved with the project", async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  page.on("pageerror", (e) => problems.push(e.message));
+  await page.goto(READER);
+  await page.setInputFiles("input[type=file]", { name: "song.pdf", mimeType: "application/pdf", buffer: Buffer.from(unzipSync(readFileSync(example))["original.pdf"]) });
+  await page.waitForSelector("dialog >> text=Page 1 of 3");
+  await page.waitForSelector("g.note .degree");
+  assert.equal(await page.locator("dialog").count(), 0);
+  const files = unzipSync(new Uint8Array(await saved(page, "Project")));
+  assert.deepEqual(Object.keys(files).sort(), ["corrected/analysis.json", "corrected/score.musicxml", "corrections.json", "original.pdf", "reading.json", "score.musicxml"]);
+  await page.close();
+});
+
+test("reading can be cancelled, and a damaged file or a missing reader is explained", async () => {
+  const page = await browser.newPage();
+  const pdf = (content: string) => ({ name: "song.pdf", mimeType: "application/pdf", buffer: Buffer.from(content) });
+  await page.goto(READER);
+  const removed = page.waitForRequest((r) => r.method() === "DELETE");
+  await page.setInputFiles("input[type=file]", pdf("%PDF-1.4"));
+  await page.click("dialog >> text=Cancel");
+  await removed;
+  assert.equal(await page.locator(".loaded, dialog, .notice:visible").count(), 0);
+  await page.goto(address);
+  await page.setInputFiles("input[type=file]", pdf("%PDF-1.4"));
+  await page.waitForSelector(".notice >> text=PDF reader is not running");
+  await page.close();
+});
+
+test("music read on Windows keeps its doubtful notes, and any chord's notes can be fixed", async () => {
+  const windows = readFileSync(`${sample}score.musicxml`, "utf8").replaceAll("\n", "\r\n");
+  const page = await opened(`${sample}score.musicxml`);
+  await page.setInputFiles("input[type=file]", [{ name: "score.musicxml", mimeType: "text/xml", buffer: Buffer.from(windows) }, { name: "reading.json", mimeType: "application/json", buffer: readFileSync(`${sample}reading.json`) }]);
+  await page.waitForSelector("g.note.doubtful#n3R");
+  await page.locator('[id="n1L"] .notehead').click();
+  await page.click("[aria-label='Check the Lead note']");
+  await page.click("text=Lower");
+  await page.locator(".tried").getByText("Commit this alternative").click();
+  await page.waitForSelector("g.note.corrected#n1L");
+  await page.close();
+});
+
+test("a missed note can be added, heard, saved and taken back", async () => {
+  const incomplete = sample.replace("sample/", "sample-project/");
+  const page = await opened(`${incomplete}score.musicxml`, `${incomplete}reading.json`);
+  const count = await page.locator("g.note").count();
+  // The baritone has no note in measure 3.
+  await page.locator('[id="n5T"] .notehead').click();
+  await page.click("[aria-label='Add a Baritone note']");
+  assert.equal(await page.locator("#new-voice").inputValue(), "R");
+  assert.equal(await page.locator("#new-length").inputValue(), "4");
+  for (let i = 0; i < 3; i++) await page.click("text=Lower"); // from G3, the baritone's last note
+  await page.click("[aria-label='Lower by a half step']");
+  assert.equal(await page.locator(".card h3").textContent(), "D♭3, whole note");
+  await page.selectOption("#new-start", { label: "Beat 2" });
+  await page.waitForSelector("text=beat");
+  assert.equal(await page.locator("text=Add this note").isDisabled(), true); // four beats from beat 2 do not fit
+  await page.selectOption("#new-length", { label: "half note" });
+  await page.click("text=Add this note");
+  await page.waitForSelector("g.note.corrected#a1");
+  assert.equal(await page.locator("g.note").count(), count + 1);
+  const files = unzipSync(new Uint8Array(await saved(page, "Project")));
+  assert.deepEqual(JSON.parse(strFromU8(files["corrections.json"])).edits, [{ id: "p1", op: "insert", noteId: "a1", at: { measureId: "m3", offset: "1" }, duration: "2", voice: "R", after: "Db3", by: { kind: "person" } }]);
+  await page.click("#tab-check");
+  await page.locator("summary", { hasText: "Settled" }).click();
+  await page.locator(".item", { hasText: "Measure 3, baritone" }).click();
+  await page.click("text=Undo my answer");
+  await page.waitForSelector("g.note#a1", { state: "detached" });
+  await page.close();
+});
+
+test("nothing went wrong in the console", () => assert.deepEqual(problems, []));
+
+test("no dot or ring covers a note of another singer", async () => {
+  const page = await opened(example);
+  const [marks, covering] = await page.evaluate(() => {
+    const all = [...document.querySelectorAll(".sheet .loudness, .sheet .ring")];
+    return [all.length, all.filter((mark) => [...mark.closest("g.system")!.querySelectorAll("g.notehead, g.stem")].some((x) => x.compareDocumentPosition(mark) & Node.DOCUMENT_POSITION_FOLLOWING)).length];
+  });
+  assert.ok(marks > 100);
+  assert.equal(covering, 0);
+  await page.close();
+});

@@ -1,0 +1,246 @@
+"""Send a song, run the script in a stand-in for Synthesizer V, export made-up voices, and take the tracks back."""
+import http.client
+import importlib.util
+import io
+import json
+import os
+import sys
+import threading
+import time
+import zipfile
+from pathlib import Path
+
+import pytest
+from lupa import lua54
+
+import service as vocals_service
+from add_tracks import NAMES, validate
+from song import clock
+from test_add_tracks import EXAMPLE, sing, write
+
+ROOT = Path(__file__).resolve().parent.parent
+ALL = "TLRB"
+
+
+@pytest.fixture
+def studio(tmp_path):
+    """The service with a home of its own, whose clock and looks are in the test's hands."""
+    program = tmp_path / "Studio/scripts"
+    program.mkdir(parents=True)
+    opened = []
+    v = vocals_service.Vocals(tmp_path / "Barbershop", lambda: dict(found=True, version="2.3.1", scripts=program, problem=None), opened.append, pause=3600)
+    v.program, v.opened = program, opened
+    return v
+
+
+def ask(v, method, path, body=b""):
+    status, answer, _ = v.answer(method, f"/api/vocals{path}", len(body), io.BytesIO(body))
+    return answer
+
+
+def send(v, title="Aura Lee"): return ask(v, "POST", f"/handoffs?title={title.replace(' ', '%20')}", EXAMPLE.read_bytes())
+
+
+def export(v, voices=ALL, prefix="Aura Lee_", start=None, shift=0):
+    song = json.loads((v.home / "song.json").read_text())
+    seconds = clock(song["tempo"])
+    start = 4 * 60 / song["tempo"][0]["bpm"] if start is None else start
+    for p in song["parts"]:
+        if p["voice"] in voices: write(v.exports / f"{prefix}{NAMES[p['voice']]}.wav", sing([{**n, "cents": n["cents"] + shift} for n in p["notes"]], seconds, start))
+
+
+def settle(v):
+    """What the watcher does over the next minute."""
+    v.look(lambda: 0)
+    ready = v.look(lambda: 60)
+    if ready: v.take(*ready)
+    return bool(ready)
+
+
+def test_a_song_goes_out_and_its_tracks_come_back(studio, tmp_path, monkeypatch):
+    assert ask(studio, "GET", "")["synthesizer"]["script"] == "missing"
+    sent = send(studio)
+    assert validate.schema_problems("handoff", sent) == [] and (sent["state"], sent["received"], sent["found"]) == ("waiting", False, [])
+    assert (studio.program / "barbershop-sing.lua").read_bytes() == vocals_service.SCRIPT.read_bytes()
+    assert ask(studio, "GET", "")["synthesizer"]["script"] == "installed"
+
+    monkeypatch.delenv("USERPROFILE", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    lua = lua54.LuaRuntime()
+    lua.execute((ROOT / "vocals/synthv/fake_host.lua").read_text())
+    lua.execute((studio.program / "barbershop-sing.lua").read_text())
+    lua.execute("main()")
+    assert "Exports" in lua.globals().host.message
+    about = ask(studio, "GET", "")
+    assert about["synthesizer"]["script"] == "ready" and about["handoff"]["received"]
+    assert validate.schema_problems("vocals-service", about) == []
+
+    export(studio, "TL")
+    assert not settle(studio) and ask(studio, "GET", f"/handoffs/{sent['id']}")["found"] == ["T", "L"]
+    with pytest.raises(vocals_service.Problem): ask(studio, "GET", f"/handoffs/{sent['id']}/tracks")
+    export(studio, "RB")
+    assert settle(studio) and not settle(studio)
+    done = ask(studio, "GET", f"/handoffs/{sent['id']}")
+    assert validate.schema_problems("handoff", done) == [] and (done["state"], done["revision"]) == ("done", 1)
+    assert ask(studio, "GET", f"/handoffs/{sent['id']}/tracks") == ["B.mp3", "L.mp3", "R.mp3", "T.mp3", "song.json", "tracks.json"]
+    assert ask(studio, "GET", f"/handoffs/{sent['id']}/tracks/song.json") == (studio.home / "song.json").read_bytes()
+
+    export(studio, "L", shift=5)  # one singer again
+    assert settle(studio) and ask(studio, "GET", f"/handoffs/{sent['id']}")["revision"] == 2
+    # Closing the app forgets nothing, and mixes nothing twice.
+    again = vocals_service.Vocals(studio.home, studio.find_studio, pause=3600)
+    assert ask(again, "GET", "")["handoff"]["revision"] == 2 and not settle(again)
+
+
+def test_only_new_and_finished_files_count(studio):
+    studio.set_up()
+    (studio.exports / "Old_Tenor.wav").write_bytes(bytes(5000))
+    os.utime(studio.exports / "Old_Tenor.wav", (time.time() - 100,) * 2)
+    send(studio, "Lead me, Tenor Bass")
+    for v in "TLRB": (studio.exports / f"Lead me, Tenor Bass_{NAMES[v]}.wav").write_bytes(bytes(5000))
+    for mixed in ("_Master", ""): (studio.exports / f"Lead me, Tenor Bass{mixed}.wav").write_bytes(bytes(5000))
+    files = studio.recordings(studio.handoff)
+    assert {v: f[0].stem.split("_")[1] for v, f in files.items()} == {v: NAMES[v] for v in "TLRB"}  # the last name counts
+    assert studio.look(lambda: 0) is None and studio.look(lambda: 2) is None
+    with open(studio.exports / f"Lead me, Tenor Bass_Tenor.wav", "ab") as f: f.write(b"more")
+    assert studio.look(lambda: 4) is None and studio.look(lambda: 6) is None and studio.look(lambda: 7.1)
+
+
+def test_wrong_exports_are_explained_and_a_better_one_is_taken(studio):
+    sent = send(studio)
+    export(studio)
+    good = (studio.exports / "Aura Lee_Tenor.wav").read_bytes()
+    write(studio.exports / "Aura Lee_Tenor.wav", sing([], clock([dict(at="0", bpm=90)]), 1))
+    settle(studio)
+    failed = ask(studio, "GET", f"/handoffs/{sent['id']}")
+    assert failed["state"] == "failed" and "Tenor is silent" in failed["problem"]["message"] and validate.schema_problems("handoff", failed) == []
+    ask(studio, "POST", f"/handoffs/{sent['id']}/recordings?fileName=C%3A%5CMusic%5CAura%20Lee_Tenor.wav", good)
+    settle(studio)
+    assert ask(studio, "GET", f"/handoffs/{sent['id']}")["state"] == "done"
+    with pytest.raises(vocals_service.Problem, match="in its name"): ask(studio, "POST", f"/handoffs/{sent['id']}/recordings?fileName=x.wav", good)
+
+
+def test_a_newer_song_takes_the_place_of_the_last(studio):
+    old = send(studio)
+    export(studio)
+    studio.look(lambda: 0)
+    ready = studio.look(lambda: 60)
+    new = send(studio, "Another")
+    studio.take(*ready)  # it was about to be mixed
+    assert ask(studio, "GET", "")["handoff"]["id"] == new["id"] and ask(studio, "GET", "")["handoff"]["state"] == "waiting"
+    with pytest.raises(vocals_service.Problem, match="Another song"): ask(studio, "GET", f"/handoffs/{old['id']}")
+
+
+def test_a_damaged_song_is_refused_and_the_last_one_stays(studio):
+    kept = send(studio)
+    with pytest.raises(vocals_service.Problem, match="could not be prepared"): ask(studio, "POST", "/handoffs?title=x", b"PK nothing")
+    assert ask(studio, "GET", "")["handoff"]["id"] == kept["id"]
+    assert sorted(f.name for f in studio.private.iterdir()) == ["handoff.json", "project.barbershop", "song.json"]
+
+
+def test_a_script_in_a_folder_of_its_own_is_renewed_there(studio):
+    (studio.program / "Mine").mkdir()
+    (studio.program / "Mine/barbershop-sing.lua").write_text("old")
+    assert studio.set_up()["synthesizer"]["script"] == "installed"
+    assert [p.parent.name for p in studio.program.rglob("*.lua")] == ["Mine"]
+
+
+def test_without_synthesizer_v_the_song_is_still_prepared(tmp_path):
+    why = dict(code="missing", message="It was not found.")
+    v = vocals_service.Vocals(tmp_path / "Barbershop", lambda: dict(found=False, version=None, scripts=None, problem=why), pause=3600)
+    assert ask(v, "GET", "")["synthesizer"] == dict(found=False, script="missing", problem=why)
+    assert send(v)["state"] == "waiting"
+
+
+def test_each_song_opens_its_own_copy_of_the_starter(studio):
+    send(studio)
+    with pytest.raises(vocals_service.Problem): ask(studio, "POST", "/open/starter")
+    studio.starter.write_text("four voices")
+    ask(studio, "POST", "/open/starter")
+    mine = studio.home / "Songs/Aura Lee.svp"
+    assert studio.opened == [mine] and mine.read_text() == "four voices"
+    mine.write_text("changed by hand")
+    ask(studio, "POST", "/open/starter")
+    assert mine.read_text() == "changed by hand"
+
+
+def test_the_app_serves_both_services_and_refuses_other_websites(studio, tmp_path):
+    spec = importlib.util.spec_from_file_location("serve", ROOT / "app/serve.py")
+    serve = importlib.util.module_from_spec(spec)
+    vocals_here = sys.modules.pop("service")  # the reader has a file of this name too
+    try:
+        spec.loader.exec_module(serve)
+        server = serve.reader.serve(tmp_path / "jobs", None, 0, serve.handler_with(vocals_service, studio))
+    finally: sys.modules["service"] = vocals_here
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def web(method, path, body=None, **headers):
+        c = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=20)
+        c.request(method, path, body, headers)
+        r = c.getresponse()
+        return r.status, r.read()
+
+    assert web("GET", "/api/reader")[0] == 200
+    assert web("GET", "/api/vocals", Origin="https://example.com")[0] == web("POST", "/api/vocals/set-up", Host="example.com")[0] == 403
+    status, body = web("POST", "/api/vocals/handoffs?title=Aura%20Lee", EXAMPLE.read_bytes())
+    assert status == 201 and json.loads(body)["title"] == "Aura Lee"
+    assert web("POST", "/api/vocals/open/exports")[0] == 204 and studio.opened == [studio.exports]
+    began = time.monotonic()
+    assert web("POST", "/api/vocals/handoffs?title=x", b"x" * 3_000_000)[0] == 422 and web("POST", "/api/vocals/nothing", b"x" * 3_000_000)[0] == 404
+    assert time.monotonic() - began < 10
+    server.shutdown()
+    server.server_close()
+
+
+def test_the_learning_tracks_are_made_when_asked(studio, tmp_path, monkeypatch):
+    def learn(project, title="Aura Lee"): return ask(studio, "POST", f"/learning?title={title.replace(' ', '%20')}&collection=My%20chorus", project)
+    def finished(title="Aura%20Lee"):
+        for _ in range(600):
+            now = ask(studio, "GET", f"?title={title}")["learning"]
+            if now["state"] != "making": return now
+            time.sleep(.1)
+    with pytest.raises(vocals_service.Problem, match="no singing yet"): learn(EXAMPLE.read_bytes())
+    with pytest.raises(vocals_service.Problem, match="could not be read"): learn(b"PK nothing")
+    sent = send(studio)
+    export(studio)
+    settle(studio)
+    assert "learning" not in ask(studio, "GET", "?title=Aura%20Lee"), "nothing is made without being asked"
+
+    def sung(without=""):
+        out = io.BytesIO(EXAMPLE.read_bytes())
+        with zipfile.ZipFile(out, "a") as z:
+            for name in ask(studio, "GET", f"/handoffs/{sent['id']}/tracks"):
+                data = (studio.tracks(sent["id"]) / name).read_bytes()
+                if name == "tracks.json" and without:
+                    said = json.loads(data)
+                    del said["parts"][without]
+                    data = json.dumps(said).encode()
+                z.writestr(f"vocals/tracks/{name}", data)
+        return out.getvalue()
+    with pytest.raises(vocals_service.Problem, match="no singing for Bass"): learn(sung(without="B"))
+
+    used, mix = [], vocals_service.make_tracks
+    monkeypatch.setattr(vocals_service, "make_tracks", lambda *a, **k: used.append(k["mixed"]) or mix(*a, **k))
+    began = learn(sung())
+    assert began["state"] == "making" and not Path(began["folder"]).exists()
+    with pytest.raises(vocals_service.Problem, match="still being made"): learn(sung(), "Other")
+    done = finished()
+    assert done == dict(state="done", folder=str(studio.learning / "Aura Lee"), count=17) and used == [False]
+    assert len(list(Path(done["folder"]).iterdir())) == 17 and validate.schema_problems("vocals-service", ask(studio, "GET", "?title=Aura%20Lee")) == []
+
+    # A song saved with its singing, on another day: the exports are gone and another song is with the synthesizer.
+    project = sung()
+    send(studio, "Another")
+    for f in studio.exports.iterdir(): f.unlink()
+    learn(project, "Later: song.")
+    later = finished("Later%3A%20song.")
+    assert later["state"] == "done" and Path(later["folder"]).name == "Later song" and used == [False, True]
+    ask(studio, "POST", "/open/learning?title=Aura%20Lee")
+    assert studio.opened == [studio.learning / "Aura Lee"]
+
+    def fails(*a, **k): raise RuntimeError("The disk is full.")
+    monkeypatch.setattr(vocals_service, "make_tracks", fails)
+    learn(project)
+    failed = finished()
+    assert failed["state"] == "failed" and "The disk is full" in failed["problem"]
+    assert validate.schema_problems("vocals-service", ask(studio, "GET", "?title=Aura%20Lee")) == [] and not list(studio.private.glob("learning-*"))

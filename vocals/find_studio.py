@@ -1,0 +1,85 @@
+"""Looks for Synthesizer V Studio 2 on this computer, and says whether it can work with the app."""
+import os
+import re
+from pathlib import Path
+
+NEEDED = (2, 1, 1)  # the first version whose scripts can write pitch lines
+NAME = re.compile(r"Synthesizer V Studio\b(?: (\d+))?", re.I)
+PROGRAM = "synthv-studio.exe"
+UNINSTALL = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"
+
+
+def numbers(version): return tuple(int(n) for n in re.findall(r"\d+", version or "")[:3])
+
+
+def installed_programs():
+    """(name, version, folder) for everything that Windows lists as installed."""
+    import winreg
+    for root, view in ((winreg.HKEY_LOCAL_MACHINE, winreg.KEY_WOW64_64KEY), (winreg.HKEY_LOCAL_MACHINE, winreg.KEY_WOW64_32KEY), (winreg.HKEY_CURRENT_USER, 0)):
+        try: listing = winreg.OpenKey(root, UNINSTALL, 0, winreg.KEY_READ | view)
+        except OSError: continue
+        with listing:
+            for i in range(winreg.QueryInfoKey(listing)[0]):
+                facts = {}
+                try:
+                    with winreg.OpenKey(listing, winreg.EnumKey(listing, i), 0, winreg.KEY_READ | view) as key:
+                        for field in ("DisplayName", "DisplayVersion", "InstallLocation"):
+                            try: facts[field] = str(winreg.QueryValueEx(key, field)[0])
+                            except OSError: facts[field] = ""
+                except OSError: continue
+                yield facts["DisplayName"], facts["DisplayVersion"], facts["InstallLocation"].strip('" ')
+
+
+def file_version(path):
+    """The version that a Windows program carries in its file, or ""."""
+    import ctypes
+    library, path = ctypes.WinDLL("version"), str(path)
+    size = library.GetFileVersionInfoSizeW(path, None)
+    data, value, length = ctypes.create_string_buffer(size or 1), ctypes.c_void_p(), ctypes.c_uint()
+    if not size or not library.GetFileVersionInfoW(path, 0, size, data) or not library.VerQueryValueW(data, "\\", ctypes.byref(value), ctypes.byref(length)): return ""
+    high, low = (ctypes.c_uint32 * 4).from_address(value.value)[2:4]
+    return f"{high >> 16}.{high & 0xFFFF}.{low >> 16}"
+
+
+def look_on_windows(programs=None, folders=None, version_of=None):
+    """The versions of Synthesizer V Studio that are there, as text. An empty text is one whose version cannot be read."""
+    if programs is None: programs = installed_programs()
+    if folders is None: folders = [Path(os.environ[v]) for v in ("ProgramW6432", "ProgramFiles") if os.environ.get(v)]
+    version_of, found, seen = version_of or file_version, [], set()
+    for name, version, folder in programs:
+        kind = NAME.match(name)
+        if not kind or folder and not (Path(folder) / PROGRAM).is_file(): continue  # a voice, a plugin, or files that were deleted by hand
+        if not folder and not version: continue
+        if folder: seen.add(Path(folder).resolve())
+        found.append(agree(version, kind[1]))
+    for folder in {f.resolve() for base in folders for f in base.glob("Synthesizer V Studio*") if (f / PROGRAM).is_file()} - seen:
+        found.append(agree(version_of(folder / PROGRAM), (NAME.match(folder.name) or [None, None])[1]))
+    return found
+
+
+def agree(version, named):
+    """The version, unless it does not fit the number in the program's name and so counts something else."""
+    if named and numbers(version)[:1] != (int(named),): return ""
+    return ".".join(map(str, numbers(version)))
+
+
+def user_folder():
+    """Where Synthesizer V Studio 2 keeps a person's own files, such as scripts."""
+    if os.name == "nt": base = Path(os.environ.get("APPDATA") or Path.home() / "AppData/Roaming")
+    else: base = Path.home() / "Library/Application Support"
+    return base / "Dreamtonics/Synthesizer V Studio 2"
+
+
+def find_studio(look=None, home=None):
+    """dict(found, version, scripts, problem). `problem` is None when the app can work with it."""
+    home, needed = home or user_folder(), ".".join(map(str, NEEDED))
+    versions = (look or (look_on_windows if os.name == "nt" else list))()
+    good = [v for v in versions if not v or numbers(v) >= NEEDED]
+    # An unusual installation can still be told by the folder that the program made, but not when only an older one is there.
+    if good or not versions and home.is_dir():
+        version = max(good, key=numbers, default="")
+        return dict(found=True, version=version or None, scripts=home / "scripts", problem=None)
+    if versions:
+        version = max(versions, key=numbers)
+        return dict(found=True, version=version, scripts=None, problem=dict(code="too-old", message=f"Synthesizer V Studio {version} is installed, and the app needs Synthesizer V Studio 2 Pro, version {needed} or newer."))
+    return dict(found=False, version=None, scripts=None, problem=dict(code="missing", message="Synthesizer V Studio 2 Pro was not found on this computer."))

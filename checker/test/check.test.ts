@@ -1,0 +1,133 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { newCanvas } from "../eval/song.ts";
+import { check, CheckProblem, type Edit, estimate, type Options, type Song } from "../src/index.ts";
+import { type Asked, fakeClaude, type Reply } from "./fake.ts";
+
+const sample = new URL("../../contract/sample/", import.meta.url).pathname;
+const KEY = "sk-ant-secret-1234";
+const song = (edits: Edit[] = []): Song => ({
+  xml: readFileSync(join(sample, "score.musicxml"), "utf8"), reading: JSON.parse(readFileSync(join(sample, "reading.json"), "utf8")), edits,
+  async page(_, width) { return newCanvas(width, Math.round(width * 1.3)); },
+});
+const NOTHING = { differences: [], other: "" };
+
+/** Runs a check against a stand-in for Claude. */
+async function run(reply: Reply, more: Partial<Options> = {}, edits: Edit[] = []) {
+  const claude = await fakeClaude(reply);
+  try { return { ...(await check(song(edits), { key: KEY, scope: "all", maxDollars: 5, baseURL: claude.url, newCanvas, ...more })), asked: claude.asked }; } finally { claude.close(); }
+}
+/** The line that Claude was shown for a singer in a measure. */
+const shown = (asked: Asked, measure: string, singer: string): string | undefined => new RegExp(`^${measure}, [^]*?^${singer}: (.*)$`, "m").exec(asked.texts[0])?.[1];
+/** Sees one wrong note in measure 2, and gives this answer on the second look. */
+const oneMistake = (choose: (page: "A" | "B") => string): Reply => (asked) => {
+  if (asked.kind === "choose") return { choices: [{ question: 1, answer: choose(/^A: .*G#5/m.test(asked.texts[0]) ? "A" : "B") }] };
+  const line = shown(asked, "m2", "T");
+  return line ? { differences: [{ measure: "m2", singer: "T", seen: "The first note is a G sharp.", printed: line.replace(/ [A-G][#b]*\d/, " G#5") }], other: "" } : NOTHING;
+};
+const changes = (edits: Edit[]): Edit[] => edits.filter((e) => e.op !== "confirm");
+
+function follows(edits: Edit[]): void {
+  const folder = mkdtempSync(join(tmpdir(), "check-"));
+  try {
+    cpSync(sample, folder, { recursive: true });
+    const file = join(folder, "corrections.json");
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), edits }));
+    const result = spawnSync(process.env.PYTHON ?? "python3", [new URL("../../contract/validate.py", import.meta.url).pathname, folder], { encoding: "utf8" });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+  } finally { rmSync(folder, { recursive: true }); }
+}
+
+test("everything matches: doubtful notes are confirmed", async () => {
+  const { edits, report, asked } = await run(() => NOTHING);
+  assert.deepEqual(changes(edits), []);
+  assert.ok(edits.length && edits.every((e) => e.by?.kind === "ai" && e.status === "applied"));
+  assert.deepEqual([report.unchecked, report.remarks, report.stopped], [[], [], undefined]);
+  assert.equal(report.dollars, Math.round(asked.length * (1000 * 4 + 500 * 20) / 100) / 1e4);
+  assert.ok(asked.every((a) => a.pictures.length && a.pictures[0].subarray(1, 4).toString() === "PNG"));
+  follows(edits);
+});
+
+test("two looks agree: the change is applied", async () => {
+  const { edits } = await run(oneMistake((page) => page));
+  assert.deepEqual(changes(edits).map((e) => [e.op, e.field, e.after, e.status, e.reason]), [["set", "pitch", "G#4", "applied", "The first note is a G sharp."]]); // the tenor sounds an octave lower than printed
+  follows(edits);
+});
+
+test("the second look is not sure: only proposed. It sees the old reading: dropped", async () => {
+  const unsure = changes((await run(oneMistake(() => "neither"))).edits);
+  assert.deepEqual(unsure.map((e) => e.status), ["proposed"]);
+  follows(unsure);
+  assert.deepEqual(changes((await run(oneMistake((page) => (page === "A" ? "B" : "A")))).edits), []);
+});
+
+test("notes that a person settled stay", async () => {
+  const noteId = changes((await run(oneMistake((page) => page))).edits)[0].noteId!;
+  const mine: Edit = { id: "e1", op: "confirm", noteId, field: "pitch", by: { kind: "person" } };
+  const { edits } = await run(oneMistake((page) => page), {}, [mine]);
+  assert.deepEqual(changes(edits).map((e) => e.status), ["proposed"]);
+});
+
+/** Sees a coda sign and a rit. in measure 2 that the reading does not have. */
+const otherSigns = (printed: string, choose: (page: "A" | "B") => string): Reply => (asked) => {
+  if (asked.kind === "choose") return { choices: [{ question: 1, answer: choose(/^A: .*to-coda/m.test(asked.texts[0]) ? "A" : "B") }] };
+  return shown(asked, "m2", "T") ? { differences: [], signs: [{ measure: "m2", seen: "A coda sign and rit. are printed here.", printed }], other: "" } : NOTHING;
+};
+
+test("missing signs and marks are added when two looks agree", async () => {
+  const { edits, asked } = await run(otherSigns("to-coda; rit. @2", (page) => page));
+  assert.match(asked[0].texts[0], /^signs: none$/m);
+  assert.deepEqual(changes(edits).map((e) => [e.field, e.at, e.before, e.after, e.status]), [["signs", { measureId: "m2", offset: "0" }, "", "to-coda", "applied"], ["mark", { measureId: "m2", offset: "1" }, "", "rit.", "applied"]]);
+  follows(edits);
+  assert.deepEqual(changes((await run(otherSigns("to-coda; rit. @2", (page) => (page === "A" ? "B" : "A")))).edits), []);
+});
+
+test("signs that a person settled are only questioned, and unknown ones become a remark", async () => {
+  const mine: Edit = { id: "e1", op: "confirm", field: "signs", at: { measureId: "m2", offset: "0" }, before: "", after: "", by: { kind: "person" } };
+  const { edits } = await run(otherSigns("to-coda", (page) => page), {}, [mine]);
+  assert.deepEqual(changes(edits).map((e) => e.status), ["proposed"]);
+  const { edits: none, report } = await run(otherSigns("curly thing", (page) => page));
+  assert.deepEqual([changes(none).length, report.remarks.length], [0, 1]);
+});
+
+test("a line that does not fit the measure becomes a remark", async () => {
+  const { edits, report } = await run((asked) => (shown(asked, "m2", "T") ? { differences: [{ measure: "m2", singer: "T", seen: "Odd.", printed: "q C5" }, { measure: "m99", singer: "T", seen: "", printed: "" }], other: "" } : NOTHING));
+  assert.deepEqual(changes(edits), []);
+  assert.equal(report.remarks.length, 1);
+  assert.match(report.remarks[0].message, /Odd\.$/);
+});
+
+test("the cost limit, a refusal and an unusable answer leave measures unchecked", async () => {
+  await assert.rejects(run(() => NOTHING, { maxDollars: 0.01 }), /stay within about \$0\.01/);
+  const tight = await run(() => NOTHING, { maxDollars: 0.2 }); // room for one request at a time, but for all of them in the end
+  assert.deepEqual([tight.asked.length > 1, tight.report.unchecked, tight.report.stopped], [true, [], undefined]);
+  const { report } = await run((asked) => (shown(asked, "m1", "T") ? "refusal" : NOTHING), { scope: "all" }).catch((e: Error) => { throw e; });
+  assert.ok(report.unchecked.includes("m1") && report.remarks.length);
+  const broken = await run((asked) => (shown(asked, "m1", "T") ? "schema_enforcement_failed" : NOTHING));
+  assert.equal(broken.asked.filter((a) => shown(a, "m1", "T")).length, 2);
+});
+
+test("problems are said in plain words, without the key", async () => {
+  for (const [status, message, expected] of [[401, "invalid x-api-key", /did not accept this API key/], [400, "Your credit balance is too low", /credit .* used up/], [400, `bad ${KEY}`, /refused the request: 400 .*\(key\)/], [429, "slow down", /reached its limit/]] as const) {
+    await assert.rejects(run(() => [status, message]), (e: Error) => e instanceof CheckProblem && expected.test(e.message) && !e.message.includes(KEY));
+  }
+  await assert.rejects(run(() => NOTHING, { key: "sk-ant-\u201csecret" }), (e: Error) => e instanceof CheckProblem && !e.message.includes("secret"));
+  const { edits, report } = await run(oneMistake((page) => page));
+  assert.ok(!JSON.stringify([edits, report]).includes(KEY));
+});
+
+test("stopping keeps nothing half done", async () => {
+  const stop = new AbortController();
+  await assert.rejects(run(() => { stop.abort(); return NOTHING; }, { signal: stop.signal }), /You stopped the check/);
+});
+
+test("only doubtful measures cost less, and settled ones are left out", () => {
+  const all = estimate(song(), "all"), some = estimate(song(), "doubtful");
+  assert.ok(some.measures > 0 && some.measures < all.measures && some.dollars < all.dollars);
+  const settled = song().reading.issues.flatMap((i, k) => i.noteIds.map((noteId, j): Edit => ({ id: `e${k}.${j}`, op: "confirm", noteId, field: "pitch" })));
+  assert.ok(estimate(song(settled), "doubtful").measures < some.measures);
+});

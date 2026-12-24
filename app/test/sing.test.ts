@@ -1,0 +1,162 @@
+/** Sends a song to the real vocals service, sings it with a stand-in for Synthesizer V, and plays what comes back. */
+import assert from "node:assert/strict";
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, test } from "node:test";
+import { strFromU8, unzipSync } from "fflate";
+import { type Browser, type BrowserContext, chromium, type Page } from "playwright";
+
+const root = new URL("../..", import.meta.url).pathname, home = mkdtempSync(join(tmpdir(), "sing-")), python = process.env.PYTHON ?? "python3";
+const example = join(root, "app/public/examples/aura-lee.barbershop"), address = "http://localhost:8771";
+const scripts = join(home, "Library/Application Support/Dreamtonics/Synthesizer V Studio 2/scripts");
+let server: ChildProcess, browser: Browser, context: BrowserContext;
+const problems: string[] = [];
+const studio = (...what: string[]): string => execFileSync(python, [join(root, "vocals/pretend_studio.py"), home, ...what], { encoding: "utf8" });
+
+async function start(): Promise<void> {
+  server = spawn(python, [join(root, "app/serve.py"), "--pages", join(root, "app/dist"), "--port", "8771"], { env: { ...process.env, HOME: home, LOCALAPPDATA: join(home, "local") }, stdio: "ignore" });
+  for (let i = 0; i < 100; i++) { if (await fetch(`${address}/api/vocals`).then((a) => a.ok, () => false)) return; await new Promise((r) => setTimeout(r, 100)); }
+  throw new Error("The app did not start.");
+}
+async function stop(): Promise<void> { const gone = new Promise((r) => server.once("exit", r)); server.kill(); await gone; }
+async function opened(file: string): Promise<Page> {
+  const page = await context.newPage();
+  page.setDefaultTimeout(15000);
+  page.on("pageerror", (e) => problems.push(e.message));
+  await page.goto(address);
+  await page.setInputFiles("input[type=file]", file);
+  await page.waitForSelector("g.note .degree");
+  return page;
+}
+
+before(async () => {
+  mkdirSync(scripts, { recursive: true });
+  await start();
+  browser = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"], ...(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {}) });
+  context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+});
+after(async () => { await browser?.close(); await stop(); rmSync(home, { recursive: true, force: true }); });
+
+test("without Synthesizer V nothing about singing is shown, and the settings say why", async () => {
+  rmSync(join(home, "Library"), { recursive: true });
+  await stop();
+  await start();
+  const page = await opened(example);
+  assert.deepEqual((await page.locator(".tabs button").allTextContents()).map((t) => t.replace(/ \(.*/, "")), ["Chord", "Check notes"]);
+  await page.click("text=Settings");
+  assert.match(await page.locator(".ask .choice").innerText(), /was not found on this computer. Its features are hidden/);
+  await page.check(".ask .choice input");
+  await page.waitForSelector("#tab-sing");
+  await page.uncheck(".ask .choice input");
+  assert.equal(await page.locator("#tab-sing").count(), 0);
+  assert.deepEqual(readdirSync(home).filter((f) => f === "Barbershop"), [], "and nothing is written");
+  await page.evaluate(() => localStorage.clear());
+  await page.close();
+  mkdirSync(scripts, { recursive: true });
+  await stop();
+  await start();
+});
+
+test("a song goes to Synthesizer V and comes back sung", { timeout: 180000 }, async () => {
+  const page = await opened(example);
+  await page.click("text=Settings");
+  assert.ok(await page.isChecked(".ask .choice input"), "it is on without asking");
+  await page.click(".ask >> text=Done");
+  await page.click(".top >> text=Learning tracks");
+  assert.match(await page.locator("dialog").innerText(), /Export the four voices from Synthesizer V first/);
+  await page.click("dialog >> text=Go to the Sing tab");
+  await page.fill("#sing-tempo", "120");
+  await page.click("text=Send to Synthesizer V");
+  await page.waitForSelector(".steps");
+  assert.match(await page.locator(".panel").innerText(), /Rescan/);
+  assert.match(studio("run"), /4 tracks with \d+ notes/);
+  await page.waitForFunction(() => !/Rescan/.test(document.querySelector(".panel")!.textContent!) && document.querySelectorAll(".ticked").length === 2);
+
+  studio("export", "TLRB");
+  await page.waitForFunction(() => (document.getElementById("instrument") as HTMLSelectElement).value === "tracks", undefined, { timeout: 90000 });
+  assert.equal(await page.locator("#tempo").inputValue(), "120");
+  assert.match(await page.locator(".notice").innerText(), /The singing is in/);
+  await page.click(".play");
+  await page.waitForTimeout(1500);
+  assert.notEqual(await page.locator(".where .clock").first().innerText(), "0:00");
+  await page.click(".play");
+  assert.ok(!readdirSync(join(home, "Barbershop/Learning tracks")).length, "learning tracks are only made when asked");
+  await page.click(".notice >> text=Make the learning tracks");
+  await page.fill("#collection", "Test Chorus");
+  await page.click("dialog >> text=Make the 17 learning tracks");
+  await page.waitForSelector("dialog progress");
+  if (process.env.KEEP) { await page.waitForTimeout(3000); await page.screenshot({ path: join(process.env.KEEP, "making.png") }); }
+  await page.click("dialog >> text=Close");
+  await page.waitForSelector(".notice >> text=All 17 learning tracks of this song are ready", { timeout: 90000 });
+  assert.ok(await page.locator(".notice >> text=Open their folder").isVisible());
+  assert.equal(readdirSync(join(home, "Barbershop/Learning tracks/Aura Lee")).length, 17);
+
+  await page.click(".actions >> text=Save");
+  const [file] = await Promise.all([page.waitForEvent("download"), page.click('#save-menu button:has-text("project")')]);
+  const saved = join(home, "sung.barbershop");
+  await file.saveAs(saved);
+  const files = unzipSync(readFileSync(saved));
+  assert.equal(JSON.parse(strFromU8(files["vocals/settings.json"])).speed, 120);
+  execFileSync(python, [join(root, "contract/validate.py"), saved]);
+  await page.close();
+  if (process.env.KEEP) writeFileSync(join(process.env.KEEP, "sung.barbershop"), readFileSync(saved));
+});
+
+test("closing the app in between loses nothing", { timeout: 180000 }, async () => {
+  const before = await opened(join(home, "sung.barbershop"));
+  await before.click("#tab-sing");
+  await before.waitForSelector(".steps");
+  assert.equal(await before.locator("text=Add the singing to this song").count(), 0, "it is in the project already");
+  await before.click(".top >> text=Learning tracks");
+  assert.match(await before.locator("dialog").innerText(), /All 17 are ready[^]*Learning tracks\/Aura Lee/);
+  if (process.env.KEEP) await before.screenshot({ path: join(process.env.KEEP, "learning.png") });
+  await before.click("dialog >> text=Close");
+  await before.close();
+  await stop();
+  await start();
+  studio("export", "L"); // one singer again
+  const page = await opened(example); // the same song, without its singing or its tempo
+  await page.click("#tab-sing");
+  await page.waitForSelector("text=Add the singing to this song");
+  await page.waitForSelector("text=Checking and mixing", { timeout: 30000 });
+  await page.waitForFunction(() => (document.getElementById("instrument") as HTMLSelectElement).value === "tracks", undefined, { timeout: 90000 });
+
+  await page.click("text=Settings");
+  await page.uncheck(".ask .choice input");
+  await page.click(".ask >> text=Done");
+  assert.equal(await page.locator("#tab-sing").count(), 0);
+  assert.equal(await page.locator("#instrument").inputValue(), "tracks", "the tracks still play");
+  await page.click(".top >> text=Learning tracks");  // it needs only the singing, not Synthesizer V
+  await page.click("dialog >> text=Make them again");
+  await page.waitForSelector("dialog >> text=All 17 are ready", { timeout: 90000 });
+  if (process.env.KEEP) await page.screenshot({ path: join(process.env.KEEP, "again.png") });
+  await page.close();
+  assert.deepEqual(problems, []);
+});
+
+test("pages are never taken from an older version, and the app says when singing could not start", { timeout: 60000 }, async () => {
+  const at = "http://localhost:8772", broken = join(home, "broken");
+  mkdirSync(broken, { recursive: true });
+  writeFileSync(join(broken, "jsonschema.py"), "raise ImportError('made to fail')");
+  const other = spawn(python, [join(root, "app/serve.py"), "--pages", join(root, "app/dist"), "--port", "8772"], { env: { ...process.env, HOME: home, LOCALAPPDATA: join(home, "local"), PYTHONPATH: broken }, stdio: "ignore" });
+  const ended = new Promise((r) => other.once("exit", r));
+  try {
+    for (let i = 0; i < 100 && !await fetch(`${at}/api/reader`).then((a) => a.ok, () => false); i++) await new Promise((r) => setTimeout(r, 100));
+    assert.equal((await fetch(at)).headers.get("cache-control"), "no-cache");
+    assert.deepEqual(await (await fetch(`${at}/api/app`)).json(), { build: null, singing: false });
+    const page = await context.newPage();
+    await page.goto(at);
+    await page.getByText("The Synthesizer V steps could not start").waitFor({ timeout: 10000 });
+    await page.click(".top >> text=Help");
+    await page.click("#help-menu >> text=About");
+    assert.match(await page.locator("dialog").innerText(), /Synthesizer V[^]*could not start/);
+    await page.click("dialog >> text=Close");
+    assert.equal(await page.locator("#tab-sing").count(), 0);
+    await page.close();
+    assert.equal((await fetch(`${at}/api/app/stop`, { method: "POST", headers: { Origin: "http://example.com" } })).status, 403);
+    assert.equal((await fetch(`${at}/api/app/stop`, { method: "POST" })).status, 204);
+    assert.equal(await ended, 0, "it stops when the start script asks");
+  } finally { other.kill(); }
+});

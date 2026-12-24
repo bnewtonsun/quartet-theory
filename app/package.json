@@ -1,0 +1,31 @@
+{
+  "name": "@barbershop-chords/app",
+  "version": "0.1.0",
+  "description": "Puts the viewer and the analyzer together as one web page.",
+  "license": "AGPL-3.0-or-later",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "postinstall": "npm ci --prefix ../analyzer && npm ci --prefix ../viewer && npm ci --prefix ../checker",
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "@barbershop-chords/analyzer": "file:../analyzer",
+    "@barbershop-chords/checker": "file:../checker",
+    "@barbershop-chords/viewer": "file:../viewer"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "fflate": "^0.8.4",
+    "playwright": "1.63.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  }
+}

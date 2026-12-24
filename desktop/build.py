@@ -1,0 +1,58 @@
+"""Builds the installer of the desktop version. Works on Linux and on Windows.
+
+Usage: python desktop/build.py <folder with the built web pages> <output.exe, or a folder>
+
+In a folder, the installer is put in a ZIP named after the version on top of app/changes.json, because some programs do not
+let people download an .exe. A version that is there already is not replaced.
+Needs the .NET SDK (8 or later) and NSIS (`apt install dotnet-sdk-8.0 nsis`).
+"""
+import pathlib, re, shutil, subprocess, sys, tempfile, zipfile
+
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "reader/windows"))
+import package  # noqa: E402
+
+PROGRAM = ("Barbershop.exe", "Barbershop.exe.config", "Microsoft.Web.WebView2.Core.dll", "Microsoft.Web.WebView2.WinForms.dll")
+
+
+def assemble(pages, files, work):
+    """Puts everything that the desktop version consists of into the folder `files`. Returns the version, also as four numbers."""
+    number = package.version()["version"]
+    parts = (re.findall(r"\d+", number) + ["0"] * 4)[:4]
+    # The same files as the ZIP version, except for what starts that one.
+    contents = package.contents(pages)
+    del contents[package.START]
+    for name, source in contents.items():
+        (files / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, files / name)
+    (files / "app/build.txt").write_text(package.build_name(contents) + "\n", encoding="utf-8")
+    subprocess.run(["dotnet", "build", str(HERE / "Barbershop.csproj"), "-c", "Release", "--nologo", "-v", "quiet", "-o", str(work / "program"),
+                    f"-p:Version={'.'.join(parts[:3])}", f"-p:FileVersion={'.'.join(parts)}", f"-p:InformationalVersion={number}"], check=True)
+    for name in PROGRAM: shutil.copy(work / "program" / name, files)
+    shutil.copy(work / "program/runtimes/win-x64/native/WebView2Loader.dll", files)
+    return number, parts
+
+
+def build(pages, target):
+    with tempfile.TemporaryDirectory() as work:
+        files = pathlib.Path(work) / "files"
+        number, parts = assemble(pages, files, pathlib.Path(work))
+        makensis = shutil.which("makensis") or r"C:\Program Files (x86)\NSIS\makensis.exe"
+        values = dict(VERSION=number, NUMBER=".".join(parts), FILES=files, ICON=HERE / "barbershop.ico", TARGET=pathlib.Path(target).resolve())
+        subprocess.run([makensis, "-V2", "-WX", "-INPUTCHARSET", "UTF8", *(f"-D{k}={v}" for k, v in values.items()), str(HERE / "installer.nsi")], check=True)
+
+
+def release(pages, folder):
+    new = package.version()
+    if not new["date"]: raise SystemExit(f"Version {new['version']} has no date in app/changes.json yet. Add it, build the pages again and merge that first.")
+    name = f"Quartet Workshop {new['version']} installer"
+    target = pathlib.Path(folder) / f"{name}.zip"
+    if target.exists(): raise SystemExit(f"{target} exists already. Add a new version to app/changes.json instead of replacing it.")
+    with tempfile.TemporaryDirectory() as work:
+        program = pathlib.Path(work) / f"{name}.exe"
+        build(pages, program)
+        with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z: z.write(program, program.name)
+    print(target)
+
+
+if __name__ == "__main__": (release if pathlib.Path(sys.argv[2]).is_dir() else build)(*sys.argv[1:3])

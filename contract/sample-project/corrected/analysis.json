@@ -1,0 +1,389 @@
+{
+  "contractVersion": "0.8",
+  "scoreSha256": "a7fce87db14958bf87964078afd8c9036df722b68e774cf85ca053e3de13e08a",
+  "analyzer": {
+    "name": "hand-made sample",
+    "version": "0"
+  },
+  "keys": [
+    {
+      "measureId": "m1",
+      "offset": "0",
+      "tonic": "F",
+      "mode": "major",
+      "confidence": 1,
+      "matchesPrinted": true,
+      "fifthsFromC": -1,
+      "fromCorrection": "e3"
+    }
+  ],
+  "chords": [
+    {
+      "id": "c1",
+      "measureId": "m1",
+      "offset": "0",
+      "duration": "2",
+      "name": "F",
+      "root": "F",
+      "quality": "major",
+      "bass": "F",
+      "function": "I",
+      "confidence": 0.99,
+      "members": [
+        {
+          "noteId": "n1T",
+          "voice": "T",
+          "degree": "5",
+          "printed": "C4",
+          "spelled": "C4",
+          "level": -1
+        },
+        {
+          "noteId": "n1L",
+          "voice": "L",
+          "degree": "3",
+          "printed": "A3",
+          "spelled": "A3",
+          "level": -4
+        },
+        {
+          "noteId": "n1R",
+          "voice": "R",
+          "degree": "1",
+          "printed": "F3",
+          "spelled": "F3",
+          "level": 0
+        },
+        {
+          "noteId": "n1B",
+          "voice": "B",
+          "degree": "1",
+          "printed": "F2",
+          "spelled": "F2",
+          "level": 0
+        }
+      ],
+      "missing": [],
+      "alternatives": [],
+      "explanation": "The home chord of F major.",
+      "balance": "The root and the fifth carry the chord. The third stays under them.",
+      "keyIndex": 0,
+      "fifthsFromC": -1,
+      "motion": {
+        "toChordId": "c2",
+        "steps": 3,
+        "kind": "third"
+      }
+    },
+    {
+      "id": "c2",
+      "measureId": "m1",
+      "offset": "2",
+      "duration": "2",
+      "name": "D7",
+      "root": "D",
+      "quality": "dominant-seventh",
+      "bass": "D",
+      "function": "V7/ii",
+      "confidence": 0.98,
+      "members": [
+        {
+          "noteId": "n2T",
+          "voice": "T",
+          "degree": "b7",
+          "printed": "C4",
+          "spelled": "C4",
+          "level": -3
+        },
+        {
+          "noteId": "n2L",
+          "voice": "L",
+          "degree": "5",
+          "printed": "A3",
+          "spelled": "A3",
+          "level": -1
+        },
+        {
+          "noteId": "n2R",
+          "voice": "R",
+          "degree": "3",
+          "printed": "F#3",
+          "spelled": "F#3",
+          "level": -4
+        },
+        {
+          "noteId": "n2B",
+          "voice": "B",
+          "degree": "1",
+          "printed": "D3",
+          "spelled": "D3",
+          "level": 0
+        }
+      ],
+      "missing": [],
+      "alternatives": [],
+      "explanation": "A barbershop seventh on D that pulls toward G.",
+      "balance": "The root and the fifth carry the chord. The third and the seventh stay under them.",
+      "keyIndex": 0,
+      "fifthsFromC": 2,
+      "motion": {
+        "toChordId": "c3",
+        "steps": -1,
+        "kind": "falling-fifth"
+      }
+    },
+    {
+      "id": "c3",
+      "measureId": "m2",
+      "offset": "0",
+      "duration": "2",
+      "name": "G7",
+      "root": "G",
+      "quality": "dominant-seventh",
+      "bass": "G",
+      "function": "V7/V",
+      "confidence": 0.98,
+      "members": [
+        {
+          "noteId": "n3T",
+          "voice": "T",
+          "degree": "5",
+          "printed": "D4",
+          "spelled": "D4",
+          "level": -1
+        },
+        {
+          "noteId": "n3L",
+          "voice": "L",
+          "degree": "3",
+          "printed": "B3",
+          "spelled": "B3",
+          "level": -4
+        },
+        {
+          "noteId": "n3R",
+          "voice": "R",
+          "degree": "b7",
+          "printed": "F3",
+          "spelled": "F3",
+          "level": -3
+        },
+        {
+          "noteId": "n3B",
+          "voice": "B",
+          "degree": "1",
+          "printed": "G2",
+          "spelled": "G2",
+          "level": 0
+        }
+      ],
+      "missing": [],
+      "alternatives": [],
+      "explanation": "A barbershop seventh on G that pulls toward C.",
+      "balance": "The root and the fifth carry the chord. The third and the seventh stay under them.",
+      "keyIndex": 0,
+      "fifthsFromC": 1,
+      "motion": {
+        "toChordId": "c4",
+        "steps": -1,
+        "kind": "falling-fifth"
+      }
+    },
+    {
+      "id": "c4",
+      "measureId": "m2",
+      "offset": "2",
+      "duration": "2",
+      "name": "C7",
+      "root": "C",
+      "quality": "dominant-seventh",
+      "bass": "C",
+      "function": "V7",
+      "confidence": 0.99,
+      "members": [
+        {
+          "noteId": "n4T",
+          "voice": "T",
+          "degree": "3",
+          "printed": "E4",
+          "spelled": "E4",
+          "level": -4
+        },
+        {
+          "noteId": "n4L",
+          "voice": "L",
+          "degree": "b7",
+          "printed": "Bb3",
+          "spelled": "Bb3",
+          "level": -3
+        },
+        {
+          "noteId": "n4R",
+          "voice": "R",
+          "degree": "5",
+          "printed": "G3",
+          "spelled": "G3",
+          "level": -1
+        },
+        {
+          "noteId": "n4B",
+          "voice": "B",
+          "degree": "1",
+          "printed": "C3",
+          "spelled": "C3",
+          "level": 0
+        }
+      ],
+      "missing": [],
+      "alternatives": [],
+      "explanation": "The dominant seventh of F major.",
+      "balance": "The root and the fifth carry the chord. The third and the seventh stay under them.",
+      "keyIndex": 0,
+      "fifthsFromC": 0,
+      "motion": {
+        "toChordId": "c5",
+        "steps": 6,
+        "kind": "tritone"
+      }
+    },
+    {
+      "id": "c5",
+      "measureId": "m3",
+      "offset": "0",
+      "duration": "4",
+      "name": "Gb7",
+      "root": "Gb",
+      "quality": "dominant-seventh",
+      "bass": "Gb",
+      "function": "subV7",
+      "confidence": 1,
+      "members": [
+        {
+          "noteId": "n5T",
+          "voice": "T",
+          "degree": "b7",
+          "printed": "E4",
+          "spelled": "Fb4",
+          "level": -3
+        },
+        {
+          "noteId": "n5L",
+          "voice": "L",
+          "degree": "3",
+          "printed": "Bb3",
+          "spelled": "Bb3",
+          "level": -4
+        },
+        {
+          "noteId": "x1",
+          "voice": "R",
+          "degree": "5",
+          "printed": "Db3",
+          "spelled": "Db3",
+          "level": -1
+        },
+        {
+          "noteId": "n5B",
+          "voice": "B",
+          "degree": "1",
+          "printed": "Gb2",
+          "spelled": "Gb2",
+          "level": 0
+        }
+      ],
+      "missing": [],
+      "alternatives": [
+        {
+          "name": "C7b5(b9), no root",
+          "confidence": 0.15,
+          "reason": "Same sound heard as an altered C7."
+        }
+      ],
+      "explanation": "Gb7 stands in for C7 and slides down a half step to F. The tenor's printed E acts as Fb.",
+      "balance": "The root and the fifth carry the chord. The third and the seventh stay under them.",
+      "keyIndex": 0,
+      "fifthsFromC": -6,
+      "motion": {
+        "toChordId": "c6",
+        "steps": 5,
+        "kind": "half-step"
+      },
+      "standsFor": {
+        "name": "C7",
+        "root": "C",
+        "fifthsFromC": 0,
+        "relation": "tritone-substitute"
+      },
+      "fromCorrection": "e2"
+    },
+    {
+      "id": "c6",
+      "measureId": "m4",
+      "offset": "0",
+      "duration": "4",
+      "name": "F",
+      "root": "F",
+      "quality": "major",
+      "bass": "F",
+      "function": "I",
+      "confidence": 0.99,
+      "members": [
+        {
+          "noteId": "n6T",
+          "voice": "T",
+          "degree": "1",
+          "printed": "F4",
+          "spelled": "F4",
+          "level": 0
+        },
+        {
+          "noteId": "n6L",
+          "voice": "L",
+          "degree": "3",
+          "printed": "A3",
+          "spelled": "A3",
+          "level": -4
+        },
+        {
+          "noteId": "n6R",
+          "voice": "R",
+          "degree": "5",
+          "printed": "C3",
+          "spelled": "C3",
+          "level": -1
+        },
+        {
+          "noteId": "n6B",
+          "voice": "B",
+          "degree": "1",
+          "printed": "F2",
+          "spelled": "F2",
+          "level": 0
+        }
+      ],
+      "missing": [],
+      "alternatives": [],
+      "explanation": "The home chord of F major.",
+      "balance": "The root and the fifth carry the chord. The third stays under them.",
+      "keyIndex": 0,
+      "fifthsFromC": -1
+    }
+  ],
+  "progressions": [
+    {
+      "id": "p1",
+      "kind": "circle-of-fifths",
+      "name": "Barbershop sevenths back to F",
+      "chordIds": [
+        "c2",
+        "c3",
+        "c4",
+        "c5",
+        "c6"
+      ],
+      "confidence": 0.9,
+      "explanation": "D7, G7 and C7 each fall a fifth. Gb7 then stands in for C7 and slides down to F."
+    }
+  ],
+  "suspectNotes": []
+}

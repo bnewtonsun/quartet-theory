@@ -1,0 +1,118 @@
+[
+  {
+    "version": "0.9",
+    "date": null,
+    "title": "Quartet Workshop",
+    "changes": [
+      "The app has a new name: Quartet Workshop. Your songs, settings and folders stay where they are.",
+      "Folders and songs that the app opens in another program come in front of its window.",
+      "About, in the Help menu, says what happens to your music, and lists the licenses and credits of everything the app is built from."
+    ]
+  },
+  {
+    "version": "0.8",
+    "date": "2026-12-24",
+    "title": "Learning tracks on request, and more of the printed page",
+    "changes": [
+      "A new \"Learning tracks\" button at the top makes the 17 practice tracks of a song when you ask for them, shows how far it is, and opens their folder. The Sing tab has the same step. They are no longer made by themselves.",
+      "This also works for a song that was saved with its singing, without exporting it again.",
+      "All 17 tracks are put into the song's folder together, so it never holds only some of them. If something is missing or goes wrong, the app says what.",
+      "Crescendo and decrescendo hairpins are found on the page and heard. You can add or remove them under \"Repeats, tempo and loudness\".",
+      "Slides of a single step are found.",
+      "Words that were read as one, such as \"theplains\", are taken apart.",
+      "Short syllables that were missed inside a word, such as the \"y\" of \"ver-y\", are looked for again.",
+      "Where the bass has two notes on one stem, the bass keeps both. Before, one of them went to the baritone, and such a song could not be sent to Synthesizer V. There the lower of the two is sung.",
+      "Synthesizer V sings \"excelsis\" the church way, as ek-shel-sis.",
+      "Open the PDF of a song again to get these improvements. Songs you saved keep their old reading."
+    ]
+  },
+  {
+    "version": "0.7",
+    "date": "2026-12-24",
+    "title": "A window of its own",
+    "changes": [
+      "There is a desktop version for Windows. It installs like other programs and opens in its own window, without a black window or a browser.",
+      "In the desktop version, a double click on a saved song opens it, and saving asks for a folder and a name.",
+      "Closing the app asks first when a song has changes that are not saved.",
+      "The ZIP version still works as before.",
+      "Synthesizer V sings contractions such as \"o'er\" and the Latin words of carols, such as \"Gloria in excelsis Deo\", the way singers say them."
+    ]
+  },
+  {
+    "version": "0.6",
+    "date": "2026-12-24",
+    "title": "Order of singing, tempo, expression and words",
+    "changes": [
+      "The app finds the signs for the order of singing (𝄋, 𝄌, D.S., D.C., To Coda and Fine) and sings the measures in that order.",
+      "Words such as \"rit.\", \"accel.\", \"a tempo\", \"freely\" and \"Swing\" change the speed. Loudness marks, accents, staccato dots, slides and grace notes are heard. The new \"Marks\" switch turns this off.",
+      "Click a word in the score to correct that singer's words for the whole measure, in every verse.",
+      "\"Repeats, tempo and loudness\", under a chord, corrects the order of singing and these marks. It says in which order the song is then sung.",
+      "The AI check compares the order of singing and these marks with the page too, and can correct them.",
+      "The songs sent to Synthesizer V follow the same order, speed and loudness. Its script has changed, so choose Rescan in Synthesizer V once. Grace notes are not sung there.",
+      "Every version now has a number. It is in the name of the ZIP file, on the start screen and in the Help menu.",
+      "The new Help menu has \"What's new\", which lists the changes in every version, and \"About\", which says which version is running.",
+      "The app finds Synthesizer V by itself and shows its features only when it is installed. \"About\" in the Help menu says what it found."
+    ]
+  },
+  {
+    "version": "0.5",
+    "date": "2026-12-24",
+    "title": "Verses and refrains",
+    "was": "Barbershop 2026-12-24, verses and refrains.zip",
+    "changes": [
+      "Songs with numbered verses and a refrain inside a repeat are read correctly. Each verse is sung in its turn, and the refrain after each one.",
+      "Headings such as \"REFRAIN:\" are no longer sung as words.",
+      "More of the short syllables on scanned pages are found.",
+      "The words of one verse can be corrected without changing the others.",
+      "The AI check is told which repeats and endings were read, and reports what is missing."
+    ]
+  },
+  {
+    "version": "0.4",
+    "date": "2026-12-24",
+    "title": "The right version opens",
+    "was": "Barbershop 2026-12-24, second version.zip",
+    "changes": [
+      "A new version no longer shows the pages of the one before it. That could hide the Synthesizer V features.",
+      "If another version is still running, the app asks before it closes that one.",
+      "The start screen says which version is running, and says so if the Synthesizer V steps could not start."
+    ]
+  },
+  {
+    "version": "0.3",
+    "date": "2026-12-24",
+    "title": "Clearer \"Check notes\"",
+    "was": "Barbershop 2026-12-24, clearer Check notes.zip",
+    "changes": [
+      "\"Check notes\" is one list of questions that stays the same whichever chord is chosen.",
+      "The AI's suggestions, its corrections and the notes you have settled are kept apart.",
+      "Several notes that raise the same question are asked about once.",
+      "A chosen chord can be let go with Escape, a click on empty space or \"Unselect\"."
+    ]
+  },
+  {
+    "version": "0.2",
+    "date": "2026-12-24",
+    "title": "Singing with Synthesizer V",
+    "was": "Barbershop 2026-12-24.zip",
+    "changes": [
+      "The optional \"Sing\" tab sends a song to Synthesizer V and brings the sung tracks back into the score.",
+      "The app makes the 17 learning tracks from the singing."
+    ]
+  },
+  {
+    "version": "0.1",
+    "date": "2026-12-23",
+    "title": "The first version kept",
+    "was": "Barbershop 2026-12-23, before the Synthesizer V steps.zip",
+    "changes": [
+      "Reads barbershop PDFs and scans into four parts with their words, and marks the notes it doubts.",
+      "Names every chord, numbers the notes in it, and shows the harmony on the circle of fifths.",
+      "Plays a chord at once or note by note, explains it aloud in a natural voice, and plays the whole song.",
+      "Shows and plays how loud each note of a chord should be.",
+      "Can compare the notes with the page with the help of Claude. This is optional.",
+      "Plays sung tracks that are saved in a song.",
+      "Saves the song, the original pages with chords added, a clean new copy, MusicXML and MIDI."
+    ]
+  }
+]

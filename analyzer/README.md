@@ -1,0 +1,107 @@
+# Chord analyzer
+
+Reads `score.musicxml` and writes `analysis.json`: the key, the name of every chord, each singer's place in it, what the
+chord does in the key, where it moves on the circle of fifths, named progressions, and how loud each note should be. It never changes a note.
+
+```sh
+npm install
+npm run analyze -- ../contract/sample --print   # show the result; leave out --print to write analysis.json
+npm test
+npm run typecheck
+```
+
+In the browser: `import { analyze } from "@barbershop-chords/analyzer"`, then `await analyze(xml, reading.voices)`.
+It needs no server, and Node 22.18 or later runs the TypeScript directly.
+
+## How it decides
+
+1. `slices.ts` cuts the score wherever a note starts or stops, and notes how each voice moves (passing, neighbor, held over).
+   There is one entry for each of these moments, so every note has a number. A chord held with no new note is one entry.
+2. `harmony.ts` scores each chord in `vocabulary.ts` against each moment, then finds the best sequence of chords and keys
+   for the whole piece. Context settles chords that share their notes: C Eb G A is F9 before Bb, but Cm6 before G.
+3. `keys.ts`, `function.ts` and `progressions.ts` name the key or mode, the role of each chord and the runs of chords.
+4. `suspects.ts` lists notes where one slip in reading would explain an odd chord. `repeats.ts` lists measures that match
+   except for a sharp, flat or natural, which catches misprints that still make a sensible chord.
+
+A root is spelled the way the arranger printed it when all the notes agree. Otherwise the spelling shows where the chord
+is going, and failing that it is the usual one for the key.
+
+`confidence` compares the best reading of the whole piece with the best one that names this chord differently. It is about
+the theory only and takes the notes as correct.
+
+## Names given by a person
+
+`analyze(xml, voices, edits)` takes the edits from `corrections.json`. It uses the chords and keys they name as given, with
+a confidence of 1, and works out the rest around them. `xml` must already contain any changes to notes.
+
+- A named chord also steers its neighbors. Its `alternatives` show what the analyzer would have said.
+- A named key replaces the one heard at that place. It holds until the next named key, or the next change of key that the
+  analyzer hears by itself. Other keys stay as they were.
+- The later of two names wins, but the AI check never overrides a person.
+- A name that is not in the vocabulary stops the analysis with a `CorrectionError`, which has the `editId` and a sentence to
+  show. To avoid that, check names with `isChordName` before saving them, or offer the endings in `CHORD_TYPES`.
+
+## How loud each note should be
+
+`balance.ts` gives every note a `level`, in decibels below the loudest note of its chord, and says why in `balance`.
+
+| Rule | Decibels (our estimate) | Source |
+| --- | --- | --- |
+| Roots lead | 0 | Judging guide, directors' manual |
+| Fifths lead too, a little under the root | -1 | The guide names both and does not rank them. The ranking is this project's choice |
+| Thirds, sixths, sevenths and ninths are softer | -3 | Judging guide |
+| A half-diminished chord leads with its perfect fifth, which runs from the flat third to the flat seventh | 0 | Judging guide |
+| Diminished and augmented chords are even | 0 | Judging guide, for diminished sevenths and augmented chords. Extending it to the plain diminished chord is our choice |
+| The melody is always clear | +2, and never under a harmony note | Both ask for a clear melody |
+| Lower parts are fuller, so the lowest harmony note gets more | +1 | Directors' manual |
+| A harmony note above the melody is lighter | -2 | Baritone guide. Using it for every part is our choice |
+| Notes outside the chord are as soft as a third | -3 | Our choice |
+
+- Sources: the Barbershop Harmony Society's [Singing category description](https://files.barbershop.org/PDFs/Contests-Judging/CJBook-07-SNG-Cat-Description1.pdf) (2018, "Volume relationships") and [directors' manual](https://www.barbershop.org/files/documents/education/4053%20Directing%20a%20BBS.pdf) (chapter 9), and a [baritone guide](https://members.northwestsound.org/system/files/attachments/429/How%20to%20be%20a%20great%20baritone.pdf).
+- **No source gives amounts.** They say "louder" and "somewhat softer". The decibels are in one table, `LEVELS`, so they are easy to
+  change after listening.
+- Not everyone agrees with the method. [One barbershop coach](https://helpingyouharmonise.com/balancingchords) argues that singers
+  should balance by listening and not by adjusting volumes.
+- The melody is taken to be in the lead. Where another part has the tune, the levels are wrong for that passage.
+
+## Where the rules come from
+
+- The chord list and its order of consonance: Barbershop Harmony Society, [Contest and Judging Handbook](https://files.barbershop.org/PDFs/Contests-Judging/Contest-and-Judging-Handbook_v17.0.pdf), Music category. Suspended and thirteenth chords are added.
+- Rootless ninths, doubling, and secondary dominants: Carole Prietto, [Arranging Barbershop Harmony](https://sweetadelines.co.nz/sites/sweetadelines.co.nz/files/Arranging/prietto_arranging_barbershop_2nd_ed_20230704%20(2).pdf), and Nancy Bergman, [Hurdling the Hazards of the Beginning Arranger](https://singunited.org/sites/default/files/2019-01/Hurdling%20the%20Hazards%20of%20the%20Beginning%20Arranger%20-%20Bergman%202008.pdf).
+- The seventh on the fourth step that does not fall a fifth: [Roots of Barbershop Harmony](https://files.barbershop.org/PDFs/Harmonizer/Roots-of-Barbershop-Harmony.pdf).
+- Preference rules for chords and keys: the [Temperley-Sleator harmonic analyzer](https://www.cs.cmu.edu/~sleator/harmonic-analysis). This is a new implementation and uses none of its code.
+
+## How accurate it is
+
+Measured on 2026-12-23.
+
+| Check | Result |
+| --- | --- |
+| Two barbershop arrangements with a singer's pencilled chord names, 294 moments | Same name for 250 before any changes. The differences led to rule changes, and it is now 272. That second number is not an independent test |
+| The same, where confidence is 80% or more (247 moments) | Same name for 241. The other 6 are pencil slips, a misprint, and another name for the same notes |
+| Every chord type in all 12 keys | All named correctly. Seven types share their notes with another chord, so for those the test only requires the right name among the choices |
+| The hand-made contract sample | Same names, roles, spellings and motion |
+| Bach chorales against expert analyses, 112 chorales not used for tuning | Same root 86.6% of the time, or 97% where confidence is 80% or more (69% of the time). The main key matches in 98 of 112 |
+| music21 as a second analyzer, 70 chorales and 5 barbershop songs | Same root for 3,788 of 3,789 chords with one clear root |
+| One note misread on purpose, 273 times in 5 barbershop songs | 39% are pointed at. 77% are pointed at or sit in a chord below 80% confidence, as do 20% of correct notes. 23% leave no sign |
+
+The 22 pencilled names that still differ:
+
+- 10 are half-diminished chords that the singer named from the bass note, though the page also has the same notes named the
+  usual way. The analyzer uses the usual root.
+- 4 are pencil slips, where the name does not fit the notes printed there.
+- 4 follow from a missing natural sign on the page, which `repeats.ts` now points out.
+- 3 are another name for the same notes, such as Bm7b5 for G9 without its root.
+- 1 is a real miss: a passing Dm7b5 called Dm7. Its confidence is 36%.
+
+What this does not show:
+
+- Two arrangements are a small sample. More pages with chord names would make the barbershop number firmer.
+- Local keys match the Bach experts only 61% of the time. Chorales change key at most phrase ends, and this analyzer
+  prefers to stay in one key and call the chords secondary sevenths, as barbershop arrangers do.
+- A misread note that makes another sensible chord cannot be caught from the harmony. The reader's own doubts and a look
+  at the page have to catch those.
+- Locrian and the other modes are named only when the evidence is plain. Expect "major" or "minor" nearly always.
+
+`eval/` repeats these measurements. It downloads its data, because the expert analyses have their own licenses. The
+pencilled songs are copyrighted, so they are kept in the project files and not here.

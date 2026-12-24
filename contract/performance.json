@@ -1,0 +1,35 @@
+{
+ "about": "What printed marks do to the singing. contract/README.md, 'Order, tempo and loudness', says how they are used. The numbers are our own estimates. They can be changed here for every subsystem at once.",
+ "pace": [
+  {"pattern": "\\ba tempo|\\bin tempo|\\btempo (i\\b|1|primo)|strict (time|tempo)", "kind": "return"},
+  {"pattern": "= ?\\d{2,3}\\b", "kind": "number"},
+  {"pattern": "(molto|much) (rit|rall)", "kind": "gradual", "times": 0.5},
+  {"pattern": "(poco|slight(ly)?|little) (rit|rall)", "kind": "gradual", "times": 0.85},
+  {"pattern": "\\brit(\\b|ard|en)|\\brall|\\ballarg|\\bslow(ing)? down|\\bhold(ing)? back|\\bbroaden", "kind": "gradual", "times": 0.7},
+  {"pattern": "\\baccel|\\bstringendo|\\bspeed(ing)? up", "kind": "gradual", "times": 1.3},
+  {"pattern": "\\bslower|\\bmeno mosso", "kind": "at-once", "times": 0.8},
+  {"pattern": "\\bfaster|\\bquicker|\\bpi[uù] mosso", "kind": "at-once", "times": 1.2},
+  {"pattern": "\\bfreely|\\bad lib|\\brubato|\\bcolla voce|\\bout of tempo", "kind": "at-once", "times": 0.85},
+  {"pattern": "\\bvery slow", "kind": "steady", "bpm": 56},
+  {"pattern": "\\bslow(ly)?\\b|\\badagio|\\blargo", "kind": "steady", "bpm": 66},
+  {"pattern": "\\bballad|\\bandante|\\bgently|\\brelaxed", "kind": "steady", "bpm": 78},
+  {"pattern": "\\bmoderat", "kind": "steady", "bpm": 100},
+  {"pattern": "\\bmarch|\\ballegretto", "kind": "steady", "bpm": 116},
+  {"pattern": "\\bbright|\\blively|\\ballegro|\\bvivace|\\bwith spirit|\\bfast\\b", "kind": "steady", "bpm": 132}
+ ],
+ "feel": [
+  {"pattern": "\\bstraight|\\beven eighths", "swing": false},
+  {"pattern": "\\bswing|\\bshuffle", "swing": true}
+ ],
+ "loudness": [
+  {"pattern": "\\bhairpin ends\\b", "kind": "end"},
+  {"pattern": "\\bcresc|\\bget(ting)? louder|\\bgrow(ing)?\\b", "kind": "gradual", "add": 4},
+  {"pattern": "\\bdim(\\b|in)|\\bdecresc|\\bget(ting)? softer|\\bfad(e|ing)\\b", "kind": "gradual", "add": -4}
+ ],
+ "levels": {"ppp": -14, "pp": -10, "p": -6, "mp": -3, "mf": 0, "f": 3, "ff": 5, "fff": 7, "fp": -6},
+ "stress": {"accent": 3, "strong-accent": 5, "sf": 5, "sfz": 5, "sffz": 5, "fz": 5, "rf": 5, "rfz": 5, "sfp": 5, "fp": 5},
+ "short": {"staccato": 0.5, "staccatissimo": 0.3},
+ "longestGradual": 16,
+ "swingFirst": 0.6666666667,
+ "cutTime": 1.5
+}

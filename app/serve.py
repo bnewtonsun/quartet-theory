@@ -1,0 +1,92 @@
+"""Runs the app on this computer: its pages, the reader and, when it can be loaded, the vocals service, all at one address.
+
+Usage: python app/serve.py [--pages app/dist] [--port 8765] [--open | --tied]
+
+GET /api/app says which build this is, and POST /api/app/stop ends it, so that the start script can put a newer build in its place."""
+import pathlib, sys, threading, traceback, urllib.parse
+
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "reader"))
+import service as reader  # noqa: E402
+
+BUILD = HERE / "build.txt"  # written by reader/windows/package.py: the day it was packed and a code for what is in it
+MISSING = ("The Synthesizer V steps could not start on this computer. Everything else works. Close the app and start it again. "
+           "If this stays, copy the text in the app's black window, or in the file desktop-log.txt if it has a window of its own, and send it on.")
+
+
+def build(): return BUILD.read_text(encoding="utf-8").strip() if BUILD.is_file() else None
+
+
+def load_vocals():
+    """The app works the same without Synthesizer V, so a fault here only leaves its steps out."""
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("vocals_service", HERE.parent / "vocals/service.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    except Exception:
+        traceback.print_exc()
+        print("The steps for Synthesizer V are not available. Everything else works.", file=sys.stderr)
+
+
+class Counted:
+    """The body of a request, and how much of it has not been read yet."""
+
+    def __init__(self, stream, size): self.stream, self.left = stream, size or 0
+
+    def read(self, size):
+        piece = self.stream.read(min(size, self.left))
+        self.left -= len(piece)
+        return piece
+
+
+def handler_with(module, vocals):
+    """The reader's service with the app's own addresses added. Without `vocals`, the app is told that it could not start."""
+    class Handler(reader.Handler):
+        def about_app(self, method):
+            path = urllib.parse.urlsplit(self.path).path
+            if method == "GET" and path == "/api/app":
+                self.answer(200, {"build": build(), "singing": vocals is not None})
+            elif method == "POST" and path == "/api/app/stop":
+                self.discard_body()
+                self.answer(204)
+                threading.Thread(target=self.server.shutdown).start()
+            else: return False
+            return True
+
+        def about_vocals(self, method):
+            """Whether this request was for the vocals service. It is then answered."""
+            if not (urllib.parse.urlsplit(self.path).path + "/").startswith("/api/vocals/"): return False
+            if not vocals:
+                self.refuse(503, "unavailable", MISSING)
+                return True
+            size, stream = self.body_size(), Counted(self.rfile, self.body_size())
+            try: status, body, kind = vocals.answer(method, self.path, size, stream)
+            except module.Problem as e: self.turn_down(stream, e.status, e.code, str(e))
+            except ConnectionError: self.close_connection = True
+            except Exception:
+                traceback.print_exc()
+                self.turn_down(stream, 500, "internal", "Something went wrong with the Synthesizer V steps. Try again.")
+            else: self.answer(status, body, kind or "application/json")
+            return True
+
+        def turn_down(self, stream, status, code, message):
+            """Reads what the browser is still sending first, because closing earlier can lose the answer."""
+            while stream.left > 0 and stream.read(1 << 20): pass
+            self.answer(status, {"problem": {"code": code, "message": message}})
+
+        def do_GET(self): self.about_app("GET") or self.about_vocals("GET") or super().do_GET()
+        def do_POST(self): self.about_app("POST") or self.about_vocals("POST") or super().do_POST()
+
+    return Handler
+
+
+if __name__ == "__main__":
+    module = load_vocals()
+    vocals = None
+    if module:
+        try: vocals = module.Vocals()
+        except Exception: traceback.print_exc()
+    # A page address of its own for every build, because builds up to 2026-12-24 let the browser keep their pages.
+    reader.main(handler_with(module, vocals), "/?" + urllib.parse.urlencode({"version": build() or "unpacked"}))

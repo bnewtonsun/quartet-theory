@@ -1,0 +1,6 @@
+imageio-ffmpeg
+jsonschema
+lupa
+lxml
+numpy
+pytest

@@ -1,0 +1,106 @@
+/** The parts of contract/schemas that the viewer uses. */
+
+export interface VoiceName { id: string; name: string; part: string; voice: string }
+
+export interface PageText { role: string; text: string; confidence: number; page?: number; box?: Box }
+
+/** x, y, width, height as fractions of the page. */
+export type Box = [number, number, number, number];
+
+export interface NoteReading {
+  confidence: { pitch: number; rhythm: number; voice: number; lyric?: number };
+  page?: number;
+  box?: Box;
+  alternatives?: { confidence: number; pitch?: string; duration?: string; voice?: string }[];
+}
+
+export interface Issue { kind: string; noteIds: string[]; message: string; measureId?: string }
+
+export interface Reading {
+  contractVersion: string;
+  scoreSha256: string;
+  reader: { name: string; version: string };
+  source: { fileName: string; kind: string; pageCount: number };
+  voices: VoiceName[];
+  text: PageText[];
+  notes: Record<string, NoteReading>;
+  issues: Issue[];
+}
+
+export interface KeyEntry { measureId: string; offset: string; tonic: string; mode: string; confidence: number; matchesPrinted: boolean; fifthsFromC?: number }
+
+export interface Member { noteId: string; voice: string; degree: string; printed: string; spelled: string; nonChordKind?: string;
+  /** Decibels compared with the loudest note of the chord, which is 0. */
+  level?: number }
+
+export interface Chord {
+  id: string;
+  measureId: string;
+  offset: string;
+  duration: string;
+  name: string;
+  root: string | null;
+  quality: string;
+  bass: string;
+  function: string;
+  confidence: number;
+  members: Member[];
+  missing: string[];
+  alternatives: { name: string; confidence: number; reason: string }[];
+  explanation: string;
+  /** Why the levels are as they are. */
+  balance?: string;
+  keyIndex?: number;
+  fifthsFromC?: number;
+  motion?: { toChordId: string; steps: number; kind: string };
+  /** The edit that gave this name. */
+  fromCorrection?: string;
+  standsFor?: { name: string; root: string; fifthsFromC: number; relation: string };
+}
+
+export interface Progression { id: string; kind: string; name: string; chordIds: string[]; confidence: number; explanation: string }
+
+export interface Analysis {
+  contractVersion: string;
+  scoreSha256: string;
+  analyzer: { name: string; version: string };
+  keys: KeyEntry[];
+  chords: Chord[];
+  suspectNotes: { noteId: string; reason: string; suggestedPitch?: string }[];
+  progressions?: Progression[];
+}
+
+export interface Edit {
+  id: string;
+  op: "confirm" | "set" | "insert" | "delete" | "reject";
+  /** Edits with the same group stand together, and are applied, answered and undone as one. */
+  group?: string;
+  /** The proposal that a person accepts or turns down with this: its group, or its id when it has none. */
+  answers?: string;
+  noteId?: string;
+  /** Used before version 0.4, when chord names were tied to a chord's id. */
+  chordId?: string;
+  /** A place in the corrected score, for an insert, a chord name, a key, signs or a mark. Quarter notes from the start of the measure. */
+  at?: { measureId: string; offset: string };
+  duration?: string;
+  /** The singer of an inserted note. */
+  voice?: string;
+  field?: "pitch" | "duration" | "voice" | "lyric" | "tie" | "chord-name" | "key" | "signs" | "mark";
+  /** For a lyric: the verse, when it is not the first. */
+  verse?: number;
+  before?: string;
+  after?: string;
+  by?: { kind: "person" | "ai"; name?: string };
+  status?: "applied" | "proposed" | "undone";
+  confidence?: number;
+  reason?: string;
+}
+
+export interface Corrections { contractVersion: string; scoreSha256: string; edits: Edit[] }
+
+export const CONTRACT_VERSION = "0.12";
+
+export async function sha256(data: string | Uint8Array): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", typeof data === "string" ? new TextEncoder().encode(data) : data.slice());
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}

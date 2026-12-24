@@ -1,0 +1,123 @@
+; The installer. desktop/build.py runs makensis with VERSION, NUMBER (four parts), FILES and TARGET.
+; It installs for one person, so it needs no administrator rights.
+Unicode true
+SetCompressor /SOLID lzma
+!include MUI2.nsh
+!include LogicLib.nsh
+!include x64.nsh
+
+!define APP "Quartet Workshop"
+; What the app was called up to version 0.8. The folder and the entries in the registry keep that name: a virus scanner's exception
+; is for the folder, and an update has to find what is there.
+!define OLD "Barbershop Chords"
+!define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\BarbershopChords"
+!define TYPE "BarbershopChords.Project"
+
+Name "${APP}"
+OutFile "${TARGET}"
+InstallDir "$LOCALAPPDATA\Programs\${OLD}"
+RequestExecutionLevel user
+ManifestDPIAware true
+BrandingText "${APP} ${VERSION}"
+VIProductVersion "${NUMBER}"
+VIAddVersionKey ProductName "${APP}"
+VIAddVersionKey FileDescription "${APP} installer"
+VIAddVersionKey FileVersion "${VERSION}"
+VIAddVersionKey ProductVersion "${VERSION}"
+VIAddVersionKey LegalCopyright "AGPL-3.0-or-later"
+
+!define MUI_ICON "${ICON}"
+!define MUI_UNICON "${ICON}"
+!define MUI_WELCOMEPAGE_TITLE "${APP} ${VERSION}"
+!define MUI_WELCOMEPAGE_TEXT "This installs ${APP} for you, without changing anything for other people who use this PC.$\r$\n$\r$\nThe first time the app starts, it downloads its music reading parts. That needs the internet, takes several minutes and uses about 1 GB of disk space."
+!define MUI_FINISHPAGE_RUN "$INSTDIR\Barbershop.exe"
+!define MUI_FINISHPAGE_RUN_TEXT "Start ${APP}"
+!insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_INSTFILES
+!insertmacro MUI_PAGE_FINISH
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "English"
+
+; The app holds this name while it runs, see desktop/src/Program.cs.
+!macro WaitUntilClosed
+  ${Do}
+    System::Call 'kernel32::OpenMutexW(i 0x100000, i 0, w "BarbershopChords") p .r0'
+    ${If} $0 P= 0
+      ${Break}
+    ${EndIf}
+    System::Call 'kernel32::CloseHandle(p r0)'
+    MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "${APP} is still open. Save your song, close the app, then choose OK." /SD IDCANCEL IDOK +3
+    SetErrorLevel 2
+    Quit
+  ${Loop}
+!macroend
+
+; Only what the installer put there. The folder is the app's own, but a person may have saved a song in it.
+!macro RemoveFiles
+  RMDir /r "$INSTDIR\app"
+  RMDir /r "$INSTDIR\reader"
+  RMDir /r "$INSTDIR\vocals"
+  RMDir /r "$INSTDIR\contract"
+  Delete "$INSTDIR\Barbershop.exe"
+  Delete "$INSTDIR\Barbershop.exe.config"
+  Delete "$INSTDIR\Microsoft.Web.WebView2.Core.dll"
+  Delete "$INSTDIR\Microsoft.Web.WebView2.WinForms.dll"
+  Delete "$INSTDIR\WebView2Loader.dll"
+!macroend
+
+Function .onInit
+  ${IfNot} ${RunningX64}
+    MessageBox MB_OK|MB_ICONSTOP "${APP} needs a 64-bit version of Windows." /SD IDOK
+    Quit
+  ${EndIf}
+  !insertmacro WaitUntilClosed
+FunctionEnd
+
+Function un.onInit
+  !insertmacro WaitUntilClosed
+FunctionEnd
+
+Section
+  !insertmacro RemoveFiles
+  SetOutPath "$INSTDIR"
+  File /r "${FILES}/*"
+  WriteUninstaller "$INSTDIR\Uninstall.exe"
+  Delete "$SMPROGRAMS\${OLD}.lnk"
+  Delete "$DESKTOP\${OLD}.lnk"
+  CreateShortcut "$SMPROGRAMS\${APP}.lnk" "$INSTDIR\Barbershop.exe"
+  CreateShortcut "$DESKTOP\${APP}.lnk" "$INSTDIR\Barbershop.exe"
+
+  WriteRegStr HKCU "Software\Classes\.barbershop" "" "${TYPE}"
+  WriteRegStr HKCU "Software\Classes\${TYPE}" "" "${APP} project"
+  WriteRegStr HKCU "Software\Classes\${TYPE}\DefaultIcon" "" "$INSTDIR\Barbershop.exe,0"
+  WriteRegStr HKCU "Software\Classes\${TYPE}\shell\open\command" "" '"$INSTDIR\Barbershop.exe" "%1"'
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+
+  WriteRegStr HKCU "${KEY}" "DisplayName" "${APP}"
+  WriteRegStr HKCU "${KEY}" "DisplayVersion" "${VERSION}"
+  WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\Barbershop.exe"
+  WriteRegStr HKCU "${KEY}" "Publisher" "${APP}"
+  WriteRegStr HKCU "${KEY}" "InstallLocation" "$INSTDIR"
+  WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+  WriteRegStr HKCU "${KEY}" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
+  WriteRegDWORD HKCU "${KEY}" "NoModify" 1
+  WriteRegDWORD HKCU "${KEY}" "NoRepair" 1
+SectionEnd
+
+Section Uninstall
+  !insertmacro RemoveFiles
+  Delete "$INSTDIR\Uninstall.exe"
+  RMDir "$INSTDIR"
+  Delete "$SMPROGRAMS\${APP}.lnk"
+  Delete "$DESKTOP\${APP}.lnk"
+  DeleteRegKey HKCU "Software\Classes\${TYPE}"
+  ReadRegStr $0 HKCU "Software\Classes\.barbershop" ""
+  ${If} $0 == "${TYPE}"
+    DeleteRegKey HKCU "Software\Classes\.barbershop"
+  ${EndIf}
+  DeleteRegKey HKCU "${KEY}"
+  MessageBox MB_YESNO|MB_ICONQUESTION "Also remove the music reading parts (about 1 GB) and the app's settings? Your songs stay.$\r$\n$\r$\nChoose No if you also use the ZIP version, or plan to install the app again." /SD IDNO IDNO keep
+  RMDir /r "$LOCALAPPDATA\BarbershopReader"
+  keep:
+SectionEnd

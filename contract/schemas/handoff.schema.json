@@ -1,0 +1,140 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Song handed to the voice synthesizer",
+  "description": "What the vocals service answers about the song that is with the synthesizer. See contract/README.md.",
+  "type": "object",
+  "properties": {
+    "contractVersion": {
+      "enum": [
+        "0.13"
+      ]
+    },
+    "id": {
+      "type": "string",
+      "description": "Random, so that nobody can guess it.",
+      "pattern": "^[A-Za-z0-9_-]{22,64}$"
+    },
+    "title": {
+      "type": "string"
+    },
+    "scoreSha256": {
+      "type": "string",
+      "description": "Hash of the corrected score that is being sung.",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "state": {
+      "enum": [
+        "waiting",
+        "mixing",
+        "done",
+        "failed"
+      ],
+      "description": "Waiting for the person's exports, mixing them, done, or failed. After done and failed it goes on watching, so newer exports start again at mixing."
+    },
+    "received": {
+      "type": "boolean",
+      "description": "Whether the synthesizer's script has read this song."
+    },
+    "voices": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "description": "Every singer id in the song."
+    },
+    "found": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The singers whose recording has arrived."
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Goes up each time finished tracks are ready. 0 means never."
+    },
+    "remarks": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "What the person should know about how the song is sung."
+    },
+    "problem": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string",
+          "description": "One plain sentence or more for the person.",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "contractVersion",
+    "id",
+    "title",
+    "scoreSha256",
+    "state",
+    "received",
+    "voices",
+    "found",
+    "revision",
+    "remarks"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "const": "failed"
+          }
+        },
+        "required": [
+          "state"
+        ]
+      },
+      "then": {
+        "required": [
+          "problem"
+        ]
+      },
+      "else": {
+        "properties": {
+          "problem": false
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "const": "done"
+          }
+        },
+        "required": [
+          "state"
+        ]
+      },
+      "then": {
+        "properties": {
+          "revision": {
+            "minimum": 1
+          }
+        }
+      }
+    }
+  ]
+}

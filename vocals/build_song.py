@@ -1,0 +1,514 @@
+"""Builds the song file, which says what each singer sings, from a saved project.
+
+Usage: python build_song.py song.barbershop [output file]
+Without an output file it goes to Barbershop/song.json in your user folder, where the Synthesizer V script looks for it."""
+import hashlib
+import json
+import re
+import sys
+import tempfile
+import zipfile
+from bisect import bisect_right
+from collections import Counter, defaultdict
+from fractions import Fraction
+from itertools import groupby
+from pathlib import Path
+
+from lxml import etree
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "contract"))
+import performance  # noqa: E402
+import validate  # noqa: E402
+from edits import apply_edits, read_voices, semis  # noqa: E402
+from song import clock, fits, placed  # noqa: E402
+
+from pronounce import SINGABLE, VOWELS, begins_with_vowel, clean, shape, syllables  # noqa: E402
+
+VERSION, SLIDING = "0.7", "0.12"  # only a song with slides needs the newer script
+BPM = 80  # when neither the score nor the settings give a tempo
+FERMATA, BREATH = 2, 0.3
+
+# Cents from the piano's pitch to a pure interval above the root. Chords that are not listed stay as on the piano.
+MAJOR, SEVENTH = {"1": 0, "3": -14, "5": 2}, {"1": 0, "3": -14, "5": 2, "b7": -31}
+PURE = {
+    "major": MAJOR, "dominant-seventh": SEVENTH, "dominant-ninth": {**SEVENTH, "9": 4}, "added-ninth": {**MAJOR, "9": 4},
+    "major-sixth": {**MAJOR, "6": -16}, "major-seventh": {**MAJOR, "7": -12},
+    "minor": {"1": 0, "b3": 16, "5": 2}, "minor-seventh": {"1": 0, "b3": 16, "5": 2, "b7": 18},
+    "minor-sixth": {"1": 0, "b3": -33, "5": 2, "6": -16}, "half-diminished-seventh": {"1": 0, "b3": 16, "b5": -17, "b7": 18},
+}
+SURE = 0.5  # a chord the analyzer is less sure of is not tuned
+
+# Seconds. Measured in Synthesizer V or taken from its own timing, then rounded.
+STOPS = dict.fromkeys(("p", "t", "k", "b", "d", "g"), .04)  # silent while the mouth is closed, so they are kept as short as can be
+LEAD = {**STOPS, "tr": .13, "dr": .1, "dx": .03, "s": .09, "sh": .09, "f": .07, "th": .07, "ch": .08, "hh": .05}  # before the vowel, .06 for any other
+PUFF = .07  # p, t and k at the start of a syllable, and what follows them there: they need their puff of air, or "tree" sounds like "dree"
+TREE = [.14, .08]  # "t r", set by hand in Synthesizer V for "tree". The script also sings the two louder
+ALONE = {"r": .12, "w": .1, "l": .1, "y": .1, "m": .09, "n": .09}  # sung consonants that stand alone before the vowel
+CLUSTER = .05  # for each consonant of a group, except those listed above
+TAIL = {**STOPS, "cl": .03, "dx": .03, "s": .1, "z": .09, "sh": .1, "zh": .09, "f": .08, "v": .07, "th": .08, "dh": .07, "ch": .08, "jh": .08}  # after the vowel
+OPENING, OPENING_SHARE = .4, .3  # when the "ae" of "now" becomes "aa": seconds after the beat, or this share of a short note
+LAST_SINGABLE, INNER, OTHER, TURN = .12, .08, .06, .15
+QUICK_TURN = .05  # the "ee" of "shine", set by hand in Synthesizer V: in "aa iy" with a consonant after it
+HELD, HELD_AT_END, LONG = .35, .6, 1.5  # a singable last consonant where a phrase ends, on a syllable of at least LONG seconds
+MOST_LEAD, MOST_TAIL, MOST_GAP = .25, .35, .4  # shares of a short note
+MORE_LEAD, ENOUGH = .3, .6  # share of a note of at least ENOUGH seconds
+
+
+def number(x): return str(Fraction(x))
+
+
+def sha256(path): return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+# What is printed
+
+def read_touches(path):
+    """What belongs to single notes or measures and the contract's own reading leaves out: words, fermatas, breaths, accents, slides."""
+    found = dict(lyrics={}, touch=defaultdict(set), grace=[], cut={}, ids=[])
+    for part_number, part in enumerate(etree.parse(str(path)).getroot().iter("part")):
+        cut, small = False, False
+        for m in part.iter("measure"):
+            if m.findtext("attributes/time/beat-type"): cut = m.findtext("attributes/time/beat-type") == "2"
+            if part_number == 0:
+                found["ids"].append(m.get("id"))
+                found["cut"][m.get("id")] = cut
+            for el in m.iter("note"):
+                if el.find("grace") is not None:
+                    small = True
+                    continue
+                k = el.get("id")
+                if small: found["grace"].append(k)
+                small = False
+                for lyric in el.iter("lyric"):
+                    text = "".join(x.text or "" for x in lyric.iter("text"))
+                    if clean(text): found["lyrics"].setdefault(k, {})[lyric.get("number", "1")] = (clean(text), lyric.findtext("syllabic") or "single")
+                if next(el.iter("fermata"), None) is not None: found["touch"][k].add("fermata")
+                found["touch"][k] |= {x.tag for x in el.iterfind("notations/articulations/*")}
+                if any(x.get("type") == "start" for tag in ("slide", "glissando") for x in el.iter(tag)): found["touch"][k].add("slide")
+    return found
+
+
+def unfollowed(signs):
+    """Jumps whose goal is not on the page: [(place, what is missing)]."""
+    out = []
+    for i, mine in enumerate(signs):
+        if "dal-segno" in mine and not any("segno" in s for s in signs[:i + 1]): out.append((i, "D.S. without a segno sign before it"))
+        if "to-coda" in mine and not any("coda" in s for s in signs[i + 1:]): out.append((i, "To Coda without a coda sign after it"))
+    return out
+
+
+def chosen_tempo(given, order, places, ids, sizes):
+    """[(at, bpm)] for the tempo marks in the settings, each time they are passed. They replace what is printed."""
+    score_at, t = {}, Fraction(0)
+    for m in ids: score_at[m], t = t, t + sizes[m]
+    chosen = sorted({score_at[x["at"]["measureId"]] + Fraction(x["at"]["offset"]): x["bpm"] for x in given}.items())
+    now = lambda place: chosen[max(bisect_right([p for p, _ in chosen], place) - 1, 0)][1]
+    changes = {}
+    for m, at in zip(order, places):
+        changes[at] = now(score_at[m])
+        changes.update({at + p - score_at[m]: bpm for p, bpm in chosen if score_at[m] < p < score_at[m] + sizes[m]})
+    return sorted(changes.items())
+
+
+def make_tempo(steps, finish, fermata, held):
+    """[{at, bpm}] from [(at, bpm)], with slower stretches under the fermatas."""
+    places, out = [at for at, _ in steps], []
+    for time in sorted(set(places) | {x for span in held for x in span if x < finish}):
+        bpm = steps[bisect_right(places, time) - 1][1]
+        bpm = round(min(400, max(10, bpm / (fermata if any(a <= time < b for a, b in held) else 1))), 3)
+        if not out or out[-1]["bpm"] != bpm: out.append(dict(at=number(time), bpm=bpm))
+    return out
+
+
+def fermata_spans(starred):
+    """Singers hold a fermata together, from the last of their notes to start until the first to end."""
+    spans = []
+    for a, b in sorted(starred):
+        if spans and a < spans[-1][1]: spans[-1] = (max(a, spans[-1][0]), min(b, spans[-1][1]))
+        else: spans.append((a, b))
+    return spans
+
+
+# Notes and words
+
+def sing(voice, schedule, passes, skips, report):
+    """The notes of one singer in order, with ties joined and one line chosen where a part divides."""
+    out, used, busy = [], set(), Fraction(0)
+    for time in sorted(schedule):
+        struck = {k: n for k, n in schedule[time].items() if (time, k) not in used
+                  and not any(fits(w, dict(voice=voice, noteIds=[k], place=(n["measure"], n["start"]), **{"pass": passes[k, time]})) for w in skips)}
+        if not struck: continue
+        if time < busy:  # a second line of a divided part, or a note that the page gives to another singer
+            report["notes left out because another one is still held"] += struck
+            continue
+        pick = (min if voice == "B" else max)(struck, key=lambda k: (semis(struck[k]["pitch"]), k))
+        if len(struck) > 1: report["divided"].append(pick)
+        ids, stop, note = [pick], time + struck[pick]["dur"], struck[pick]
+        while note["tie"]:
+            after = next((k for k, n in schedule.get(stop, {}).items() if semis(n["pitch"]) == semis(note["pitch"]) and k not in ids), None)
+            if not after: break
+            used.update((stop, k) for k in schedule[stop])
+            ids.append(after)
+            note = schedule[stop][after]
+            stop += note["dur"]
+        busy = stop
+        out.append(dict(id=f"{pick}.{passes[pick, time]}", noteIds=ids, voice=voice, start=time, stop=stop, pitch=struck[pick]["pitch"],
+                        place=(struck[pick]["measure"], struck[pick]["start"]), **{"pass": passes[pick, time]}))
+    return out
+
+
+def printed_words(sung, lyrics):
+    """Join the printed syllables of one singer. {start: (word, syllable, how many, text)}
+
+    The words of the verse whose turn it is are sung. A measure without any, as in a refrain, has the same words every time."""
+    found, printed = [], defaultdict(set)
+    for n in sung:
+        for k in n["noteIds"]: printed[n["place"][0], n["pass"]] |= lyrics.get(k, {}).keys()
+    for n in sung:
+        there = printed[n["place"][0], n["pass"]]
+        verse = str(n["pass"]) if str(n["pass"]) in there else min(there, default=None)
+        for k in n["noteIds"]:
+            if verse in lyrics.get(k, {}):
+                found.append((n["start"], *lyrics[k][verse]))
+                break
+    groups, run = [], []
+    for at, text, kind in found:
+        if kind in ("single", "begin") and run:
+            groups.append(run)
+            run = []
+        run.append((at, text))
+        if kind in ("single", "end"):
+            groups.append(run)
+            run = []
+    if run: groups.append(run)
+    return {at: ("".join(t for _, t in g), i + 1, len(g), text) for g in join_pieces(groups) for i, (at, text) in enumerate(g)}
+
+
+def join_pieces(groups):
+    """Put a word together whose hyphens the reader missed, such as 'voi' and 'ces'. Only when the same pieces are joined
+    elsewhere in the song, or when a piece is no word by itself and the whole is a known word with that many syllables."""
+    pieces = lambda run: tuple(t.lower() for g in run for _, t in g)
+    joined = {pieces([g]) for g in groups if len(g) > 1}
+    for i in range(len(groups)):
+        for size in (2, 3, 4):
+            if pieces(groups[i:i + size]) in joined and all(len(g) == 1 for g in groups[i:i + size]): groups[i:i + size] = [sum(groups[i:i + size], [])]
+    spell = lambda run: ("".join(t for g in run for _, t in g), sum(map(len, run)))
+    i = 0
+    while i < len(groups):
+        if not syllables(*spell(groups[i:i + 1])):
+            for size in (2, 3, 4):
+                a = next((a for a in range(max(0, i - size + 1), i + 1) if a + size <= len(groups) and syllables(*spell(groups[a:a + size]))), None)
+                if a is None: continue
+                groups[a:a + size] = [sum(groups[a:a + size], [])]
+                i = a
+                break
+        i += 1
+    return groups
+
+
+def give_words(parts, lyrics, report):
+    """Every note gets a word, or goes on with the syllable before it. Words that are printed once are shared by all singers."""
+    printed = {v: printed_words(sung, lyrics) for v, sung in parts.items()}
+    lenders = sorted(parts, key=lambda v: "LTRB".find(v) % 9)
+    for voice, sung in parts.items():
+        own = printed[voice]
+        with_words = {(n["place"][0], n["pass"]) for n in sung if n["start"] in own}
+        before = last = None
+        for n in sung:
+            lender = voice if n["start"] in own else None
+            if not lender and (n["place"][0], n["pass"]) not in with_words: lender = next((v for v in lenders if n["start"] in printed[v]), None)
+            joined = before and before["stop"] == n["start"]
+            if lender:
+                word, syllable, count, text = printed[lender][n["start"]]
+                if syllable > 1 and last != (word, syllable - 1, count):  # the beginning of the word was not sung here
+                    sounds = syllables(word, count)
+                    n.update(word=text, syllable=1, sounds=sounds and sounds[syllable - 1])
+                    last = None
+                else:
+                    sounds = syllables(word, count)
+                    n.update(word=word, syllable=syllable, sounds=sounds and sounds[syllable - 1])
+                    last = (word, syllable, count)
+                if not sounds: report["unknown words"].append(word)
+                if lender != voice: n["wordFrom"] = lender
+            elif joined and ("word" in before or "extends" in before): n["extends"] = True
+            else:
+                report["notes without a word"].append(n["id"])
+                last = None
+            before = n
+        spoken = [n for n in sung if "word" in n]
+        for n, after in zip(spoken, spoken[1:]):  # "thee" air, but "thuh" blackbird
+            if n["word"].lower() == "the" and n["sounds"] == ["dh", "ax"] and begins_with_vowel(after["word"], after["sounds"]): n["sounds"] = ["dh", "iy"]
+
+
+# Tuning and balance
+
+def tune(parts, chords, follow, printed):
+    """Cents and loudness, from the chord under each note and from what is printed. A note that lasts through several chords takes the one that lasts longest."""
+    under, length = defaultdict(dict), {}
+    for c in chords:
+        length[c["id"]] = Fraction(c["duration"])
+        for m in c["members"]: under[m["noteId"]][c["id"]] = (c, m)
+    for voice, sung in parts.items():
+        for n in sung:
+            found = [x for k in n["noteIds"] for x in under[k].values()]
+            n["cents"] = 0
+            if not found: continue
+            spans = Counter()
+            for c, m in found:
+                spans[PURE.get(c["quality"], {}).get(m["degree"], 0) if c["confidence"] >= SURE else 0] += length[c["id"]]
+            n["cents"] = max(spans, key=spans.get)  # the first of equals
+            if all("level" in m for _, m in found):
+                n["level"] = float(sum(m["level"] * length[c["id"]] for c, m in found) / sum(length[c["id"]] for c, _ in found))
+        if any(printed(voice, n) for n in sung):
+            for n in sung: n.setdefault("level", 0)
+        known = [n for n in sung if "level" in n]
+        for n in known: n["level"] = n["level"] * follow + printed(voice, n)
+        total = float(sum(n["stop"] - n["start"] for n in known))
+        average = sum(n["level"] * float(n["stop"] - n["start"]) for n in known) / total if known else 0
+        for n in known: n["loudness"] = round(max(-24, min(24, n["level"] - average)), 1) + 0.0
+
+
+def printed_loudness(bars, touch, parts_of):
+    """A function that gives the decibels that printed marks add to a note. What holds where the note begins counts for all of it."""
+    levels = {p: performance.loudness(bars, p) for p in set(parts_of.values())}
+    stress = {p: performance.stress(bars, p) for p in levels}
+
+    def at(voice, n):
+        course, hits = levels[parts_of[voice]], stress[parts_of[voice]]
+        own = max((performance.RULES["stress"].get(x, 0) for x in touch[n["noteIds"][0]]), default=0)
+        return course[bisect_right([p for p, _ in course], n["start"]) - 1][1] + max(hits.get(n["start"], 0), own)
+    return at
+
+
+def slide(parts, touch):
+    """Where a slide is printed, the end of the note goes to the pitch of the next one."""
+    for sung in parts.values():
+        for n, after in zip(sung, sung[1:]):
+            if "slide" in touch[n["noteIds"][-1]] and after["start"] == n["stop"] and semis(after["pitch"]) != semis(n["pitch"]): n["slideTo"] = after["pitch"]
+
+
+# Timing
+
+def lead_lengths(before):
+    """How long each sound before the vowel lasts."""
+    lengths = [LEAD.get(s, ALONE.get(s, .06) if len(before) == 1 else CLUSTER) for s in before]
+    if before == ["t", "r"]: return TREE
+    return [PUFF] * len(before) if before and before[0] in ("p", "t", "k") else lengths
+
+
+def lead_times(before, share):
+    """When each sound before the vowel starts, in seconds before the beat."""
+    lengths = lead_lengths(before)
+    return [sum(lengths[i:]) * share for i in range(len(lengths))]
+
+
+def tail_lengths(after, hold, vowel=""):
+    """How long each sound after the vowel lasts."""
+    out = []
+    for i, s in enumerate(after):
+        last = i == len(after) - 1
+        if s in VOWELS: out.append(QUICK_TURN if (vowel, s) == ("aa", "iy") and not last else TURN)
+        elif last and s in SINGABLE and hold: out.append(hold)
+        elif last: out.append(LAST_SINGABLE if s in SINGABLE or s == "r" else TAIL.get(s, OTHER))
+        else: out.append(TAIL.get(s, INNER) if s in SINGABLE or s == "r" or s in TAIL else OTHER)
+    return out
+
+
+def set_gaps(parts, touch, short, adjustments, breath, seconds):
+    """Mark where phrases end, and cut staccato notes short. What is printed for one singer is done by all who end a syllable there."""
+    ends, cut = defaultdict(list), {}
+    for sung in parts.values():
+        for n, after in zip(sung, sung[1:] + [None]):
+            wish = [a["phraseEnd"] for a in adjustments if "phraseEnd" in a and fits(a["where"], n)][-1:]
+            finishes, joined = not after or "extends" not in after, after and after["start"] == n["stop"]
+            if not after: n["phraseEnd"] = "end"
+            elif wish == [False]: pass
+            elif not joined: n["phraseEnd"] = "rest"
+            elif wish: n["phraseEnd"] = "breath"
+            elif finishes and any("fermata" in touch[k] for k in n["noteIds"]): n["phraseEnd"] = "fermata"
+            share = min((short[x] for x in touch[n["noteIds"][-1]] if x in short), default=1)
+            if share < 1 and finishes: cut[n["start"], n["stop"]] = min(share, cut.get((n["start"], n["stop"]), 1))
+            if joined and finishes and wish != [False]: ends[n["stop"]].append((n, bool(wish) or any(touch[k] & {"breath-mark", "caesura"} for k in n["noteIds"])))
+    for stop, notes in ends.items():
+        if not any(marked for _, marked in notes): continue
+        gap = round(min([breath] + [MOST_GAP * (seconds(stop) - seconds(n["start"])) for n, _ in notes]), 3)
+        for n, _ in notes: n.update(phraseEnd="breath", gap=gap)
+    for sung in parts.values():
+        for n, after in zip(sung, sung[1:] + [None]):
+            share = cut.get((n["start"], n["stop"]), 1)
+            if share < 1 and not (after and "extends" in after):
+                n["gap"] = max(n.get("gap", 0), min(5, round((1 - share) * (seconds(n["stop"]) - seconds(n["start"])), 3)))
+            for a in adjustments:
+                if "gap" in a and fits(a["where"], n): n["gap"] = a["gap"]
+
+
+def group(sung, seconds):
+    """Join each note with those that extend it, and say when the syllable starts and when its sound stops."""
+    out = []
+    for n in sung:
+        if n.get("extends") and out: out[-1]["notes"].append(n)
+        else: out.append(dict(notes=[n]))
+    for s in out:
+        first, last = s["notes"][0], s["notes"][-1]
+        s.update(first=first, begin=seconds(first["start"]), stop=seconds(last["stop"]) - last.get("gap", 0), next=None, room=float("inf"),
+                 key=(first["start"], last["stop"], first.get("word", "").lower(), first.get("syllable"), tuple(first.get("sounds") or ())))
+        s["seconds"] = s["stop"] - s["begin"]
+    for a, b in zip(out, out[1:]):
+        b["room"] = b["begin"] - a["stop"] + (MORE_LEAD if a["seconds"] >= ENOUGH else MOST_LEAD) * a["seconds"]
+        if a["notes"][-1]["stop"] == b["first"]["start"] and not a["notes"][-1].get("gap"): a["next"] = b
+    return out
+
+
+def place_sounds(parts, adjustments, seconds):
+    """Time every sound. Singers with the same syllable at the same time are timed as one."""
+    lines = [group(sung, seconds) for sung in parts.values()]
+    every = [s for line in lines for s in line]
+    for s in every:
+        chosen = [a["phonemes"] for a in adjustments if "phonemes" in a and fits(a["where"], s["first"])][-1:]
+        s["chosen"] = chosen[0] if chosen else None
+    together = lambda: [list(g) for _, g in groupby(sorted(every, key=lambda s: tuple(map(str, s["key"]))), key=lambda s: s["key"])]
+    for singers in together():
+        room = min(s["room"] for s in singers)
+        for s in singers:
+            sounds = s["first"].get("sounds")
+            s["lead"] = None
+            if s["chosen"]:
+                s["times"] = [(x["symbol"], t) for x, t in zip(s["chosen"], placed(s["chosen"], s["seconds"]))]
+                s["lead"] = None if s["times"][0][1] is None else max(0, -s["times"][0][1])
+            elif sounds:
+                before, vowel, after = shape(sounds)
+                need = sum(lead_lengths(before))
+                leads = lead_times(before, min(1, max(room, .01) / need) if before else 1)
+                s["times"] = [(x, -t) for x, t in zip(before, leads)] + [(vowel, 0)]
+                s["after"], s["lead"] = after, leads[0] if leads else 0
+    ours = [[s for s in singers if not s["chosen"] and s["first"].get("sounds")] for singers in together()]
+    ours = [mine for mine in ours if mine]
+    # A sound that ends a syllable is left to the synthesizer when it also times the next word. That can pass
+    # from word to word, because a syllable with only a vowel then has no time for its first sound either.
+    changed = True
+    while changed:
+        changed = False
+        for mine in ours:
+            if not mine[0]["after"] and mine[0]["times"][-1][1] is not None and any(s["next"] and s["next"]["lead"] is None for s in mine):
+                changed = True
+                for s in mine:
+                    s["times"][-1] = (s["times"][-1][0], None)
+                    if len(s["times"]) == 1: s["lead"] = None
+    for mine in ours:
+        if not mine[0]["after"]: continue
+        followers = [s["next"] for s in mine if s["next"]]
+        untimed = any(f["lead"] is None for f in followers)
+        reserve = max([f["lead"] for f in followers if f["lead"]] or [0])
+        ends = {s["notes"][-1].get("phraseEnd") for s in mine}
+        length, after = min(s["seconds"] for s in mine), mine[0]["after"]
+        hold = 0 if None in ends or length < LONG else HELD_AT_END if ends == {"end"} else HELD
+        opens = after[:2] == ["aa", "uh"] and mine[0]["times"][-1][0] == "ae"
+        if opens:
+            for s in mine: s["times"].append(("aa", None if untimed else min(OPENING, OPENING_SHARE * s["seconds"])))
+            after = after[1:]
+        lengths = tail_lengths(after, hold, mine[0]["times"][-1][0])
+        share = min(1, max(MOST_TAIL * length, .01) / sum(lengths))
+        for s in mine:
+            for i, x in enumerate(after):
+                late = s["seconds"] - reserve - sum(lengths[i:]) * share
+                s["times"].append((x, None if untimed else late))
+    for s in every:
+        if "times" in s: s["first"]["phonemes"] = [dict(symbol=x, **({} if t is None else {"start": round(t, 4) + 0.0})) for x, t in s["times"]]
+
+
+# The whole song
+
+FIELDS = ("id", "noteIds", "at", "duration", "pitch", "cents", "word", "syllable", "wordFrom", "extends", "phonemes", "loudness", "phraseEnd", "gap", "slideTo")
+
+
+def make(folder):
+    """(song, report) for a saved project that has been unpacked in this folder."""
+    fixed, report = folder / "corrected", defaultdict(list)
+    path = folder / "vocals/settings.json"
+    settings = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    adjustments = settings.get("adjustments", [])
+    notes, lengths = validate.read_score(fixed / "score.musicxml")
+    reading = folder / "reading.json"
+    voices = read_voices(notes, json.loads(reading.read_text(encoding="utf-8")) if reading.exists() else None)
+    _, notes = apply_edits([], notes, lengths, voices)
+    sizes, found = validate.measure_sizes(notes, lengths), read_touches(fixed / "score.musicxml")
+    signs, marks = performance.read_marks(fixed / "score.musicxml")
+    ids, touch, follow = found["ids"], found["touch"], settings.get("followMarks", True)
+
+    order = settings.get("order") or [ids[i] for i in performance.play_order([signs[m] for m in ids])]
+    if "order" not in settings:
+        report["jumps that were not followed"] += [f"{what} ({ids[i]})" for i, what in unfollowed([signs[m] for m in ids])]
+        report["jumps that were not followed"] += [f"{text} ({m})" for m in ids for _, _, text in marks[m] if re.search(r"\bD\.? ?[CS]\b", text, re.I)]
+    places, time, schedule, passes, count = [], Fraction(0), defaultdict(lambda: defaultdict(dict)), {}, Counter()
+    by_measure = defaultdict(list)
+    for k, n in notes.items():
+        if n["pitch"]: by_measure[n["measure"]].append((k, n))
+    for m in order:
+        places.append(time)
+        count[m] += 1
+        for k, n in by_measure[m]:
+            schedule[n["singer"]][time + n["start"]][k] = n
+            passes[k, time + n["start"]] = count[m]
+        time += sizes[m]
+
+    skips = [a["where"] for a in adjustments if "skip" in a]
+    singers = [v for v in dict.fromkeys(voices.values()) if v in schedule]
+    parts = {v: sing(v, schedule[v], passes, skips, report) for v in singers}
+    starred = [(at, at + notes[k]["dur"]) for (k, at) in passes if "fermata" in touch[k]]
+    bars = [dict(at=at, size=sizes[m], cut=found["cut"][m], marks=marks[m] if follow else [], onsets=[n["start"] for _, n in by_measure[m]],
+                 held=[n["start"] + n["dur"] for k, n in by_measure[m] if "fermata" in touch[k]]) for m, at in zip(order, places)]
+    if "tempo" in settings: steps = chosen_tempo(settings["tempo"], order, places, ids, sizes)
+    else:
+        page = [dict(marks=marks[m], cut=found["cut"][m]) for m in ids]
+        if "speed" not in settings and not performance.main_speed(page, 0): report["tempo"].append(f"none is given, so {BPM} is used")
+        main = performance.main_speed(page, BPM)
+        steps = [(at, bpm * settings.get("speed", main) / main) for at, bpm in performance.paces(bars, main)]
+    tempo = make_tempo(steps, time, settings.get("fermata", FERMATA), fermata_spans(starred))
+    seconds = clock(tempo)
+
+    give_words(parts, found["lyrics"], report)
+    report["grace notes that are not sung"] += found["grace"]
+    if follow: slide(parts, touch)
+    chords = json.loads((fixed / "analysis.json").read_text(encoding="utf-8"))["chords"] if (fixed / "analysis.json").exists() else []
+    printed = printed_loudness(bars, touch if follow else defaultdict(set), {v: part for (part, _), v in voices.items()})
+    tune(parts, chords, settings.get("followLevels", 1), printed)
+    set_gaps(parts, touch, performance.RULES["short"] if follow else {}, adjustments, settings.get("breath", BREATH), seconds)
+    place_sounds(parts, adjustments, seconds)
+    everything = [n for sung in parts.values() for n in sung]
+    for a in adjustments:
+        found = [n for n in everything if fits(a["where"], n)]
+        for n in found: n.update({k: a[k] for k in ("cents", "loudness") if k in a})
+        if not found and "skip" not in a: report["settings that fit no note"].append(json.dumps(a["where"]))
+    for n in everything: n.update(at=number(n["start"]), duration=number(n["stop"] - n["start"]))
+    song = dict(contractVersion=SLIDING if any("slideTo" in n for n in everything) else VERSION, scoreSha256=sha256(fixed / "score.musicxml"))
+    if chords: song["analysisSha256"] = sha256(fixed / "analysis.json")
+    if path.exists(): song["settingsSha256"] = sha256(path)
+    song.update(order=[dict(measureId=m, at=number(t)) for m, t in zip(order, places)], tempo=tempo,
+                parts=[dict(voice=v, notes=[{f: n[f] for f in FIELDS if f in n} for n in sung]) for v, sung in parts.items()])
+    return song, {k: list(dict.fromkeys(v)) for k, v in report.items() if v}
+
+
+def build(project, out):
+    """Write the song file of a project, and check it against the contract. Returns (problems, report)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(project)
+        if folder.is_file():
+            zipfile.ZipFile(project).extractall(tmp)
+            folder = Path(tmp)
+        song, report = make(folder)
+        draft = Path(tmp) / "song-draft.json"
+        draft.write_text(json.dumps(song, indent=1), encoding="utf-8", newline="\n")
+        problems = validate.check(folder, draft)
+        if not problems:
+            Path(out).parent.mkdir(parents=True, exist_ok=True)
+            Path(out).write_bytes(draft.read_bytes())
+    return problems, report
+
+
+if __name__ == "__main__":
+    if len(sys.argv) not in (2, 3): sys.exit(__doc__)
+    target = sys.argv[2] if len(sys.argv) > 2 else Path.home() / "Barbershop/song.json"
+    wrong, remarks = build(sys.argv[1], target)
+    for what, items in remarks.items(): print(f"{what}: {', '.join(items)}")
+    print("\n".join(["No song file was written:"] + wrong) if wrong else f"Wrote {target}")
+    sys.exit(bool(wrong))

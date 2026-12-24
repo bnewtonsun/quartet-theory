@@ -1,0 +1,167 @@
+/** Uses the installed desktop version on a real Windows PC as a person would.
+ * It reaches the page through port 9333, which .github/workflows/desktop.yml opens on the test PC.
+ * Usage, from app/ (for its Playwright): node ../desktop/test/window.mjs <Barbershop.exe> <folder for results> [--packaged, for the Store version] */
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join, resolve } from "node:path";
+import { setTimeout as pause } from "node:timers/promises";
+
+const { chromium } = createRequire(resolve("package.json"))("playwright");
+const { unzipSync } = createRequire(resolve("package.json"))("fflate");
+const [program, results] = [process.argv[2], resolve(process.argv[3])];
+mkdirSync(results, { recursive: true });
+const began = Date.now();
+const step = (words) => console.log(`${((Date.now() - began) / 1000).toFixed(1).padStart(6)} s  ${words}`);
+const screen = (what, options = {}) => JSON.parse(execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", new URL("screen.ps1", import.meta.url).pathname.slice(1), "-Do", what, ...Object.entries(options).flat()], { encoding: "utf8" }));
+let pictures = 0;
+function picture(name) {
+  const file = join(results, `${++pictures} ${name}.jpg`);
+  screen("picture", { "-Text": file });
+  // Printed as well, for whoever can read the log but not the results.
+  console.log(`PICTURE ${name} ${readFileSync(file).toString("base64")}`);
+}
+const start = (file) => spawn(program, file ? [file] : [], { detached: true, stdio: "ignore" });
+const running = (name) => execFileSync("tasklist", ["/FI", `IMAGENAME eq ${name}`, "/NH"], { encoding: "utf8" }).includes(name);
+const black = () => screen("windows").filter((w) => /ConsoleWindowClass|CASCADIA/.test(w.kind) && w.title.match(/python|barbershop|start\.ps1|ffmpeg|uv/i) || /^python/.test(w.program ?? ""));
+
+// Playwright would otherwise take over saving files and questions, which are the window's to handle.
+async function connect() {
+  for (let i = 0; ; i++) {
+    try { return await chromium.connectOverCDP("http://127.0.0.1:9333", { noDefaults: true }); } catch (e) { if (i === 60) throw e; await pause(1000); }
+  }
+}
+/** The app's page, once the first start has set everything up. */
+async function theApp(browser, minutes) {
+  let last = "", shot = false;
+  for (const until = Date.now() + minutes * 60000; Date.now() < until; await pause(500)) {
+    const page = browser.contexts()[0].pages()[0];
+    if (page?.url().startsWith("http://127.0.0.1:")) { page.setDefaultTimeout(15000); return page; }
+    const words = await page?.locator("#words").textContent({ timeout: 1000 }).catch(() => null);
+    if (words && words !== last) { step(`it says: ${words}`); last = words; }
+    if (/2 of 3/.test(last) && !shot) { shot = true; picture("setting up"); }
+    if (await page?.locator("#again").isVisible().catch(() => false)) throw new Error(`Starting failed: ${await page.locator("main").innerText()}`);
+  }
+  throw new Error("The app did not open.");
+}
+async function save(page, what, target) {
+  await page.click(".actions >> text=Save");
+  await page.locator("#save-menu button", { hasText: what }).first().click();
+  const dialog = screen("dialog", target ? { "-Text": target, "-Button": "1" } : { "-Button": "2" });
+  if (!target) return dialog;
+  for (let i = 0; i < 40 && !(existsSync(target) && statSync(target).size); i++) await pause(250);
+  await pause(500);
+  if (!existsSync(target)) {
+    console.log(JSON.stringify(dialog), await page.locator(".notice").innerText().catch(() => ""));
+    for (const f of ["Documents", "Downloads", "Desktop"]) console.log(f, readdirSync(join(process.env.USERPROFILE, f)).join(", "));
+  }
+  return readFileSync(target);
+}
+async function ended() {
+  for (let i = 0; i < 60 && (running("Barbershop.exe") || running("python.exe")); i++) await pause(250);
+  assert.ok(!running("Barbershop.exe"), "the window's program is still running");
+  assert.ok(!running("python.exe"), "the program behind the window is still running");
+}
+
+try {
+  start();
+  let browser = await connect(), page = await theApp(browser, 15);
+  await page.waitForSelector(".welcome");
+  step("the app is open");
+  assert.deepEqual(black(), []);
+  picture("start screen");
+
+  await page.click("text=Try Aura Lee");
+  await page.waitForSelector("g.note .degree");
+  await page.click("[aria-label=Play]");
+  await page.waitForSelector("[aria-label=Pause]");
+  await pause(1500);
+  await page.click("[aria-label=Pause]");
+  picture("a song");
+  const pdf = join(results, "Aura Lee.pdf"), project = join(results, "Aura Lee saved.barbershop");
+  await save(page, "Project");  // and the person closes the window for saving
+  const saved = await save(page, "Project", project);
+  assert.ok(unzipSync(saved)["score.musicxml"]);
+  writeFileSync(pdf, unzipSync(saved)["original.pdf"]);
+  assert.equal((await save(page, "Clean new copy", join(results, "Clean.pdf"))).subarray(0, 4).toString(), "%PDF");
+  step("files are saved where the person chose");
+
+  assert.equal(screen("front").program, "Barbershop");
+  assert.ok(await page.evaluate(() => fetch("/api/vocals/open/scripts", { method: "POST" }).then((a) => a.ok)));
+  let front;
+  for (let i = 0; i < 20 && (front = screen("front").program) !== "explorer"; i++) await pause(500);
+  picture("a folder opened from the app");
+  assert.equal(front, "explorer", "the folder opened behind the window");
+  step("a folder that the app opens comes to the front");
+
+  await page.evaluate(() => localStorage.setItem("barbershop.trial", "kept"));
+  start(pdf);  // as if opened from a folder while the app is running
+  await page.waitForSelector("dialog >> text=Reading Aura Lee.pdf");
+  await pause(3000);
+  assert.deepEqual(black(), []);
+  picture("reading a PDF");
+  await page.waitForFunction(() => !document.querySelector("dialog") && document.querySelector("g.note .degree"), null, { timeout: 400000 });
+  step("a PDF was read");
+
+  await page.mouse.click(700, 300);
+  await browser.close();  // lets go of the page, which stays open
+  screen("close");
+  const question = screen("dialog", { "-Button": "2" });
+  assert.match(question.words, /not saved/);
+  await pause(1000);
+  assert.ok(running("Barbershop.exe"));
+  browser = await connect();
+  page = await theApp(browser, 1);
+  assert.ok(await page.locator("g.note .degree").count(), "the song is gone after choosing to stay");
+  await browser.close();
+  step("closing asks about changes that are not saved, and staying keeps the song");
+  screen("close");
+  screen("dialog", { "-Button": "1" });
+  await ended();
+  step("closing ends everything");
+
+  start(project);
+  browser = await connect();
+  page = await theApp(browser, 1);
+  await page.waitForSelector("g.note .degree");
+  assert.equal(await page.evaluate(() => localStorage.getItem("barbershop.trial")), "kept");
+  step("a project opened from a folder starts the app with it, and settings are kept");
+  execFileSync("taskkill", ["/F", "/IM", "Barbershop.exe"]);
+  await ended();
+  step("nothing is left behind when the window's program is ended by force");
+
+  start();
+  browser = await connect();
+  page = await theApp(browser, 1);
+  await page.waitForSelector(".welcome");
+  screen("close");
+  await ended();
+  step("without changes, the app closes at once");
+
+  // The Store version keeps its Python to itself, so nothing else can be started with it.
+  if (!process.argv.includes("--packaged")) {
+    // A copy that runs already, such as the ZIP version.
+    const app = join(program, "..", "app");
+    spawn(join(process.env.LOCALAPPDATA, "BarbershopReader/tools/env/Scripts/python.exe"), [join(app, "serve.py"), "--pages", join(app, "dist")], { stdio: "ignore" });
+    for (let i = 0; i < 60 && !(await fetch("http://127.0.0.1:8765/api/app").catch(() => null)); i++) await pause(500);
+    start();
+    browser = await connect();
+    assert.match(screen("dialog", { "-Button": "2" }).words, /Another copy of the app is still running/);
+    const window = browser.contexts()[0].pages()[0];
+    await window.locator("#words", { hasText: "Another copy of the app is still open" }).waitFor({ timeout: 15000 });
+    assert.ok((await fetch("http://127.0.0.1:8765/api/app")).ok, "the other copy was closed without permission");
+    await window.click("#again");
+    screen("dialog", { "-Button": "1" });
+    page = await theApp(browser, 1);
+    await page.waitForSelector(".welcome");
+    screen("close");
+    await ended();
+    step("a copy that runs already is closed only after a yes");
+  }
+} catch (error) {
+  console.log(JSON.stringify(screen("windows")));
+  picture("when it went wrong");
+  throw error;
+}
+process.exit(0);

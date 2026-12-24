@@ -1,0 +1,23 @@
+{
+  "name": "@barbershop-chords/checker",
+  "version": "0.1.0",
+  "description": "Optional: asks Claude to compare the notes that were read with the page.",
+  "license": "AGPL-3.0-or-later",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "fast-xml-parser": "^5.12.1"
+  },
+  "devDependencies": {
+    "@napi-rs/canvas": "^0.1.80",
+    "@types/node": "^22.0.0",
+    "typescript": "^7.1.2"
+  }
+}

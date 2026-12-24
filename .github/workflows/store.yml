@@ -1,0 +1,94 @@
+# Packs the app as the Microsoft Store wants it, then installs and uses it on a real Windows PC. Nothing goes to the Store.
+name: Store
+on:
+  workflow_dispatch:
+  push:
+    paths: ["desktop/store/**", ".github/workflows/store.yml"]
+permissions:
+  contents: read
+jobs:
+  use:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [plain, open]  # without and with the permission to write into Synthesizer V's folder
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - name: Pack
+        shell: pwsh
+        run: |
+          Push-Location app; npm ci; npx vite build; Pop-Location
+          if ("${{ matrix.kind }}" -eq "plain") { python desktop/store/build.py app/dist C:/package --plain } else { python desktop/store/build.py app/dist C:/package }
+          if ($LASTEXITCODE -ne 0) { throw "Building did not work." }
+          $kit = Get-ChildItem "C:/Program Files (x86)/Windows Kits/10/bin/10.*/x64/makeappx.exe" | Sort-Object FullName | Select-Object -Last 1
+          & $kit pack /d C:/package /p C:/app.msix /o
+          if ($LASTEXITCODE -ne 0) { throw "Packing did not work." }
+          $test = New-SelfSignedCertificate -Type Custom -Subject "CN=Quartet Workshop Test" -KeyUsage DigitalSignature -CertStoreLocation Cert:/CurrentUser/My -TextExtension "2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}"
+          Export-Certificate $test -FilePath C:/test.cer | Out-Null
+          Import-Certificate C:/test.cer -CertStoreLocation Cert:/LocalMachine/TrustedPeople | Out-Null
+          & (Join-Path $kit.DirectoryName "signtool.exe") sign /fd SHA256 /sha1 $test.Thumbprint C:/app.msix
+          if ($LASTEXITCODE -ne 0) { throw "Signing did not work." }
+          "{0:n0} MB" -f ((Get-Item C:/app.msix).Length / 1MB)
+      - name: Install, on a PC that has Synthesizer V
+        shell: powershell
+        run: |
+          $studio = "C:/Program Files/Synthesizer V Studio 2 Pro"
+          New-Item -ItemType Directory $studio, "$env:APPDATA/Dreamtonics/Synthesizer V Studio 2/scripts" | Out-Null
+          Copy-Item C:/Windows/System32/notepad.exe "$studio/synthv-studio.exe"
+          $key = "HKLM:/SOFTWARE/Microsoft/Windows/CurrentVersion/Uninstall/SynthV2Test"
+          New-Item $key | Out-Null
+          Set-ItemProperty $key DisplayName "Synthesizer V Studio 2 Pro"
+          Set-ItemProperty $key InstallLocation "C:\Program Files\Synthesizer V Studio 2 Pro\"
+          Set-ItemProperty $key DisplayVersion "2.3.1"
+          $policy = "HKLM:/SOFTWARE/Policies/Microsoft/Edge/WebView2/AdditionalBrowserArguments"
+          New-Item $policy -Force | Out-Null
+          New-ItemProperty $policy -Name "Barbershop.exe" -Value "--remote-debugging-port=9333" | Out-Null
+          Add-AppxPackage C:/app.msix
+          Get-AppxPackage QuartetWorkshop.Test | Format-List Name, Version, PackageFamilyName, InstallLocation, SignatureKind, Status
+          Get-ChildItem "$env:LOCALAPPDATA/Microsoft/WindowsApps/Barbershop.exe"
+      - name: Use the app
+        shell: pwsh
+        working-directory: app
+        run: node ../desktop/test/window.mjs "$env:LOCALAPPDATA/Microsoft/WindowsApps/Barbershop.exe" ../results --packaged
+      - name: Send a song to a stand-in for Synthesizer V, and take the singing back
+        if: "!cancelled()"
+        shell: powershell
+        run: |
+          python -m pip install --quiet -r vocals/requirements.txt -r contract/requirements.txt lupa
+          Start-Process "$env:LOCALAPPDATA/Microsoft/WindowsApps/Barbershop.exe"
+          $at = "http://127.0.0.1:8765/api"
+          function Ask($path, $method = "Get", $more = @{}) { Invoke-RestMethod "$at$path" -Method $method -TimeoutSec 60 @more }
+          for ($i = 0; $i -lt 240; $i++) { try { Ask "/app" | Out-Null; break } catch { Start-Sleep 2 } }
+          Ask "/vocals/set-up" Post | ConvertTo-Json -Depth 5
+          $scripts = "$env:APPDATA/Dreamtonics/Synthesizer V Studio 2/scripts"
+          $script = Get-ChildItem $scripts -Recurse -Filter barbershop-sing.lua
+          "Seen from outside the app: $($script.FullName)"
+          Get-ChildItem "$env:LOCALAPPDATA/Packages/QuartetWorkshop.Test_*/LocalCache" -Recurse -Depth 5 -ErrorAction SilentlyContinue | Where-Object FullName -Match "Dreamtonics|BarbershopReader.?$" | ForEach-Object { "Private to the app: $($_.FullName)" }
+          if (-not $script) { throw "Synthesizer V would not see the script." }
+          $sent = Ask "/vocals/handoffs?title=Aura%20Lee" Post @{ InFile = "app/public/examples/aura-lee.barbershop"; ContentType = "application/octet-stream" }
+          # The stand-in looks where a Mac keeps the script.
+          $mac = "$env:USERPROFILE/Library/Application Support/Dreamtonics/Synthesizer V Studio 2/scripts"
+          New-Item -ItemType Directory $mac | Out-Null
+          Copy-Item $script.FullName $mac
+          python vocals/pretend_studio.py $env:USERPROFILE
+          for ($i = 0; $i -lt 60; $i++) {
+            $now = Ask "/vocals/handoffs/$($sent.id)"
+            if ($now.state -in "done", "failed") { break }
+            Start-Sleep 2
+          }
+          $now | ConvertTo-Json -Depth 5
+          if ($now.state -ne "done") { throw "The singing did not come back." }
+      - name: Uninstall
+        if: "!cancelled()"
+        shell: powershell
+        run: |
+          Get-Process Barbershop -ErrorAction SilentlyContinue | ForEach-Object { $_.CloseMainWindow() | Out-Null }
+          Start-Sleep 10
+          Get-ChildItem "$env:LOCALAPPDATA/Packages/QuartetWorkshop.Test_*/LocalCache/Local" -ErrorAction SilentlyContinue
+          Get-Content "$env:LOCALAPPDATA/Packages/QuartetWorkshop.Test_*/LocalCache/Local/BarbershopReader/desktop-log.txt" -Tail 30 -ErrorAction SilentlyContinue
+          Get-AppxPackage QuartetWorkshop.Test | Remove-AppxPackage
+          "Left behind: $(Get-ChildItem "$env:LOCALAPPDATA/Packages/QuartetWorkshop.Test_*", "$env:LOCALAPPDATA/BarbershopReader" -ErrorAction SilentlyContinue)"

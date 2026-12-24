@@ -1,0 +1,17 @@
+{
+  "name": "@barbershop-chords/analyzer",
+  "version": "0.1.0",
+  "description": "Names the chords, keys and progressions in a barbershop score.",
+  "license": "AGPL-3.0-or-later",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "analyze": "node src/cli.ts",
+    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc"
+  },
+  "dependencies": { "fast-xml-parser": "^5.12.1" },
+  "devDependencies": { "@types/node": "^22.0.0", "typescript": "^7.1.2" }
+}

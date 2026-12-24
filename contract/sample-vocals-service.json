@@ -1,0 +1,42 @@
+{
+ "contractVersion": "0.13",
+ "synthesizer": {
+  "found": true,
+  "version": "2.3.1",
+  "script": "ready",
+  "scriptsFolder": "C:\\Users\\Dana\\AppData\\Roaming\\Dreamtonics\\Synthesizer V Studio 2\\scripts"
+ },
+ "folders": {
+  "exports": "C:\\Users\\Dana\\Barbershop\\Exports",
+  "learning": "C:\\Users\\Dana\\Barbershop\\Learning tracks",
+  "starter": "C:\\Users\\Dana\\Barbershop\\Starter.svp"
+ },
+ "hasStarter": false,
+ "learning": {
+  "state": "done",
+  "folder": "C:\\Users\\Dana\\Barbershop\\Learning tracks\\Ring that chord",
+  "count": 17
+ },
+ "handoff": {
+  "contractVersion": "0.13",
+  "id": "b3Jh7Qw1xYk2ZtN5vRs8Lg",
+  "title": "Ring that chord",
+  "scoreSha256": "a7fce87db14958bf87964078afd8c9036df722b68e774cf85ca053e3de13e08a",
+  "state": "done",
+  "received": true,
+  "voices": [
+   "T",
+   "L",
+   "R",
+   "B"
+  ],
+  "found": [
+   "T",
+   "L",
+   "R",
+   "B"
+  ],
+  "revision": 1,
+  "remarks": []
+ }
+}
