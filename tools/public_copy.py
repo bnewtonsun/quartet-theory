@@ -1,10 +1,11 @@
-"""Makes the copy of this repository that is meant for the public, as a new repository with one commit and no history.
+"""Makes the copy of this repository that is meant for the public, without this one's history.
 
-Usage: python tools/public_copy.py <new folder>
+Usage: python tools/public_copy.py <folder> [what changed]
+A new folder becomes a repository with one commit. In a clone of the public repository, everything becomes one more commit.
 
 It takes what is committed, not what is being edited. It publishes nothing.
 """
-import pathlib, re, subprocess, sys, tarfile, tempfile
+import pathlib, re, shutil, subprocess, sys, tarfile, tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 # The plugin trial is an experiment that the app does not use. The Windows workflow tests it, and needs this repository's history.
@@ -28,21 +29,25 @@ def problems(folder):
             if found := re.search(pattern, text): yield f"{name} holds {what}: {found[0]}"
 
 
-def copy(target):
+def copy(target, words="Quartet Workshop"):
     target = pathlib.Path(target).resolve()
-    if target.exists(): raise SystemExit(f"{target} exists already.")
     git = lambda *more, at=ROOT: subprocess.run(["git", "-C", str(at), *more], check=True, capture_output=True, text=True).stdout.strip()
-    target.mkdir(parents=True)
     with tempfile.TemporaryDirectory() as work:
-        archive = pathlib.Path(work) / "copy.tar"
+        archive, new = pathlib.Path(work) / "copy.tar", pathlib.Path(work) / "copy"
         git("archive", "--output", str(archive), "HEAD")
         with tarfile.open(archive) as tar:
-            tar.extractall(target, [m for m in tar.getmembers() if not f"{m.name}/".startswith(LEFT_OUT) and not m.name.startswith(LEFT_OUT)], filter="data")
-    if found := list(problems(target)): raise SystemExit("Not ready for the public:\n" + "\n".join(found))
-    git("init", "--quiet", "--initial-branch", "main", at=target)
+            tar.extractall(new, [m for m in tar.getmembers() if not f"{m.name}/".startswith(LEFT_OUT) and not m.name.startswith(LEFT_OUT)], filter="data")
+        if found := list(problems(new)): raise SystemExit("Not ready for the public:\n" + "\n".join(found))
+        if not target.exists():
+            target.mkdir(parents=True)
+            git("init", "--quiet", "--initial-branch", "main", at=target)
+        elif not (target / ".git").exists() or git("status", "--porcelain", at=target): raise SystemExit(f"{target} is not a clone without changes.")
+        elif git("ls-files", at=target): git("rm", "--quiet", "-r", ".", at=target)
+        shutil.copytree(new, target, dirs_exist_ok=True)
     git("add", "--all", at=target)
-    git("commit", "--quiet", "--message", "Quartet Workshop", at=target)
-    print(f"{target}: {len(git('ls-files', at=target).splitlines())} files, one commit by {git('log', '-1', '--format=%an <%ae>', at=target)}")
+    if not git("status", "--porcelain", at=target): raise SystemExit("Nothing is new.")
+    git("commit", "--quiet", "--message", words, at=target)
+    print(f"{target}: {len(git('ls-files', at=target).splitlines())} files, last commit by {git('log', '-1', '--format=%an <%ae>', at=target)}")
 
 
-if __name__ == "__main__": copy(sys.argv[1])
+if __name__ == "__main__": copy(*sys.argv[1:3])

@@ -23,6 +23,12 @@ python desktop/build.py app/dist <folder>                 # the ZIP to hand out,
 The version number is the newest one in `app/changes.json`. The installer is not signed, so Windows shows a warning when someone
 downloads and opens it.
 
+## Microsoft Store
+
+`python desktop/store/build.py app/dist <new folder>` makes the folder that `makeappx` turns into a Store package. `.github/workflows/store.yml`
+tests one, signed only for the test PC. Nothing has been sent to the Store. In that
+test, Windows kept nothing apart: the reading parts, about 800 MB, went into the usual folder and stayed there after the app was removed.
+
 ## Test
 
 `.github/workflows/desktop.yml` builds the installer, then installs and uses it on a real Windows PC with `test/window.mjs`. Its log

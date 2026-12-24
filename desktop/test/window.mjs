@@ -46,8 +46,16 @@ async function theApp(browser, minutes) {
   throw new Error("The app did not open.");
 }
 async function save(page, what, target) {
-  await page.click(".actions >> text=Save");
-  await page.locator("#save-menu button", { hasText: what }).first().click();
+  for (let i = 0; ; i++) {
+    await page.click(".actions >> text=Save");
+    await page.locator("#save-menu button", { hasText: what }).first().click();
+    await pause(1000);
+    // A slow PC may not be done with the file before, although it is there already. A person tries again.
+    if (!/still being saved/.test(await page.locator(".notice").innerText().catch(() => ""))) break;
+    if (i === 20) throw new Error("The app never finished saving the file before.");
+    step("the file before is still being saved");
+    await page.click(".notice >> text=Close");
+  }
   const dialog = screen("dialog", target ? { "-Text": target, "-Button": "1" } : { "-Button": "2" });
   if (!target) return dialog;
   for (let i = 0; i < 40 && !(existsSync(target) && statSync(target).size); i++) await pause(250);

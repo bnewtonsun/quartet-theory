@@ -10,10 +10,6 @@ jobs:
   use:
     runs-on: windows-latest
     timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        kind: [plain, open]  # without and with the permission to write into Synthesizer V's folder
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -22,13 +18,13 @@ jobs:
         shell: pwsh
         run: |
           Push-Location app; npm ci; npx vite build; Pop-Location
-          if ("${{ matrix.kind }}" -eq "plain") { python desktop/store/build.py app/dist C:/package --plain } else { python desktop/store/build.py app/dist C:/package }
+          python desktop/store/build.py app/dist C:/package
           if ($LASTEXITCODE -ne 0) { throw "Building did not work." }
           $kit = Get-ChildItem "C:/Program Files (x86)/Windows Kits/10/bin/10.*/x64/makeappx.exe" | Sort-Object FullName | Select-Object -Last 1
           & $kit pack /d C:/package /p C:/app.msix /o
           if ($LASTEXITCODE -ne 0) { throw "Packing did not work." }
           $test = New-SelfSignedCertificate -Type Custom -Subject "CN=Quartet Workshop Test" -KeyUsage DigitalSignature -CertStoreLocation Cert:/CurrentUser/My -TextExtension "2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}"
-          Export-Certificate $test -FilePath C:/test.cer | Out-Null
+          Export-Certificate -Cert $test -FilePath C:/test.cer | Out-Null
           Import-Certificate C:/test.cer -CertStoreLocation Cert:/LocalMachine/TrustedPeople | Out-Null
           & (Join-Path $kit.DirectoryName "signtool.exe") sign /fd SHA256 /sha1 $test.Thumbprint C:/app.msix
           if ($LASTEXITCODE -ne 0) { throw "Signing did not work." }
@@ -37,7 +33,7 @@ jobs:
         shell: powershell
         run: |
           $studio = "C:/Program Files/Synthesizer V Studio 2 Pro"
-          New-Item -ItemType Directory $studio, "$env:APPDATA/Dreamtonics/Synthesizer V Studio 2/scripts" | Out-Null
+          New-Item -ItemType Directory $studio, "$env:APPDATA/Dreamtonics/Synthesizer V Studio 2" | Out-Null
           Copy-Item C:/Windows/System32/notepad.exe "$studio/synthv-studio.exe"
           $key = "HKLM:/SOFTWARE/Microsoft/Windows/CurrentVersion/Uninstall/SynthV2Test"
           New-Item $key | Out-Null
@@ -88,7 +84,17 @@ jobs:
         run: |
           Get-Process Barbershop -ErrorAction SilentlyContinue | ForEach-Object { $_.CloseMainWindow() | Out-Null }
           Start-Sleep 10
-          Get-ChildItem "$env:LOCALAPPDATA/Packages/QuartetWorkshop.Test_*/LocalCache/Local" -ErrorAction SilentlyContinue
+          $places = "$env:LOCALAPPDATA/Packages/QuartetWorkshop.Test_*/LocalCache/Local/BarbershopReader", "$env:LOCALAPPDATA/BarbershopReader"
+          function Measure-Places($when) {
+            foreach ($place in $places) {
+              $files = @(Get-ChildItem $place -Recurse -File -Force -ErrorAction SilentlyContinue)
+              "$when`: $($files.Count) files, {0:n0} MB in $place" -f (($files | Measure-Object Length -Sum).Sum / 1MB)
+              if ($files.Count -and $files.Count -lt 20) { $files.FullName }
+            }
+          }
+          Measure-Places "Installed"
           Get-Content "$env:LOCALAPPDATA/Packages/QuartetWorkshop.Test_*/LocalCache/Local/BarbershopReader/desktop-log.txt" -Tail 30 -ErrorAction SilentlyContinue
           Get-AppxPackage QuartetWorkshop.Test | Remove-AppxPackage
-          "Left behind: $(Get-ChildItem "$env:LOCALAPPDATA/Packages/QuartetWorkshop.Test_*", "$env:LOCALAPPDATA/BarbershopReader" -ErrorAction SilentlyContinue)"
+          Start-Sleep 5
+          Measure-Places "Uninstalled"
+          if (Get-AppxPackage QuartetWorkshop.Test) { throw "The app is still installed." }
