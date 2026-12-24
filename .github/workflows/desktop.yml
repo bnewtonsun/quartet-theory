@@ -57,21 +57,6 @@ jobs:
           Get-ChildItem "$env:LOCALAPPDATA/Programs/Barbershop Chords"
           if (-not (Test-Path "$menu/Quartet Theory.lnk")) { throw "There is no entry in the Start menu." }
           if (Test-Path "$menu/Barbershop Chords.lnk") { throw "The old name is still in the Start menu." }
-      - name: Let the test reach the page in the window
-        shell: powershell
-        run: |  # WebView2 takes this from an administrator's policy only, because programs on this PC run as administrator
-          $key = "HKLM:/SOFTWARE/Policies/Microsoft/Edge/WebView2/AdditionalBrowserArguments"
-          New-Item $key -Force | Out-Null
-          New-ItemProperty $key -Name "Barbershop.exe" -Value "--remote-debugging-port=9333" | Out-Null
-      - name: Use the app
-        shell: pwsh
-        working-directory: app
-        run: node ../desktop/test/window.mjs "$env:LOCALAPPDATA/Programs/Barbershop Chords/Barbershop.exe" ../results
-      - name: Sing with a stand-in for the Synthesizer V plugin
-        shell: powershell
-        run: |
-          desktop/test/plugin.ps1 "$env:LOCALAPPDATA/Programs/Barbershop Chords/Barbershop.exe"
-          Get-Process Barbershop | ForEach-Object { $_.CloseMainWindow() | Out-Null; $_.WaitForExit(20000) | Out-Null }
       - name: Start again without the setup script
         shell: powershell
         run: |
@@ -113,12 +98,30 @@ jobs:
           Remove-Item "$folder/Barbershop.exe"  # as after a virus scanner took it
           $code = Install
           Write-Host "With a hidden copy still running, the installer gave $code."
+          if ($code -ne 0) {  # what is it that cannot be moved?
+            foreach ($part in Get-ChildItem $folder -Recurse -Directory) { try { Rename-Item $part.FullName "$($part.Name).try" -ErrorAction Stop; Rename-Item "$($part.FullName).try" $part.Name } catch { Write-Host "Held: $($part.FullName): $($_.Exception.Message)" } }
+          }
           cmd /c "taskkill /PID $($left.Id) /T /F >nul 2>&1"
           if ($code -ne 0) { throw "The update did not work." }
           if (-not (Test-Path "$folder/Barbershop.exe")) { throw "The program that was missing did not come back." }
           if ((Get-Content "$folder/app/build.txt") -ne $new) { throw "The older version is still there." }
           if (Test-Path "$folder/app/only in the older version.txt") { throw "A file of the older version is still there." }
           if (Get-ChildItem $folder -Filter "*.old") { throw "Folders were left aside." }
+      - name: Let the test reach the page in the window
+        shell: powershell
+        run: |  # WebView2 takes this from an administrator's policy only, because programs on this PC run as administrator
+          $key = "HKLM:/SOFTWARE/Policies/Microsoft/Edge/WebView2/AdditionalBrowserArguments"
+          New-Item $key -Force | Out-Null
+          New-ItemProperty $key -Name "Barbershop.exe" -Value "--remote-debugging-port=9333" | Out-Null
+      - name: Use the app
+        shell: pwsh
+        working-directory: app
+        run: node ../desktop/test/window.mjs "$env:LOCALAPPDATA/Programs/Barbershop Chords/Barbershop.exe" ../results
+      - name: Sing with a stand-in for the Synthesizer V plugin
+        shell: powershell
+        run: |
+          desktop/test/plugin.ps1 "$env:LOCALAPPDATA/Programs/Barbershop Chords/Barbershop.exe"
+          Get-Process Barbershop | ForEach-Object { $_.CloseMainWindow() | Out-Null; $_.WaitForExit(20000) | Out-Null }
       - name: Install over it, then uninstall
         shell: powershell
         run: |
