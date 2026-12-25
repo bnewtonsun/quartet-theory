@@ -1,4 +1,4 @@
-# The contract, version 0.19
+# The contract, version 0.20
 
 These files are all that the subsystems share. `schemas/` gives the exact fields. This page gives the rules a schema cannot hold.
 
@@ -12,7 +12,7 @@ These files are all that the subsystems share. `schemas/` gives the exact fields
 | Song file | vocals | What each singer sings, in the order it is performed, `song.schema.json` |
 | `vocals/tracks/` | vocals | The exported voices, so that the viewer can play them, `tracks.schema.json` |
 
-Version 0.19 lets the vocals service say how many voices are installed, and which ones it leaves out. Version 0.18 added the library of learning tracks to the vocals service. Version 0.17 makes `share` an estimate from the time that earlier parts took. Version 0.16 made `share` say how far a whole part is, where it was one pass over it. Version 0.15 lets the synthesizer's plugin sing without its window. Version 0.14 let the app write the synthesizer's project itself, with the voices. Version 0.13 made the learning tracks a step of their own in the vocals service. Version 0.12 added signs and marks to corrections, so `corrections.json` says 0.12, and the slides and the main speed to the song file and the vocal settings. Version 0.11 lets the vocals service say which synthesizer it found, or why the app cannot work with it. Version 0.10 added `verse` to corrections. Version 0.9 added the vocals service at the end of this page. The other files have not changed since and say 0.8 or less.
+Version 0.20 lets the voices be more than the installed ones, since the synthesizer's own list names all that a person has. Version 0.19 let the vocals service say how many voices are installed, and which ones it leaves out. Version 0.18 added the library of learning tracks to the vocals service. Version 0.17 makes `share` an estimate from the time that earlier parts took. Version 0.16 made `share` say how far a whole part is, where it was one pass over it. Version 0.15 lets the synthesizer's plugin sing without its window. Version 0.14 let the app write the synthesizer's project itself, with the voices. Version 0.13 made the learning tracks a step of their own in the vocals service. Version 0.12 added signs and marks to corrections, so `corrections.json` says 0.12, and the slides and the main speed to the song file and the vocal settings. Version 0.11 lets the vocals service say which synthesizer it found, or why the app cannot work with it. Version 0.10 added `verse` to corrections. Version 0.9 added the vocals service at the end of this page. The other files have not changed since and say 0.8 or less.
 
 Each JSON file except the vocal settings names the score it describes by its SHA-256.
 

@@ -367,15 +367,17 @@ export class Singer {
     return h("label", { class: "field", for: id }, h("span", {}, this.host.nameOf(singer)), select);
   }
 
-  /** Which voices are not offered, and how to add them. Synthesizer V keeps the names of its voices to itself, so the app only sees how many there are. */
+  /** Which voices are not offered, and how to add them. The names come from the person's account and projects, so they can be more or fewer than the installed voices. */
   private missing(): Node[] {
     const { known, installed, others } = this.about!.voices, hint = (text: string) => h("p", { class: "hint" }, text);
-    const how = "choose it for a track in Synthesizer V, save the project and add it here.";
+    const how = "choose it for a track in Synthesizer V, save the project and add it here.", named = known.length + others.length;
     return [
-      hint(installed > known.length + others.length
-        ? `Synthesizer V has ${installed} ${installed === 1 ? "voice" : "voices"} installed, and the app knows ${known.length + others.length || "none"} of them by name. To add one, ${how}`
-        : `Is a voice missing here? To add it, ${how}`),
-      ...(others.length ? [hint(`Left out, because your projects use ${others.length === 1 ? "it" : "them"} in another language: ${others.join(", ")}.`)] : []),
+      hint(installed > named
+        ? `Synthesizer V has ${installed} ${installed === 1 ? "voice" : "voices"} installed, and the app knows ${named || "none"} of them by name. To add one, ${how}`
+        : installed && installed < named
+          ? `Synthesizer V has only ${installed} of your ${named} voices installed. One that isn't installed stays silent, so choose voices that you can use in Synthesizer V.`
+          : `Is a voice missing here? To add it, ${how}`),
+      ...(others.length ? [hint(`Not offered, because ${others.length === 1 ? "it does" : "they do"} not sing in English: ${others.join(", ")}.`)] : []),
       this.addVoices("Add a voice from a project"),
     ];
   }

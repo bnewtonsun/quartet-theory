@@ -1,4 +1,5 @@
 """Which installations of Synthesizer V the app accepts."""
+import json
 import os
 
 import pytest
@@ -69,3 +70,37 @@ def test_installed_voices_are_counted_and_remembered_projects_are_found(tmp_path
     assert remembered_projects(tmp_path) == [copy, song]
     settings.write_text("<S>")
     assert remembered_projects(tmp_path) == [copy]
+
+
+def test_the_voices_of_the_account_are_told_by_the_order_of_the_list(tmp_path):
+    from find_studio import own_voices
+    meta, now = tmp_path / "databases/meta", 1_000_000
+    shop = ["Choir Voices #1", "Choir Voices #2", "Amara", "ANDI Vesper", "An Xiao 2", "Danny", "D-Lin 2", "Eri 2", *(f"F{c}" for c in "abcdefghijkl"), "Ling Yao", "Lin Lai 2", "Mai 2", "miki AI 2", "Mo Yi", "Zhao Tang", "Kotonoha", "ROSA AI"]
+
+    def write(names, start=now - 60, step=.004, clean=True):
+        meta.mkdir(parents=True, exist_ok=True)
+        for old in meta.glob("*") if clean else []: old.unlink()
+        for i, name in enumerate(names):
+            path = meta / f"{hash((name, i)) & 0xffffffff:08x}.json"  # the names of the files say nothing about the order
+            path.write_text(json.dumps(dict(name=name, languages=["japanese" if name == "Mai" else "english"])))
+            os.utime(path, ns=(0, int((start + i * step) * 1e9)))
+    found = lambda: [name for name, _ in own_voices(tmp_path, now)]
+    assert found() == []
+    mine = ["Kevin 2", "Liam", "Kevin", "Mai"]
+    write([*mine, *shop])
+    assert own_voices(tmp_path, now) == [("Kevin 2", ["english"]), ("Liam", ["english"]), ("Kevin", ["english"]), ("Mai", ["japanese"])]
+    for own in ([], ["Liam"], ["Zoe", "Yan", "Bea"], ["Choir Voices #3", "Liam"]):
+        write([*own, *shop])
+        assert found() == own
+    write(["Gone"], now - 600)
+    write([*mine, *shop], clean=False)
+    assert found() == mine, "a file from an earlier start does not count"
+    write([*mine, *shop], now - 1)
+    assert found() == [], "the list is still being written"
+    write([*mine, *shop], step=0)
+    assert found() == [], "a copied folder has lost the order"
+    write(mine)
+    assert found() == [], "without the shop, nobody can say where the account ends"
+    write([*mine, *shop])
+    next(meta.glob("*.json")).write_text("[")
+    assert found() == []

@@ -10,7 +10,7 @@
       "Every measure has its number, and the numbers are half as large again, on screen and in the clean PDF. A pickup has no number, as in printed music.",
       "Help, About has a link to the app's source code.",
       "The scanner sometimes saw a breath mark that isn't printed, and the singers then stopped in the middle of a phrase. It now looks on the page itself for the mark. The singers also never breathe inside a word, unless you ask for it. To remove such a gap from a song you already have, sing it again.",
-      "The Sing tab finds more of your voices by itself, from the projects you opened last in Synthesizer V. It also says when Synthesizer V has more voices installed than the app knows by name, and how to add them."
+      "The Sing tab finds your voices by itself, right away. It reads them from the list of your voices that Synthesizer V keeps on your PC, and from the projects you opened last there. Voices that don't sing in English are named but not offered."
     ]
   },
   {

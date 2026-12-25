@@ -21,13 +21,13 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from add_tracks import FOLDER, NAMES, SOUNDS, Refused, add  # noqa: E402
 from build_song import build  # noqa: E402
-from find_studio import find_program, find_studio, installed_voices, remembered_projects  # noqa: E402
+from find_studio import find_program, find_studio, installed_voices, own_voices, remembered_projects  # noqa: E402
 from learning_tracks import PARTS, file_name as safe, make_tracks, recipes  # noqa: E402
 from library import SOUNDS as PLAYABLE, Library, Refusal  # noqa: E402
 from sing_with_plugin import Failed, song_length, ready as plugin_ready, sing_all  # noqa: E402
 from write_project import write_project  # noqa: E402
 
-CONTRACT = "0.19"
+CONTRACT = "0.20"
 PIPE = "vocals/pitch-pipe.mp3"  # in the project that the app sends for the learning tracks
 LOOK_AGAIN = 20  # seconds, since someone may install Synthesizer V while the app is open
 SCRIPT = HERE / "synthv/barbershop-sing.lua"
@@ -120,18 +120,18 @@ def read_json(path):
 class Vocals:
     """One song at a time is with Synthesizer V, because the script reads one song file."""
 
-    def __init__(self, home=None, find=find_studio, opener=show, pause=1.0, project_opener=None, installed_voices=installed_voices, remembered=remembered_projects):
+    def __init__(self, home=None, find=find_studio, opener=show, pause=1.0, project_opener=None, installed_voices=installed_voices, remembered=remembered_projects, own_voices=own_voices):
         self.home = Path(home or Path.home() / "Barbershop")
         self.exports, self.starter = self.home / "Exports", self.home / "Starter.svp"
         self.private = self.home / "App data"  # the song that was sent, and its finished tracks
         self.library = Library(self.private, self.home / "Learning tracks")
         self.find_studio, self.opener, self.pause = find, opener, pause
-        self.installed_voices, self.remembered, self.voices_seen, self.there = installed_voices, remembered, float("-inf"), []
+        self.installed_voices, self.remembered, self.own_voices, self.voices_seen, self.there = installed_voices, remembered, own_voices, float("-inf"), []
         self.project_opener = project_opener or (open_project if opener is show else opener)
         self.known = (None, 0.0)
         self.lock, self.seen = threading.RLock(), (None, 0.0)
         kept = read_json(self.private / "handoff.json")
-        self.handoff = kept if isinstance(kept, dict) and kept.get("contractVersion") in ("0.9", "0.13", "0.14", "0.17", "0.18", CONTRACT) and (self.private / "song.json").exists() else None
+        self.handoff = kept if isinstance(kept, dict) and kept.get("contractVersion") in ("0.9", "0.13", "0.14", "0.17", "0.18", "0.19", CONTRACT) and (self.private / "song.json").exists() else None
         if self.handoff:  # the app was closed while it was mixing
             self.handoff["contractVersion"] = CONTRACT
             if self.handoff["state"] == "mixing": self.handoff.update(state="waiting", tried=None)
@@ -206,6 +206,7 @@ class Vocals:
                 self.voices_seen = time.monotonic()
                 self.there = self.installed_voices()
                 news = self.look_in_remembered()
+                news = self.look_in_account() or news
             for path in [*([self.starter] if self.starter.exists() else []), *sorted(self.home.glob("Songs/*.svp"))]:
                 try: facts = path.stat()
                 except OSError: continue
@@ -231,6 +232,17 @@ class Vocals:
                 if str(voice.get("version")) not in versions: continue
                 if voice.get("language") != "english": self.voices["others"][voice["name"]] = voice.get("language", "")
                 elif int(voice["version"]) > int(self.voices["known"].get(voice["name"], {}).get("version") or 0): self.voices["known"][voice["name"]] = voice
+        return news
+
+    def look_in_account(self):
+        """Learns the voices that Synthesizer V lists as the person's own. Returns whether anything is new."""
+        if not self.there: return False
+        news, version = False, max(set().union(*self.there), key=int)  # Synthesizer V takes the version that is there when another one is asked for
+        for name, languages in self.own_voices():
+            if name in self.voices["known"] or name in self.voices["others"] or not languages: continue
+            news = True
+            if "english" not in languages: self.voices["others"][name] = languages[0]
+            else: self.voices["known"][name] = dict(name=name, language="english", languageOverride="", backendType="SVR3" if int(version) >= 200 else "SVR2AI", version=version)
         return news
 
     def choose_voices(self, wanted):
