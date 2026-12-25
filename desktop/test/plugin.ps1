@@ -13,9 +13,12 @@ if (-not (Test-Path $studio)) {
   New-Item -ItemType Directory $studio | Out-Null
   Copy-Item C:/Windows/System32/notepad.exe "$studio/synthv-studio.exe"
 }
-$voices = "$env:APPDATA/Dreamtonics/Synthesizer V Studio 2/databases"
-New-Item -ItemType Directory -Force "$voices/meta", "$voices/one/201" | Out-Null
-[IO.File]::WriteAllText("$voices/meta/one.json", '{"name": "Danny", "languages": ["english"]}')
+# The files of an installed voice do not say its name. The app learns it from the projects that the program remembers.
+$studioFiles = "$env:APPDATA/Dreamtonics/Synthesizer V Studio 2"
+New-Item -ItemType Directory -Force "$studioFiles/databases/one/201", "$studioFiles/recovery/1" | Out-Null
+[IO.File]::WriteAllText("$studioFiles/databases/one/201/voice.dnni", "")
+$voice = '{"name": "Danny", "language": "english", "languageOverride": "", "backendType": "SVR3", "version": "201"}'
+[IO.File]::WriteAllText("$studioFiles/recovery/1/A song.svp", "{`"tracks`": [{`"name`": `"Lead`", `"mainRef`": {`"database`": $voice}, `"groups`": []}]}")
 
 if (-not (Get-Process Barbershop -ErrorAction SilentlyContinue)) { Start-Process $App }
 $at = "http://127.0.0.1:8765/api"

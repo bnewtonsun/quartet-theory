@@ -33,6 +33,8 @@ nothing from it.
 
 - **Your music.** PDFs, scans, songs, corrections and learning tracks are read and kept on your PC, in the folders you choose. The
   app keeps its own settings on your PC too.
+- **Synthesizer V, if you have it.** To find your voices, the app also looks in the projects you opened last there. That stays on your
+  PC too.
 - **The optional Claude check.** Only when you start one, the app sends pictures of the music, with any names or notes printed or
   written on them, and the notes it read to Anthropic, with your own Anthropic key. The connection is encrypted. What Anthropic
   does with them is in [its privacy policy](https://www.anthropic.com/legal/privacy) and your agreement with Anthropic. Without a
