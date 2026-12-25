@@ -3,13 +3,13 @@ name: Store
 on:
   workflow_dispatch:
   push:
-    paths: ["desktop/store/**", "desktop/src/**", "reader/windows/start.ps1", "reader/service.py", ".github/workflows/store.yml"]
+    paths: ["desktop/store/**", "desktop/src/**", "desktop/*.py", "app/changes.json", "desktop/test/plugin.ps1", "vocals/host/**", "reader/windows/requirements.lock", "reader/service.py", ".github/workflows/store.yml"]
 permissions:
   contents: read
 jobs:
   use:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -21,8 +21,16 @@ jobs:
           python desktop/store/build.py app/dist C:/package
           if ($LASTEXITCODE -ne 0) { throw "Building did not work." }
           $kit = Get-ChildItem "C:/Program Files (x86)/Windows Kits/10/bin/10.*/x64/makeappx.exe" | Sort-Object FullName | Select-Object -Last 1
-          & $kit pack /d C:/package /p C:/app.msix /o
+          python desktop/store/pack.py C:/package C:/app.msix
           if ($LASTEXITCODE -ne 0) { throw "Packing did not work." }
+          # Microsoft's own tool has to accept the package, and has to find the same files in it.
+          & $kit unpack /p C:/app.msix /d C:/unpacked /o | Select-Object -Last 3
+          if ($LASTEXITCODE -ne 0) { throw "makeappx does not accept the package." }
+          Push-Location C:/package; $before = Get-ChildItem -Recurse -File | ForEach-Object { "$(Resolve-Path $_ -Relative) $((Get-FileHash $_).Hash)" }; Pop-Location
+          Push-Location C:/unpacked; $after = Get-ChildItem -Recurse -File -Exclude AppxBlockMap.xml, "[[]Content_Types[]].xml" | ForEach-Object { "$(Resolve-Path $_ -Relative) $((Get-FileHash $_).Hash)" }; Pop-Location
+          $different = Compare-Object $before $after
+          if ($different) { $different; throw "The package does not hold the same files." }
+          "$($after.Count) files are the same after unpacking."
           # The Store signs what is uploaded, so the copy for it stays unsigned. The test copy gets a certificate for this PC only.
           Copy-Item C:/app.msix "C:/Quartet Theory for the Store.msix"
           $identity = ([xml](Get-Content C:/package/AppxManifest.xml -Raw)).Package.Identity
@@ -82,6 +90,10 @@ jobs:
           }
           $now | ConvertTo-Json -Depth 5
           if ($now.state -ne "done") { throw "The singing did not come back." }
+      - name: Sing with a stand-in for the Synthesizer V plugin
+        if: "!cancelled()"
+        shell: powershell
+        run: desktop/test/plugin.ps1 "$env:LOCALAPPDATA/Microsoft/WindowsApps/Barbershop.exe"
       - name: Uninstall
         if: "!cancelled()"
         shell: powershell
@@ -98,8 +110,9 @@ jobs:
             }
           }
           Measure-Places "Installed"
-          if (-not (Test-Path "$own/LocalCache/Data/tools/env/Scripts/python.exe")) { throw "The app's parts are not in its own folder." }
-          $longest = (Get-ChildItem $places[0] -Recurse -File -Force).FullName | Sort-Object Length | Select-Object -Last 1
+          if (Test-Path "$own/LocalCache/Data/tools") { throw "The app still installed parts of its own." }
+          if (-not (Test-Path "$own/LocalCache/Data/desktop")) { throw "The app's settings are not in its own folder." }
+          $longest = (Get-ChildItem $places[0], (Get-AppxPackage $env:APP).InstallLocation -Recurse -File -Force).FullName | Sort-Object Length | Select-Object -Last 1
           "The longest path has $($longest.Length) characters: $longest"
           Get-Content "$own/LocalCache/Data/desktop-log.txt" -Tail 30 -ErrorAction SilentlyContinue
           Get-AppxPackage $env:APP | Remove-AppxPackage
@@ -108,4 +121,5 @@ jobs:
           if (Get-ChildItem $places -Recurse -File -Force -ErrorAction SilentlyContinue) { throw "Uninstalling left files behind." }
           if (Get-AppxPackage $env:APP) { throw "The app is still installed." }
       - uses: actions/upload-artifact@v4
+        if: hashFiles('desktop/store/identity.json') != ''  # a test copy is of no use to anyone
         with: { name: Quartet Theory for the Store, path: "C:/Quartet Theory for the Store.msix", if-no-files-found: error }

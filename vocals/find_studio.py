@@ -1,11 +1,18 @@
 """Looks for Synthesizer V Studio 2 on this computer, and says whether it can work with the app."""
+import json
 import os
 import re
+import time
 from pathlib import Path
+from xml.etree import ElementTree
 
 NEEDED = (2, 1, 1)  # the first version whose scripts can write pitch lines
 NAME = re.compile(r"Synthesizer V Studio\b(?: (\d+))?", re.I)
 PROGRAM = "synthv-studio.exe"
+MOST_PROJECTS, MOST_BYTES = 60, 30_000_000
+PAUSE, SETTLED = 5, 3  # seconds between two rounds of writing the list of voices, and after which one has ended
+SHOP = 20  # voices in alphabetical order that are surely the shop's part of that list. It has more than 100
+ONLY_IN_CLOUD = 0x1000 | 0x400000  # Windows marks such files as offline, or as fetched when they are read
 UNINSTALL = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"
 
 
@@ -82,6 +89,63 @@ def user_folder():
     if os.name == "nt": base = Path(os.environ.get("APPDATA") or Path.home() / "AppData/Roaming")
     else: base = Path.home() / "Library/Application Support"
     return base / "Dreamtonics/Synthesizer V Studio 2"
+
+
+def installed_voices(home=None):
+    """The versions of each installed voice, as [{"200", "201"}, ...]. Which name belongs to which folder is not in any file that other programs can read."""
+    out = []
+    try: folders = [f for f in ((home or user_folder()) / "databases").iterdir() if f.is_dir()]
+    except OSError: return out
+    for folder in folders:
+        try: versions = {v.name for v in folder.iterdir() if v.name.isdigit() and any(v.glob("*.dnni"))}
+        except OSError: continue
+        if versions: out.append(versions)
+    return out
+
+
+def own_voices(home=None, now=None):
+    """[(name, languages)] of the voices in the person's Synthesizer V account, installed or not.
+
+    At each start, the program writes a file about every voice to databases/meta: first those of the account, then the rest of the shop in
+    alphabetical order. Nothing in the files tells the two apart, so this goes by the time each was written. That is how version 2.3.1 does
+    it, and it is not documented, so a list that looks different gives no voices rather than wrong ones."""
+    files = []
+    try:
+        for path in ((home or user_folder()) / "databases/meta").glob("*.json"): files.append((path.stat().st_mtime_ns, path))
+    except OSError: return []
+    files.sort()
+    if not files or (now or time.time()) - files[-1][0] / 1e9 < SETTLED: return []
+    # Files from an earlier start are left over from voices that are gone.
+    last = max((i for i in range(1, len(files)) if files[i][0] - files[i - 1][0] > PAUSE * 1e9), default=0)
+    files = files[last:]
+    if len({when for when, _ in files}) < len(files): return []  # copied, or on a disk that does not keep the time well enough
+    voices = []
+    for _, path in files:
+        try:
+            about = json.loads(path.read_text(encoding="utf-8").rstrip("\0"))
+            voices.append((str(about["name"]), [str(x) for x in about["languages"]]))
+        except (OSError, ValueError, KeyError, TypeError): return []
+    order = [re.sub(r"\W", "", name).casefold() for name, _ in voices]
+    starts = [0, *(i for i in range(1, len(order)) if order[i] < order[i - 1])]
+    length, start = max((end - begin, -begin) for begin, end in zip(starts, [*starts[1:], len(order)]))
+    if length < SHOP: return []
+    start = -start
+    while start and order[start - 1].startswith("choirvoices"): start -= 1  # the shop's part begins with these
+    return voices[:start]
+
+
+def remembered_projects(home=None):
+    """The projects that the program lists as recently opened, and its own safety copies, newest first. They name the voices they use."""
+    home, paths = home or user_folder(), []
+    try: paths += [Path(item.get("path")) for item in ElementTree.parse(home / "settings/settings.xml").iter("FileItem") if item.get("path")]
+    except (OSError, ElementTree.ParseError): pass
+    found = {}
+    for path in [*paths, *(home / "recovery").glob("**/*.svp")]:
+        try: facts = path.stat()
+        except (OSError, ValueError): continue
+        # Reading a file that is only in the cloud would download it.
+        if path.suffix.lower() == ".svp" and facts.st_size < MOST_BYTES and not getattr(facts, "st_file_attributes", 0) & ONLY_IN_CLOUD: found[path] = facts.st_mtime
+    return sorted(found, key=found.get, reverse=True)[:MOST_PROJECTS]
 
 
 def find_studio(look=None, home=None):

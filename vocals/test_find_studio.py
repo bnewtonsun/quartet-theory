@@ -1,4 +1,7 @@
 """Which installations of Synthesizer V the app accepts."""
+import json
+import os
+
 import pytest
 
 from find_studio import PROGRAM, find_studio, look_on_windows
@@ -47,3 +50,57 @@ def test_the_newest_program_opens_a_project(tmp_path):
     listed = [("Synthesizer V Studio Pro", "1.11.2", str(old)), ("Synthesizer V Studio 2 Pro", "2.3.1", str(new))]
     assert find_program(listed, [], None) == find_program([], [tmp_path], lambda path: "2.3.1" if "2" in path.parent.name else "1.11.2") == (new / PROGRAM).resolve()
     assert find_program(listed[:1], [], None) is None
+
+
+def test_installed_voices_are_counted_and_remembered_projects_are_found(tmp_path):
+    from find_studio import installed_voices, remembered_projects
+    assert installed_voices(tmp_path) == remembered_projects(tmp_path) == []
+    for version in ("a/200", "a/201", "b/112", "meta/1", "c/201"): (tmp_path / "databases" / version).mkdir(parents=True)
+    for file in ("a/200/x.dnni", "a/201/x.dnni", "b/112/y.dnni", "meta/shop.json"): (tmp_path / "databases" / file).write_bytes(b"")
+    assert sorted(map(sorted, installed_voices(tmp_path))) == [["112"], ["200", "201"]]
+    copies = tmp_path / "recovery/1"
+    copies.mkdir(parents=True)
+    song, copy = tmp_path / "Café & Song.svp", copies / "copy.svp"
+    for k, path in enumerate((song, copy)):
+        path.write_text("{}")
+        os.utime(path, (1000 + k, 1000 + k))
+    (tmp_path / "settings").mkdir()
+    settings = tmp_path / "settings/settings.xml"
+    settings.write_text(f'<S><RecentlyOpenedFiles><FileItem path="{str(song).replace("&", "&amp;")}"/><FileItem path="{tmp_path / "gone.svp"}"/></RecentlyOpenedFiles></S>', encoding="utf-8")
+    assert remembered_projects(tmp_path) == [copy, song]
+    settings.write_text("<S>")
+    assert remembered_projects(tmp_path) == [copy]
+
+
+def test_the_voices_of_the_account_are_told_by_the_order_of_the_list(tmp_path):
+    from find_studio import own_voices
+    meta, now = tmp_path / "databases/meta", 1_000_000
+    shop = ["Choir Voices #1", "Choir Voices #2", "Amara", "ANDI Vesper", "An Xiao 2", "Danny", "D-Lin 2", "Eri 2", *(f"F{c}" for c in "abcdefghijkl"), "Ling Yao", "Lin Lai 2", "Mai 2", "miki AI 2", "Mo Yi", "Zhao Tang", "Kotonoha", "ROSA AI"]
+
+    def write(names, start=now - 60, step=.004, clean=True):
+        meta.mkdir(parents=True, exist_ok=True)
+        for old in meta.glob("*") if clean else []: old.unlink()
+        for i, name in enumerate(names):
+            path = meta / f"{hash((name, i)) & 0xffffffff:08x}.json"  # the names of the files say nothing about the order
+            path.write_text(json.dumps(dict(name=name, languages=["japanese" if name == "Mai" else "english"])))
+            os.utime(path, ns=(0, int((start + i * step) * 1e9)))
+    found = lambda: [name for name, _ in own_voices(tmp_path, now)]
+    assert found() == []
+    mine = ["Kevin 2", "Liam", "Kevin", "Mai"]
+    write([*mine, *shop])
+    assert own_voices(tmp_path, now) == [("Kevin 2", ["english"]), ("Liam", ["english"]), ("Kevin", ["english"]), ("Mai", ["japanese"])]
+    for own in ([], ["Liam"], ["Zoe", "Yan", "Bea"], ["Choir Voices #3", "Liam"]):
+        write([*own, *shop])
+        assert found() == own
+    write(["Gone"], now - 600)
+    write([*mine, *shop], clean=False)
+    assert found() == mine, "a file from an earlier start does not count"
+    write([*mine, *shop], now - 1)
+    assert found() == [], "the list is still being written"
+    write([*mine, *shop], step=0)
+    assert found() == [], "a copied folder has lost the order"
+    write(mine)
+    assert found() == [], "without the shop, nobody can say where the account ends"
+    write([*mine, *shop])
+    next(meta.glob("*.json")).write_text("[")
+    assert found() == []

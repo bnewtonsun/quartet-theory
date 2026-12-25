@@ -1,0 +1,49 @@
+{
+ "contractVersion": "0.20",
+ "folder": "C:\\Users\\Dana\\Barbershop\\Learning tracks",
+ "usual": true,
+ "also": [
+  {
+   "path": "E:\\Chorus tracks",
+   "found": false
+  }
+ ],
+ "complete": true,
+ "sets": [
+  {
+   "id": "5b0f3c1c7f7e4a0d9b21",
+   "title": "Ring that chord",
+   "folder": "C:\\Users\\Dana\\Barbershop\\Learning tracks\\Ring that chord",
+   "count": 2,
+   "tracks": [
+    {
+     "id": "1f0c6a2be4d05c9f7a10",
+     "name": "Ring that chord - Full-Mix",
+     "kind": "mix"
+    },
+    {
+     "id": "93b1d70c25ee4f6a8b02",
+     "name": "Ring that chord - Bari-Left",
+     "kind": "left",
+     "voice": "R"
+    }
+   ]
+  }
+ ],
+ "maybe": [
+  {
+   "id": "c2a94e07f35b4d1c8e66",
+   "title": "Ring that chord (1998)",
+   "folder": "C:\\Users\\Dana\\Barbershop\\Learning tracks\\Ring that chord (1998)",
+   "count": 4
+  }
+ ],
+ "others": [
+  {
+   "id": "0de8b7a14c9f42a3b5d7",
+   "title": "Aura Lee",
+   "folder": "C:\\Users\\Dana\\Barbershop\\Learning tracks\\Aura Lee",
+   "count": 17
+  }
+ ]
+}

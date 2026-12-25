@@ -6,7 +6,7 @@
   "properties": {
     "contractVersion": {
       "enum": [
-        "0.14"
+        "0.20"
       ]
     },
     "id": {
@@ -49,6 +49,59 @@
         "type": "string"
       },
       "description": "The singers whose recording has arrived."
+    },
+    "singing": {
+      "description": "Only while the synthesizer's plugin sings this song, or after it failed. The recordings then arrive like exports.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "state": {
+              "const": "singing"
+            },
+            "singer": {
+              "type": "string",
+              "description": "The singer whose part is being sung."
+            },
+            "done": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "How many singers are finished."
+            },
+            "share": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100,
+              "description": "How far this part is, in percent. An estimate from the time that earlier parts took. It only goes up, and never reaches 100. The parts are sung in the order of `voices`."
+            }
+          },
+          "required": [
+            "state",
+            "singer",
+            "done",
+            "share"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "state": {
+              "const": "failed"
+            },
+            "problem": {
+              "type": "string",
+              "minLength": 1,
+              "description": "A sentence for the person."
+            }
+          },
+          "required": [
+            "state",
+            "problem"
+          ],
+          "additionalProperties": false
+        }
+      ]
     },
     "revision": {
       "type": "integer",

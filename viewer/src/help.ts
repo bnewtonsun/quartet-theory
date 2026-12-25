@@ -49,7 +49,8 @@ export function helpButton(host: HelpHost): { button: HTMLElement; whatsNew(): v
       code !== null && h("p", { class: "hint" }, `Build: ${code}`),
       h("h3", {}, "Synthesizer V (optional)"), h("p", {}, singing || "It is not available in this copy of the app. Everything else works without it."),
       h("h3", {}, "Your music and your privacy"), h("p", {}, "Your music is read and kept on this PC. Only if you start the optional Claude check do pictures of the pages and their notes go to Anthropic, with your own key."),
-      h("h3", {}, "Free software"), h("p", {}, "You may use, share and change this app under the GNU Affero General Public License, version 3 or later. It comes without any warranty. "),
+      h("h3", {}, "Free software"), h("p", {}, "You may use, share and change this app under the GNU Affero General Public License, version 3 or later. It comes without any warranty. Its source code is on ",
+        h("a", { href: "https://github.com/bnewtonsun/quartet-theory", target: "_blank", rel: "noopener" }, "GitHub"), "."),
       host.licenses !== undefined && h("p", {}, h("button", { class: "link", onclick: () => void licenses() }, "Licenses and credits")));
   }
 

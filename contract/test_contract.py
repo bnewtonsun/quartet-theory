@@ -289,6 +289,12 @@ def test_the_sample_of_the_vocals_service_and_its_rules():
     assert not check(state="failed", problem=dict(code="wrong-tracks", message="Tenor is silent."))
 
 
+def test_the_sample_of_the_library():
+    data = json.loads((SAMPLE.parent / "sample-library.json").read_text())
+    assert validate.schema_problems("library", data) == []
+    assert validate.schema_problems("library", {**data, "sets": [{**data["sets"][0], "tracks": []}]}) and validate.schema_problems("library", {**data, "maybe": data["sets"]})
+
+
 def test_notes_on_one_stem_count_once(folder):
     score = folder / "score.musicxml"
     text = score.read_text()

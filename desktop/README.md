@@ -3,8 +3,9 @@
 The app in a window of its own on Windows: no browser tab, no black window. `Barbershop.exe`, named after the project's first days, is small. It shows the pages of
 `app/` through WebView2, the browser part that belongs to Windows, and runs `app/serve.py` out of sight. It holds no music logic.
 
-- The first start installs the same reading parts as the ZIP version, in the same folder, with `reader/windows/start.ps1 -SetupOnly`.
-  Its lines appear in the window.
+- Everything it needs comes with it. `runtime.py` puts a folder `python` together from the official Python, signed by its makers, the
+  libraries in `reader/windows/requirements.lock` and the models that read music, each checked against a hash. Nothing is downloaded or
+  installed when the app starts, and no script runs. Virus scanners distrust programs that do that.
 - It uses the ZIP version's address, and asks before it closes a copy that is already running. Two at once would mix up the songs
   sent to Synthesizer V.
 - `serve.py --tied` ends when the window's program ends, however that happens.
@@ -20,14 +21,15 @@ python desktop/build.py app/dist "Quartet Theory Setup.exe"   # needs the .NET S
 python desktop/build.py app/dist <folder>                 # the ZIP to hand out, named after the version
 ```
 
-The version number is the newest one in `app/changes.json`. The installer is not signed, so Windows shows a warning when someone
+The version number is the newest one in `app/changes.json`. `Barbershop.exe` has its own, in `Barbershop.csproj`, and stays the same file until `src/` changes. The installer is not signed, so Windows shows a warning when someone
 downloads and opens it.
 
 ## Microsoft Store
 
-`python desktop/store/build.py app/dist <new folder>` makes the folder that `makeappx` turns into a Store package. `.github/workflows/store.yml`
-tests one, signed only for the test PC. Nothing has been sent to the Store. The Store
-version keeps its reading parts and settings in `%LOCALAPPDATA%\Packages\<its name>\LocalCache\Data`, which Windows removes with the app.
+`python desktop/store/build.py app/dist <new folder>` makes the folder, and `python desktop/store/pack.py <that folder> <file>.msix`
+turns it into a Store package. `.github/workflows/store.yml`
+tests one, signed only for the test PC. `store/pictures.mjs` takes the pictures
+for the Store page. The Store version keeps its reading parts and settings in `%LOCALAPPDATA%\Packages\<its name>\LocalCache\Data`, which Windows removes with the app.
 
 ## Test
 

@@ -55,7 +55,7 @@ test("a check corrects what it is sure of, asks about the rest, and keeps the ke
     await page.waitForSelector(".notice:has-text('Claude checked')");
     assert.match(await page.locator(".notice").innerText(), /It made 1 correction, which you can look through or leave\. It has 1 question for you/);
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/after.png` });
-    assert.match(await page.locator(".notice").innerText(), /at the top of "Check notes"/);
+    assert.match(await page.locator(".notice").innerText(), /at the top of "Check"/);
     assert.match(await page.locator("#panel-body").innerText(), /^\d+ questions? for you[^]*?Suggested by Claude \(1\)/);
     assert.equal(await page.locator("#panel-body").evaluate((e) => e.scrollTop), 0);
     assert.equal(await page.locator(".asked .item").count(), 1);

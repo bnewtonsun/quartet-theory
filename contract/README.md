@@ -1,4 +1,4 @@
-# The contract, version 0.14
+# The contract, version 0.20
 
 These files are all that the subsystems share. `schemas/` gives the exact fields. This page gives the rules a schema cannot hold.
 
@@ -12,7 +12,7 @@ These files are all that the subsystems share. `schemas/` gives the exact fields
 | Song file | vocals | What each singer sings, in the order it is performed, `song.schema.json` |
 | `vocals/tracks/` | vocals | The exported voices, so that the viewer can play them, `tracks.schema.json` |
 
-Version 0.14 lets the app write the synthesizer's project itself, with the voices. Version 0.13 made the learning tracks a step of their own in the vocals service. Version 0.12 added signs and marks to corrections, so `corrections.json` says 0.12, and the slides and the main speed to the song file and the vocal settings. Version 0.11 lets the vocals service say which synthesizer it found, or why the app cannot work with it. Version 0.10 added `verse` to corrections. Version 0.9 added the vocals service at the end of this page. The other files have not changed since and say 0.8 or less.
+Version 0.20 lets the voices be more than the installed ones, since the synthesizer's own list names all that a person has. Version 0.19 let the vocals service say how many voices are installed, and which ones it leaves out. Version 0.18 added the library of learning tracks to the vocals service. Version 0.17 makes `share` an estimate from the time that earlier parts took. Version 0.16 made `share` say how far a whole part is, where it was one pass over it. Version 0.15 lets the synthesizer's plugin sing without its window. Version 0.14 let the app write the synthesizer's project itself, with the voices. Version 0.13 made the learning tracks a step of their own in the vocals service. Version 0.12 added signs and marks to corrections, so `corrections.json` says 0.12, and the slides and the main speed to the song file and the vocal settings. Version 0.11 lets the vocals service say which synthesizer it found, or why the app cannot work with it. Version 0.10 added `verse` to corrections. Version 0.9 added the vocals service at the end of this page. The other files have not changed since and say 0.8 or less.
 
 Each JSON file except the vocal settings names the score it describes by its SHA-256.
 
@@ -181,13 +181,15 @@ The app hands a song to the voice synthesizer and gets the sung tracks back over
 
 | Request | Answer |
 | --- | --- |
-| `GET /api/vocals?title=<title>` | 200 and `vocals-service.schema.json`, with the song that is being sung now, and with the learning tracks of a song with that title. The app asks again every second while they are being made. `title` can be left out. 503 and a problem with the code `unavailable` when the service belongs to this copy of the app but could not start. The app then shows the message |
+| `GET /api/vocals?title=<title>&song=<song>` | 200 and `vocals-service.schema.json`, with the song that is being sung now, and with the learning tracks of a song with that title that the app made. `song` is the SHA-256 of `score.musicxml` in the project, which corrections do not change. The app asks again every second while they are being made. `title` can be left out. 503 and a problem with the code `unavailable` when the service belongs to this copy of the app but could not start. The app then shows the message |
 | `POST /api/vocals/set-up` | 200 and the same. Makes the folders, and puts the newest script into the synthesizer's scripts folder |
 | `POST /api/vocals/handoffs?title=<title>` with a saved project as the body | 201 and `handoff.schema.json`. Builds the song file and puts it where the script looks. |
-| `POST /api/vocals/learning?title=<title>&artist=<artist>&collection=<name>` with a saved project that has `vocals/tracks/` as the body | 202 and `learning` as in `vocals-service.schema.json`. Makes the learning tracks from the singing in the project. `artist` and `collection` go into their tags. 422 when a singer is missing, and 409 while those of a song are being made |
+| `POST /api/vocals/learning?title=<title>&artist=<artist>&collection=<name>` with a saved project that has `vocals/tracks/` as the body | 202 and `learning` as in `vocals-service.schema.json`. Makes the learning tracks from the singing in the project. `artist` and `collection` go into their tags. The project can also hold `vocals/pitch-pipe.mp3`, a recording of the key note, only for this request. Every track then begins with it. 422 when a singer is missing, and 409 while those of a song are being made |
 | `POST /api/vocals/voices` with JSON such as `{"T": "Kevin 2"}` as the body | 200 and `vocals-service.schema.json`. Chooses the voice of some singers, for this song and the next ones. 422 when a voice is not among `known` |
 | `POST /api/vocals/voices/project` with a project of the synthesizer as the body | 200 and the same. Learns the voices that its tracks use. 422 when there are none |
 | `GET /api/vocals/handoffs/<id>` | 200 and the handoff. The app asks every second or two |
+| `POST /api/vocals/handoffs/<id>/sing` | 202 and the handoff with `singing`. The synthesizer's plugin sings all parts by itself, with the chosen voices, and the recordings go into the export folder. 409 while it sings, and 422 when a singer has no voice or there is no plugin |
+| `POST /api/vocals/handoffs/<id>/stop` | 200 and the handoff. Ends the plugin's singing |
 | `POST /api/vocals/handoffs/<id>/recordings?fileName=<name>` with an audio file as the body | 204. For an export that the person saved elsewhere |
 | `GET /api/vocals/handoffs/<id>/tracks` and `/tracks/<name>` | The names of the files for `vocals/tracks/` in the project, and each file. 404 before `revision` is 1 |
 | `POST /api/vocals/open/<what>` | 204. Opens `exports`, `learning`, `scripts`, `starter` or `song` on the person's computer. `song` first writes a finished project of the song that was sent, with the chosen voices, and answers 422 when a singer has none. `learning?title=<title>` opens the learning tracks of that song |
@@ -198,3 +200,23 @@ The app hands a song to the voice synthesizer and gets the sung tracks back over
 - It goes on watching afterwards, so exporting one singer again is enough after a change in the synthesizer. `revision` then goes up.
 - The app adds the tracks to the open project, and the person saves it. The service never writes into the person's own project files.
 - The rules for `127.0.0.1`, `Host`, `Origin`, refusals and plain request bodies are those of the reader service.
+
+### Learning tracks
+
+The same service finds the learning tracks of a song, whether the app made them or not. This part needs no synthesizer. In all requests, `title` and `song` name the open song as above.
+
+| Request | Answer |
+| --- | --- |
+| `GET /api/vocals/library?title=<title>&song=<song>` | 200 and `library.schema.json`: the folders, and what is in them for this song |
+| `POST /api/vocals/library/folders` with `{"folder": <path>}`, `{"also": [<path>, ...]}` or both as the body | 200 and the same. Sets where new tracks go, which makes that folder, and the other folders to look in. 422 when a folder can't be used |
+| `GET /api/vocals/library/folders?path=<path>` | 200 with `path`, its `parent`, the `folders` in it, and `places` to start from, so that the app can offer a choice. Each has a `name` and a `path`. 422 when it can't be opened |
+| `POST /api/vocals/library/sets/<id>/yes` or `/no` | 200 and the first answer. The person says that these tracks belong to the song, or don't |
+| `POST /api/vocals/library/tracks?title=<title>&song=<song>&fileName=<name>` with a sound file as the body | 204. Copies it into the song's folder. 422 when it is not a sound file |
+| `GET /api/vocals/library/files/<id>` | 200 and the sound of a track |
+| `POST /api/vocals/open/tracks?set=<id>` | 204. Opens the folder of a set on the person's computer |
+
+- Each track that the app makes holds `song` in its tags, as an ID3 `TXXX` field with the name `QUARTET_THEORY_SONG`. It is found by that under any name and in any of the folders.
+- Any other track is found by its title, in the name of the file, in its tags, or in the name of the folder. Capitals, accents, punctuation and a "The" at the start don't count. The words "Tenor", "Lead", "Bari", "Bass", "Solo", "Left", "Predominant", "Missing" and the like, before or after the title, say what the track is.
+- The app asks when a title is only alike, or when the tags name another song with the same title. The answer is kept and comes before everything else.
+- When new tracks get another folder, the old one is still looked in as long as it holds tracks. The service never moves, renames or deletes a track. It replaces only those that it made for the same song before.
+- Two songs with the same title get folders of their own.

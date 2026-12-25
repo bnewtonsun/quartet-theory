@@ -43,6 +43,8 @@ Each file names its score by hash.
 | `player.ts` | Sampled sound, and the sung tracks |
 | `tracks.ts` | Where each note is in the sung tracks that `vocals/` adds to a project |
 | `sing.ts` | The optional steps for Synthesizer V, shown when the host passes in `singSongs`, its service has found Synthesizer V and the person has not switched them off |
+| `first.ts`, `pipe.ts` | The "First pitch" tab and its pitch pipe, shown when the host passes in `firstPitch` |
+| `learning.ts`, `deck.ts` | The "Learning tracks" tab with its player and mixer, shown when the host passes in `learningTracks` and its service answers |
 | `voice.ts`, `cut.ts`, `speech.ts` | The spoken explanation |
 | `pdf.ts`, `midi.ts`, `project.ts`, `pages.ts` | Files in and out |
 
@@ -53,6 +55,12 @@ Each file names its score by hash.
 A sentence with a word that was never recorded is read by the computer's own voice.
 `app/test/voice.test.ts` fails when the analyzer says something new. Add it to `tools/voice/phrases.mjs`, then run
 `npm install && npm run record` there. A full recording takes about 40 minutes.
+
+## The pitch pipe
+
+`assets/pipe/` holds one recording for each note of an E-to-E pipe, named by MIDI number, `64.mp3` to `76.mp3`. They were recorded
+for this project. `tools/make_pipe.py` made them, and also corrects the tuning. The pipe takes the octave that the recordings cover
+best, and a note without a recording is made from the nearest one.
 
 ## Sung tracks
 

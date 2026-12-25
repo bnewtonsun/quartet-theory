@@ -96,6 +96,7 @@ def read(path, progress=lambda page, count: None):
                 signs.place(shapes, jumps, staves, mine, i)
                 signs.hairpins(img, staves, mine, i)
                 signs.slides(img, mine, staves)
+                signs.breaths(img, mine, staves)
                 spoken = lyrics.marks(found, staves, mine, i)
                 found = lyrics.attach([w for w in found if w not in spoken], staves, mine, i, state, img, None if own else words.from_image) + spoken
                 bars += mine

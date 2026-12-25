@@ -1,17 +1,19 @@
 /** The one place where the subsystems meet. They do not know about each other. */
-import { analyze, CHORD_TYPES, isChordName } from "@barbershop-chords/analyzer";
+import { analyze, CHORD_TYPES, firstPitch, isChordName } from "@barbershop-chords/analyzer";
 import { mountViewer } from "@barbershop-chords/viewer";
 import versions from "../changes.json";
 import { checkPages } from "./checker.ts";
 import { desktop } from "./desktop.ts";
 import { readPages } from "./reader.ts";
-import { singSongs } from "./vocals.ts";
+import { learningTracks, singSongs } from "./vocals.ts";
 
 const viewer = mountViewer(document.getElementById("app")!, {
   analyze,
+  firstPitch: (analysis, voices, key) => firstPitch(analysis as Parameters<typeof firstPitch>[0], voices, key),
   readPages,
   checkPages,
   singSongs,
+  learningTracks,
   ...(desktop ? { save: desktop.save } : {}),
   chordNames: { types: CHORD_TYPES, known: isChordName },
   pdfAssets: new URL("pdfjs/", document.baseURI).href,

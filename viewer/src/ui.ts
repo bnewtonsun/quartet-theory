@@ -5,7 +5,9 @@ import { circleSvg, nextAt } from "./circle.ts";
 import { type Analysis, type Box, type Chord, type Edit, type PageText, type Progression, type Reading, sha256, type VoiceName } from "./contract.ts";
 import { h, icon } from "./dom.ts";
 import { applyEdits, decisions, openProposals, type Proposal } from "./edits.ts";
+import { type FirstKey, type FirstPitch, FirstPitchTab } from "./first.ts";
 import { helpButton, type Version, versionLine } from "./help.ts";
+import { type LearningTracks, LearningTab } from "./learning.ts";
 import { GAP } from "./relay.ts";
 import { type Balanced, balance, hasLevels, levelName, levelsOf, shade, shaped, strength } from "./balance.ts";
 import { annotate, draw, type Label, type Marks, printedChords } from "./engrave.ts";
@@ -44,6 +46,10 @@ export interface Services {
   checkPages?: CheckPages;
   /** Has songs sung by a voice synthesizer on this computer. Left out, or without its service, the viewer does not mention it. */
   singSongs?: SingSongs;
+  /** Finds and plays the learning tracks on this computer. It answers only where `singSongs` does. Left out, there is no "Learning tracks" tab. */
+  learningTracks?: LearningTracks;
+  /** Works out how each singer finds the first note from the key note, from an analysis that `analyze` made. Left out, there is no "First pitch" tab. */
+  firstPitch?(analysis: Analysis, voices: VoiceName[], key?: FirstKey): FirstPitch | null;
   /** Left out, chord names cannot be changed. */
   chordNames?: ChordNames;
   /** Where the wasm and standard_fonts folders of pdfjs-dist are served, ending in a slash. */
@@ -84,6 +90,9 @@ const ROOTS = ["C", "C#", "Db", "D", "D#", "Eb", "E", "F", "F#", "Gb", "G", "G#"
 const kept = (name: string): boolean => { try { return localStorage.getItem(`barbershop.${name}`) !== "off"; } catch { return true; } };
 const keep = (name: string, on: boolean): void => { try { localStorage.setItem(`barbershop.${name}`, on ? "on" : "off"); } catch { /* It lasts for this visit only. */ } };
 
+/** The narrowest panel in pixels, as in the style sheet. */
+const PANEL_LEAST = 320;
+
 export function mountViewer(root: HTMLElement, services: Services): { open(files: File[]): Promise<void> } {
   const player = new Player();
   let project: Project | null = null;
@@ -93,11 +102,15 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
   let noteId: string | null = null;
   let run: Progression | null = null;
   let mode: Mode = "chord";
-  let tab: "chord" | "check" | "sing" = "chord";
+  let tab: "chord" | "check" | "first" | "sing" | "tracks" = "chord";
   let itemKey: string | null = null;
   /** The missed note that is being added. */
   let adding: Missing | null = null;
   let zoom = 1;
+  /** While first notes are practiced, the start of the music up to one measure fills the view. A zoom that a person chooses there replaces the fitted one. */
+  let near: { reach: string; zoom: number | null; back: number } | null = null, shownZoom = 1;
+  /** The notes that a practice plays now, and the one that the singer is to find. */
+  let lit: { on: string[]; wanted?: string } | null = null;
   let bpm = 0;
   /** The sung tracks of the open project, and whether they are the chosen sound. */
   let fromChord = false, shownPlace = "";
@@ -128,7 +141,7 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
   const saveButton = h("button", { class: "bar-button", popovertarget: "save-menu" }, "Save", icon("down"));
   const pagesButton = h("button", { class: "bar-button", "aria-pressed": "false", onclick: () => { showPages = !showPages; void drawPages(); } }, "Original page");
   const settingsButton = h("button", { class: "bar-button", hidden: true, onclick: () => singer?.settings() }, "Settings");
-  const learningButton = h("button", { class: "bar-button", hidden: true, onclick: () => singer?.openTracks() }, "Learning tracks");
+  const learningButton = h("button", { class: "bar-button", hidden: true, onclick: () => singer?.openTracks() }, "Make learning tracks");
   const help = services.versions?.length ? helpButton({ root, versions: services.versions, build: async () => await services.version?.() ?? null, licenses: services.licenses,
     singingStatus: () => singer?.status ?? "" }) : null;
   const header = h("header", { class: "top" }, h("div", { class: "names" }, title, subtitle), h("div", { class: "actions" }, pagesButton, h("button", { class: "bar-button", onclick: () => picker.click() }, "Open"), saveButton, learningButton, settingsButton, help?.button));
@@ -140,7 +153,32 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
   const transport = h("footer", { class: "transport" });
   const welcome = h("section", { class: "welcome" });
   root.classList.add("viewer");
-  root.append(header, notice, welcome, h("main", { class: "work" }, stage, panel), transport, picker, live);
+  // The border between the music and the panel can be dragged, or moved with the arrow keys. The style sheet keeps both sides wide enough.
+  const border = h("div", { class: "border", role: "separator", tabindex: 0, "aria-orientation": "vertical", "aria-label": "Width of the panel", title: "Drag to change the width. Double-click for the usual width." });
+  const work = h("main", { class: "work" }, stage, border, panel);
+  function widen(to: number | null): void {
+    if (to === null) work.style.removeProperty("--panel"); else work.style.setProperty("--panel", `${Math.round(to)}px`);
+    sayWidth();
+  }
+  function sayWidth(): void {
+    const now = Math.round(panel.getBoundingClientRect().width);
+    if (now) for (const [k, v] of Object.entries({ now, min: PANEL_LEAST, max: Math.max(PANEL_LEAST, innerWidth - 420) })) border.setAttribute(`aria-value${k}`, String(v));
+  }
+  /** Remembers the width that is seen, which can be less than the one asked for. */
+  function keepWidth(): void { widen(panel.getBoundingClientRect().width); try { localStorage.setItem("barbershop.panelWidth", work.style.getPropertyValue("--panel")); } catch { /* It lasts for this visit only. */ } }
+  border.addEventListener("pointerdown", (e) => { if (e.button) return; e.preventDefault(); border.focus(); border.setPointerCapture(e.pointerId); });
+  border.addEventListener("pointermove", (e) => { if (border.hasPointerCapture(e.pointerId)) widen(work.getBoundingClientRect().right - e.clientX - 4); });
+  border.addEventListener("lostpointercapture", keepWidth);
+  border.addEventListener("dblclick", () => { widen(null); try { localStorage.removeItem("barbershop.panelWidth"); } catch { /* Nothing was kept. */ } });
+  border.addEventListener("keydown", (e) => {
+    const by = { ArrowLeft: 24, ArrowRight: -24, Home: -9999, End: 9999 }[e.key];
+    if (!by) return;
+    e.preventDefault();
+    widen(panel.getBoundingClientRect().width + by);
+    keepWidth();
+  });
+  try { const wide = parseFloat(localStorage.getItem("barbershop.panelWidth") ?? ""); if (wide) widen(wide); } catch { /* The usual width. */ }
+  root.append(header, notice, welcome, work, transport, picker, live);
 
   saveMenu.append(
     ...([
@@ -189,6 +227,7 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
       });
       if (!next) return;
       stopSound();
+      [near, lit] = [null, null];
       [tracks, singing] = [null, false];
       try { tracks = await openTracks(next.extras); } catch (e) { console.error(e); next.notes.push("The sung tracks in this project cannot be used. Everything else works."); }
       await player.loadTracks([]);
@@ -202,6 +241,8 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
       tell(next.notes.join(" "));
       if (next.original) try { pages = await Pages.open(next.original, services.pdfAssets); } catch (e) { console.error(e); tell("The original pages could not be shown, but the music opened."); }
       paint();
+      firstPitch?.opened();
+      learning?.opened();
       void singer?.opened();
       await drawScore();
     });
@@ -319,13 +360,59 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
 
   async function drawScore(): Promise<void> {
     if (!music) return;
-    const mine = ++drawTurn, scale = 42 * zoom;
-    const width = Math.max(340, sheet.clientWidth - 24);
-    const svg = await draw(music.xml, { width, scale, labels: music.marks.labels });
-    if (mine !== drawTurn) return;
-    sheet.innerHTML = svg;
+    const mine = ++drawTurn, width = Math.max(340, sheet.clientWidth - 24);
+    const place = async (size: number): Promise<boolean> => {
+      const svg = await draw(music!.xml, { width, scale: 42 * size, labels: music!.marks.labels });
+      if (mine !== drawTurn) return false;
+      sheet.innerHTML = svg;
+      shownZoom = size;
+      return true;
+    };
+    if (near && near.zoom === null) { if (!(await fitStart(near.reach, place))) return; }
+    else if (!(await place(near?.zoom ?? zoom))) return;
+    if (near) sheet.scrollTop = 0;
     annotate(sheet.querySelector("svg")!, drawn());
     highlight(false);
+  }
+
+  /** Draws the music as large as it can be while the measures from the start to `reach` stay in view, on one line where they fit. */
+  async function fitStart(reach: string, place: (size: number) => Promise<boolean>): Promise<boolean> {
+    const { measures, notes } = music!.score, to = Math.max(measureOf(reach), measures[0]?.pickup ? 1 : 0);
+    const last = notes.findLast((n) => n.measure <= to && n.measure >= 0)?.id;
+    const room = matchMedia("(max-width: 900px)").matches ? innerHeight * 0.56 : sheet.clientHeight;
+    const look = (): { line: DOMRect; end: DOMRect; one: boolean } | null => {
+      const line = sheet.querySelector("g.system"), end = sheet.querySelector(`[id="${last}"]`)?.closest("g.measure");
+      return line && end ? { line: line.getBoundingClientRect(), end: end.getBoundingClientRect(), one: line.contains(end) } : null;
+    };
+    if (!(await place(1))) return false;
+    const plain = look();
+    if (!plain) return true;
+    if (!plain.one) {
+      const size = Math.max(0.6, room / (plain.end.bottom - plain.line.top + 60));
+      return size >= 1 || place(size);
+    }
+    let size = Math.min(2.4, sheet.clientWidth / (plain.end.right - plain.line.left), room / (plain.line.height + 60));
+    for (; size > 1.05; size /= 1.12) {
+      if (!(await place(size))) return false;
+      const now = look();
+      if (now?.one && now.line.height + 40 <= room) return true;
+    }
+    return place(1);
+  }
+
+  /** Moves the view to the start of the music for the "First pitch" tab, and back to where it was afterwards. */
+  function comeNear(): void {
+    const reach = tab === "first" ? firstPitch?.reach() ?? null : null;
+    if (reach === (near?.reach ?? null)) return;
+    if (reach !== null) {
+      near = { reach, zoom: null, back: near?.back ?? sheet.scrollTop };
+      void drawScore();
+      return;
+    }
+    const { back } = near!;
+    near = null;
+    firstPitch?.stop();
+    void drawScore().then(() => { if (!near) sheet.scrollTop = back; });
   }
 
   const measureOf = (id: string): number => music!.score.measures.findIndex((m) => m.id === id);
@@ -334,6 +421,14 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
   function highlight(scroll: boolean): void {
     sheet.querySelectorAll(".on, .picked").forEach((el) => el.classList.remove("on", "picked"));
     sheet.querySelector(".band")?.remove();
+    if (lit) {
+      const find = (id?: string): Element | null => (id ? sheet.querySelector(`[id="${id}"]`) : null), on = lit.on.map(find);
+      on.forEach((g) => g?.classList.add("on"));
+      find(lit.wanted)?.classList.add("picked");
+      const one = on[0] ?? find(lit.wanted), at = one?.getBoundingClientRect(), view = sheet.getBoundingClientRect();
+      if (at && (at.top < view.top || at.bottom > view.bottom)) sheet.scrollBy({ top: at.top - view.top - 80 });
+      return;
+    }
     if (!chord) return;
     const drawing = sheet.querySelector<SVGSVGElement>("svg.definition-scale");
     const heads = chord.members.map((m) => sheet.querySelector<SVGGElement>(`[id="${m.noteId}"]`)).filter((x) => x !== null);
@@ -390,7 +485,7 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
     const picked = note ? music.chordOf.get(note.id) : music.analysis.chords.find((c) => c.id === name?.getAttribute("data-chord"));
     if (!picked) { unselect(); return; }
     run = null;
-    if (tab !== "sing") tab = "chord";
+    if (tab === "check") tab = "chord";
     const syllable = name ? null : target.closest("g.syl")?.closest("g.note"), sung = syllable && music.score.notes.find((n) => n.id === syllable.id);
     if (sung && tab === "chord") {
       stopSound();
@@ -425,7 +520,7 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
     } else if (event.key === "Enter" && chord) { event.preventDefault(); void sound(chord, mode); }
   });
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") { stopSound(); if (!(event.target as HTMLElement).closest("dialog")) unselect(); return; }
+    if (event.key === "Escape") { firstPitch?.stop(); stopSound(); if (!(event.target as HTMLElement).closest("dialog")) unselect(); return; }
     const el = event.target as HTMLElement;
     if (event.key === " " && music && !el.closest("button, input, select, dialog, [role=button], summary")) { event.preventDefault(); void togglePlay(); }
   });
@@ -436,6 +531,7 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
 
   function stopSound(): void {
     soundTurn++;
+    learning?.pause();
     player.stop();
     hush();
     if (playing) { playing = false; paintTransport(); }
@@ -614,7 +710,10 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
     seeLevels.setAttribute("aria-pressed", String(showLevels));
     playLevels.setAttribute("aria-pressed", String(hearLevels));
   }
-  const zoomBy = (factor: number) => () => { zoom = Math.min(2.2, Math.max(0.5, zoom * factor)); void drawScore(); };
+  const zoomBy = (factor: number) => () => {
+    if (near) near.zoom = Math.min(3, Math.max(0.5, shownZoom * factor)); else zoom = Math.min(2.2, Math.max(0.5, zoom * factor));
+    void drawScore();
+  };
   transport.append(
     h("div", { class: "keys" }, h("button", { "aria-label": "Back to the start", onclick: () => { stopSound(); position = 0; follow(0); sheet.scrollTo({ top: 0 }); } }, icon("start")), playButton),
     h("div", { class: "where" }, clock, slider, total),
@@ -705,21 +804,32 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
     shownPlace = place;
   }
 
+  /** The tabs that there are now. The open one changes when it is no longer among them. */
+  function tabStrip(): HTMLElement {
+    const left = openTasks().length;
+    /** The word under the picture, and the whole name. */
+    const names: [typeof tab, string, string][] = [["chord", "Chord", "Chord: how it is built"], ["check", "Check", left ? `Check notes: ${left} to look at` : "Check notes"]];
+    if (firstPitch) names.push(["first", "First pitch", "First pitch: find your first note"]);
+    if (singer?.shown) names.push(["sing", "Sing", "Sing with Synthesizer V"]);
+    if (learning && singer?.available) names.push(["tracks", "Tracks", "Learning tracks"]);
+    if (!names.some(([id]) => id === tab)) tab = "chord";
+    return h("div", { class: "tabs", role: "tablist" }, ...names.map(([id, words, whole]) =>
+      h("button", { role: "tab", id: `tab-${id}`, title: whole, "aria-label": whole, "aria-selected": String(tab === id), "aria-controls": "panel-body", tabindex: tab === id ? 0 : -1,
+        onclick: () => { tab = id; if (id === "check" && itemKey && !fromChord && chord) select(null); drawPanel(); }, onkeydown: ((e: KeyboardEvent) => { if (/Arrow(Left|Right)/.test(e.key)) { tab = names[(names.findIndex(([x]) => x === tab) + (e.key === "ArrowRight" ? 1 : names.length - 1)) % names.length][0]; drawPanel(); panel.querySelector<HTMLElement>("[aria-selected=true]")?.focus(); } }) as EventListener },
+        h("span", { class: "tab-icon" }, icon(id), id === "check" && left > 0 && h("span", { class: "badge" }, left > 99 ? "99+" : `${left}`)), h("span", {}, words))));
+  }
+
   function drawPanel(): void {
     if (!music) return;
-    const left = openTasks().length;
-    const names: [typeof tab, string][] = [["chord", "Chord"], ["check", left ? `Check notes (${left})` : "Check notes"]];
-    if (singer?.shown) names.push(["sing", "Sing"]);
-    else if (tab === "sing") tab = "chord";
-    const tabs = h("div", { class: "tabs", role: "tablist" }, ...names.map(([id, words]) =>
-      h("button", { role: "tab", id: `tab-${id}`, "aria-selected": String(tab === id), "aria-controls": "panel-body", tabindex: tab === id ? 0 : -1,
-        onclick: () => { tab = id; if (id === "check" && itemKey && !fromChord && chord) select(null); drawPanel(); }, onkeydown: ((e: KeyboardEvent) => { if (/Arrow(Left|Right)/.test(e.key)) { tab = names[(names.findIndex(([x]) => x === tab) + (e.key === "ArrowRight" ? 1 : names.length - 1)) % names.length][0]; drawPanel(); panel.querySelector<HTMLElement>("[aria-selected=true]")?.focus(); } }) as EventListener }, words)));
+    const tabs = tabStrip();
     const scroll = panel.querySelector(".body")?.scrollTop ?? 0, same = panel.dataset.tab === tab;
     const body = h("div", { class: "body", role: "tabpanel", id: "panel-body", "aria-labelledby": `tab-${tab}` });
     panel.dataset.tab = tab;
-    body.append(...(tab === "chord" ? chordView() : tab === "sing" ? singer!.view() : checkView()));
+    body.append(...(tab === "chord" ? chordView() : tab === "sing" ? singer!.view() : tab === "first" ? firstPitch!.view() : tab === "tracks" ? learning!.view() : checkView()));
     panel.replaceChildren(tabs, body);
     if (same) body.scrollTop = scroll;
+    else if (tab === "tracks") void learning!.look();
+    comeNear();
     followQuestion();
   }
 
@@ -1126,7 +1236,7 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
     drawPanel();
     panel.querySelector(".body")!.scrollTop = 0;
     const fixed = aiChanges(edits).length, asks = alike(openProposals(edits), music!.score).length, many = (n: number, one: string): string => `${n} ${n === 1 ? one : `${one}s`}`;
-    tell([r.stopped, `Claude checked ${many(r.checked.length, "measure")} for ${dollars(r.dollars)}.`, fixed ? `It made ${many(fixed, "correction")}, which you can look through or leave.` : "It corrected nothing.", asks ? `It has ${many(asks, "question")} for you, at the top of "Check notes".` : "It has no questions for you.",
+    tell([r.stopped, `Claude checked ${many(r.checked.length, "measure")} for ${dollars(r.dollars)}.`, fixed ? `It made ${many(fixed, "correction")}, which you can look through or leave.` : "It corrected nothing.", asks ? `It has ${many(asks, "question")} for you, at the top of "Check".` : "It has no questions for you.",
       r.unchecked.length ? `${many(r.unchecked.length, "measure")} could not be checked.` : ""].filter(Boolean).join(" "));
   }
 
@@ -1302,9 +1412,35 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
     facsimile.querySelectorAll(".pager button").forEach((b, i) => b.setAttribute("aria-pressed", String(i + 1 === page)));
   }
 
+  // ---- Finding the first note
+
+  const firstPitch = services.firstPitch ? new FirstPitchTab({
+    nameOf,
+    measureName: (id) => music!.score.measures[measureOf(id)]?.number ?? "",
+    find: (key) => services.firstPitch!(music!.analysis, music!.score.voices, key),
+    play: (tones, onTime) => aloud(() => player.play(tones, { onTime })),
+    blow: (recording) => aloud(() => player.blow(recording)),
+    light(on, wanted) {
+      const next = on.length || wanted ? { on, wanted } : null;
+      if (!next && !lit) return;
+      lit = next;
+      if (lit && chord) { run = null; select(null, null, false); } else highlight(false);
+    },
+    soundTurn: () => soundTurn,
+    redraw() { stopSound(); drawPanel(); },
+  }) : null;
+
+  /** Stops what sounds now and plays something else. */
+  async function aloud(start: () => Promise<boolean>): Promise<boolean> {
+    stopSound();
+    let done = false;
+    await attempt(async () => { done = await start(); });
+    return done;
+  }
+
   // ---- Singing with Synthesizer V
 
-  const SETTINGS = "vocals/settings.json", SUNG = "vocals/tracks/";
+  const SETTINGS = "vocals/settings.json", SUNG = "vocals/tracks/", PIPE = "vocals/pitch-pipe.mp3";
   interface VocalSettings { contractVersion: string; tempo?: { at: { measureId: string; offset: string }; bpm: number }[]; speed?: number; followMarks?: boolean }
   function vocalSettings(): VocalSettings {
     const bytes = project!.extras[SETTINGS];
@@ -1339,7 +1475,7 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
   const welcomeChoice = h("div", { class: "sing-choice" });
   const singer: Singer | null = services.singSongs ? new Singer(services.singSongs, {
     root, attempt, nameOf,
-    song: async () => (project && music ? { title: title.textContent || project.name, bpm: vocalSettings().tempo?.[0].bpm ?? vocalSettings().speed ?? bpm, doubtful: openTasks().length, scoreSha256: await sha256(music.xml) } : null),
+    song: async () => (project && music ? { title: title.textContent || project.name, id: await sha256(project.xml), bpm: vocalSettings().tempo?.[0].bpm ?? vocalSettings().speed ?? bpm, doubtful: openTasks().length, scoreSha256: await sha256(music.xml) } : null),
     async pack(speed) {
       singAt(speed);
       const extras = Object.fromEntries(Object.entries(project!.extras).filter(([name]) => name === SETTINGS));
@@ -1348,15 +1484,50 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
     has: (files) => Object.entries(files).every(([name, bytes]) => same(project?.extras[name], bytes)),
     add: addSinging,
     hasSinging: () => tracks !== null,
-    packSung: async () => new Blob([await saveProject({ ...project!, original: null }, music!.xml, music!.analysis)]),
+    keyNote: () => (project && firstPitch?.keyNote()?.name) || null,
+    async packSung() {
+      const note = firstPitch?.keyNote(), pipe: Record<string, Uint8Array> = note ? { [PIPE]: new Uint8Array(await (await fetch(note.sound)).arrayBuffer()) } : {};
+      return new Blob([await saveProject({ ...project!, original: null, extras: { ...project!.extras, ...pipe } }, music!.xml, music!.analysis)]);
+    },
     announce: (words, button, act) => tell(words, false, h("button", { onclick: act }, button)),
     show() { tab = "sing"; drawPanel(); },
+    tracksMade() { void learning?.look(); },
+    showTracks() { tab = "tracks"; drawPanel(); },
+    moreSettings: () => learning?.settings() ?? null,
     changed() {
       settingsButton.hidden = !singer!.available;
       learningButton.hidden = !project || !singer!.teaches;
       if (singer!.fault) welcomeChoice.replaceChildren(h("p", { class: "fault", role: "status" }, singer!.fault));
-      drawPanel();
+      news();
     },
+  }) : null;
+
+  /**
+   * Shows news from the singing, which can come every second. The other tabs do not depend on it and stay as they are,
+   * because a new panel would close an open list or empty a field that somebody is using.
+   */
+  function news(): void {
+    if (!music) return;
+    let open = false;
+    try { open = panel.querySelector("select:open") !== null; } catch { /* This browser cannot tell. */ }
+    clearTimeout(newsLater);
+    if (open) { newsLater = window.setTimeout(news, 300); return; }
+    const before = tab, tabs = tabStrip();
+    if (panel.dataset.tab !== before || tab !== before || tab === "sing" || tab === "tracks") { drawPanel(); return; }
+    const ids = (strip: Element | null): string => [...strip?.children ?? []].map((x) => x.id).join(), old = panel.querySelector(".tabs");
+    if (ids(old) !== ids(tabs)) old?.replaceWith(tabs);
+  }
+  let newsLater = 0;
+
+  // ---- Learning tracks
+
+  const learning: LearningTab | null = services.learningTracks ? new LearningTab(services.learningTracks, {
+    root, attempt,
+    song: async () => (project ? { title: title.textContent || project.name, song: await sha256(project.xml) } : null),
+    singing: () => tracks?.tracks ?? null,
+    quiet: stopSound,
+    making: () => ({ possible: singer?.teaches ?? false, count: singer?.making ?? null }),
+    make() { singer?.openTracks(); },
   }) : null;
 
   // ---- Saving
@@ -1402,7 +1573,7 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
   addEventListener("beforeunload", (e) => { if (unsaved) e.preventDefault(); });
 
   let width = 0, pause = 0;
-  new ResizeObserver(() => { if (sheet.clientWidth !== width) { width = sheet.clientWidth; clearTimeout(pause); pause = window.setTimeout(() => void drawScore(), 150); } }).observe(sheet);
+  new ResizeObserver(() => { if (sheet.clientWidth !== width) { width = sheet.clientWidth; clearTimeout(pause); pause = window.setTimeout(() => void drawScore(), 150); sayWidth(); } }).observe(sheet);
   wakeVoices();
   return { open };
 }

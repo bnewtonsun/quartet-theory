@@ -2,7 +2,7 @@
 name: Desktop
 on:
   push:
-    paths: ["desktop/**", "app/**", "viewer/**", "reader/**", "vocals/*.py", ".github/workflows/desktop.yml"]
+    paths: ["desktop/**", "app/**", "viewer/**", "reader/**", "vocals/*.py", "vocals/host/**", ".github/workflows/desktop.yml"]
 permissions:
   contents: read
 concurrency:
@@ -11,16 +11,18 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq nsis
       - run: npm ci && npx vite build
         working-directory: app
         env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1 }
-      - run: python3 desktop/build.py app/dist "Quartet Theory Setup.exe"
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: python desktop/build.py app/dist "Quartet Theory Setup.exe"
       - uses: actions/upload-artifact@v4
-        with: { name: installer, path: "Quartet Theory Setup.exe" }
+        with: { name: installer, path: "Quartet Theory Setup.exe", retention-days: 1 }  # only for the next job, not for people
   use:
     needs: build
     runs-on: windows-latest
@@ -34,10 +36,15 @@ jobs:
       - name: Install with the mouse, and let the last page start the app
         shell: powershell
         run: |
-          $setup = Start-Process "./Quartet Theory Setup.exe" -PassThru
-          $went = desktop/test/screen.ps1 -Do installer -Text $setup.Id | ConvertFrom-Json
-          if (-not $went.ended) { throw "The installer did not close by itself." }
-          Write-Host "The installer closed after $($went.seconds) s."
+          foreach ($last in "stay", "start") {  # without the check mark on the last page, then with it
+            $setup = Start-Process "./Quartet Theory Setup.exe" -PassThru
+            $went = desktop/test/screen.ps1 -Do installer -Text $setup.Id -Button $last | ConvertFrom-Json
+            if (-not $went.ended) { throw "The installer did not close by itself." }
+            Write-Host "The installer closed after $($went.seconds) s, $($went.afterFinish) s after its last page came ($last)."
+            Start-Sleep 5
+            $started = [bool](Get-Process Barbershop -ErrorAction SilentlyContinue)
+            if ($started -ne ($last -eq "start")) { throw "With '$last' on the last page, it is wrong that the app runs: $started." }
+          }
           for ($i = 0; $i -lt 24; $i++) {
             Start-Sleep 5
             $app = Get-Process Barbershop -ErrorAction SilentlyContinue
@@ -57,16 +64,83 @@ jobs:
           Get-ChildItem "$env:LOCALAPPDATA/Programs/Barbershop Chords"
           if (-not (Test-Path "$menu/Quartet Theory.lnk")) { throw "There is no entry in the Start menu." }
           if (Test-Path "$menu/Barbershop Chords.lnk") { throw "The old name is still in the Start menu." }
+      - name: Update an older version, also while something still uses it
+        shell: powershell
+        run: |
+          $folder = "$env:LOCALAPPDATA/Programs/Barbershop Chords"
+          $new = Get-Content "$folder/app/build.txt"
+          function Install { (Start-Process "./Quartet Theory Setup.exe" -ArgumentList "/S" -Wait -PassThru).ExitCode }
+          function Set-Old {
+            Set-Content "$folder/app/build.txt" "an older version"
+            Set-Content "$folder/app/dist/index.html" "an older page"
+            Set-Content "$folder/app/only in the older version.txt" "old"
+          }
+          # A file that a program holds on to: the installer must not end as if all went well.
+          Set-Old
+          $open = [IO.File]::Open("$folder/vocals/service.py", "Open", "Read", "Read")
+          $code = Install
+          $open.Close()
+          Write-Host "With a file in use, the installer gave $code."
+          if ($code -eq 0) { throw "The installer did not notice that a file was in use." }
+          if ((Install) -ne 0) { throw "Running the installer again did not work." }
+          # A file that another program only looks at, as a virus scanner does, must not stop the update.
+          Set-Old
+          $open = [IO.File]::Open("$folder/vocals/service.py", "Open", "Read", "ReadWrite, Delete")
+          $code = Install
+          $open.Close()
+          Write-Host "With a file being looked at, the installer gave $code."
+          if ($code -ne 0) { throw "A program that only looked at a file stopped the update." }
+          Set-Old
+          Remove-Item "$folder/Barbershop.exe"  # as after a virus scanner took it
+          $tools = "$env:LOCALAPPDATA/BarbershopReader/tools"  # what older versions downloaded
+          New-Item -ItemType Directory "$tools/env" -Force | Out-Null
+          Set-Content "$tools/env/old part.txt" "old"
+          $code = Install
+          if (Test-Path $tools) { throw "The parts that older versions downloaded are still there." }
+          if ($code -ne 0) { throw "The update did not work." }
+          if (-not (Test-Path "$folder/Barbershop.exe")) { throw "The program that was missing did not come back." }
+          if ((Get-Content "$folder/app/build.txt") -ne $new) { throw "The older version is still there." }
+          if (Test-Path "$folder/app/only in the older version.txt") { throw "A file of the older version is still there." }
       - name: Let the test reach the page in the window
         shell: powershell
         run: |  # WebView2 takes this from an administrator's policy only, because programs on this PC run as administrator
           $key = "HKLM:/SOFTWARE/Policies/Microsoft/Edge/WebView2/AdditionalBrowserArguments"
           New-Item $key -Force | Out-Null
           New-ItemProperty $key -Name "Barbershop.exe" -Value "--remote-debugging-port=9333" | Out-Null
-      - name: Use the app
+      - name: Use the app, without the internet
         shell: pwsh
         working-directory: app
-        run: node ../desktop/test/window.mjs "$env:LOCALAPPDATA/Programs/Barbershop Chords/Barbershop.exe" ../results
+        run: |
+          # The app must not need anything from outside. The rule holds for the Python it brings, which does all the work.
+          $python = "$env:LOCALAPPDATA/Programs/Barbershop Chords/python/python.exe"
+          New-NetFirewallRule -DisplayName "No internet" -Direction Outbound -Program (Resolve-Path $python).Path -RemoteAddress Internet -Action Block | Out-Null
+          & $python -c "import urllib.request; urllib.request.urlopen('https://pypi.org', timeout=10)" 2>$null
+          if ($LASTEXITCODE -eq 0) { throw "The app can still reach the internet, so this would test nothing." }
+          node ../desktop/test/window.mjs "$env:LOCALAPPDATA/Programs/Barbershop Chords/Barbershop.exe" ../results
+          $code = $LASTEXITCODE
+          Remove-NetFirewallRule -DisplayName "No internet"
+          if (Test-Path "$env:LOCALAPPDATA/BarbershopReader/tools") { throw "The app still installed parts of its own." }
+          exit $code
+      - name: Start after a virus scanner took Python, then install again
+        shell: powershell
+        run: |
+          Get-Process Barbershop -ErrorAction SilentlyContinue | ForEach-Object { $_.CloseMainWindow() | Out-Null; $_.WaitForExit(20000) | Out-Null }
+          $python = "$env:LOCALAPPDATA/Programs/Barbershop Chords/python/python.exe"
+          for ($i = 0; $i -lt 40 -and (Test-Path $python); $i++) { Remove-Item $python -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 500 }
+          if (Test-Path $python) { throw "Python could not be removed for this test." }
+          Push-Location app
+          node ../desktop/test/missing.mjs "$env:LOCALAPPDATA/Programs/Barbershop Chords/Barbershop.exe"
+          $code = $LASTEXITCODE
+          Pop-Location
+          Get-Process Barbershop -ErrorAction SilentlyContinue | ForEach-Object { $_.CloseMainWindow() | Out-Null; $_.WaitForExit(20000) | Out-Null }
+          if ($code -ne 0) { throw "The app did not say what is missing." }
+          $code = (Start-Process "./Quartet Theory Setup.exe" -ArgumentList "/S" -Wait -PassThru).ExitCode
+          if ($code -ne 0 -or -not (Test-Path $python)) { throw "Installing again did not bring Python back." }
+      - name: Sing with a stand-in for the Synthesizer V plugin
+        shell: powershell
+        run: |
+          desktop/test/plugin.ps1 "$env:LOCALAPPDATA/Programs/Barbershop Chords/Barbershop.exe"
+          Get-Process Barbershop -ErrorAction SilentlyContinue | ForEach-Object { $_.CloseMainWindow() | Out-Null; $_.WaitForExit(20000) | Out-Null }
       - name: Install over it, then uninstall
         shell: powershell
         run: |

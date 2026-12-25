@@ -64,14 +64,22 @@ switch ($Do) {
         (Get-Process Barbershop).CloseMainWindow() | Out-Null
         '{}'
     }
-    "installer" {  # goes through its pages with the button that is Next, Install and Finish in turn; the last one starts the app
+    "installer" {  # goes through its pages with the button that is Next, Install and Finish in turn. The last one starts the app, unless -Button is "stay"
         $setup = Get-Process -Id ([int]$Text)
-        for ($i = 0; $i -lt 60 -and -not $setup.HasExited; $i++) {
+        $finish = $null
+        for ($i = 0; $i -lt 90 -and -not $setup.HasExited; $i++) {
             $setup.Refresh()
+            if (-not $finish -and $setup.MainWindowHandle -ne 0) {
+                $run = Find $AE::RootElement $AE::NameProperty "Start Quartet Theory" "Button"
+                if ($run) {
+                    if ($Button -eq "stay") { [Native]::SendMessageW($run.Current.NativeWindowHandle, 0x00F1, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null }  # takes the check mark away
+                    $finish = Get-Date
+                }
+            }
             if ($setup.MainWindowHandle -ne 0) { [Native]::PostMessageW($setup.MainWindowHandle, 0x0111, [IntPtr]1, [IntPtr]::Zero) | Out-Null }
             Start-Sleep -Seconds 1
         }
-        ConvertTo-Json -Compress @{ ended = $setup.HasExited; seconds = $i }
+        ConvertTo-Json -Compress @{ ended = $setup.HasExited; seconds = $i; afterFinish = if ($finish) { [math]::Round(((Get-Date) - $finish).TotalSeconds, 1) } }
     }
     "picture" {
         $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds

@@ -3,6 +3,7 @@
 It works in the folder Barbershop in the user folder. `app/serve.py` puts it at /api/vocals on the app's own address."""
 import hashlib
 import json
+import math
 import os
 import re
 import secrets
@@ -20,11 +21,14 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from add_tracks import FOLDER, NAMES, SOUNDS, Refused, add  # noqa: E402
 from build_song import build  # noqa: E402
-from find_studio import find_program, find_studio  # noqa: E402
+from find_studio import find_program, find_studio, installed_voices, own_voices, remembered_projects  # noqa: E402
 from learning_tracks import PARTS, file_name as safe, make_tracks, recipes  # noqa: E402
+from library import SOUNDS as PLAYABLE, Library, Refusal  # noqa: E402
+from sing_with_plugin import Failed, song_length, ready as plugin_ready, sing_all  # noqa: E402
 from write_project import write_project  # noqa: E402
 
-CONTRACT = "0.14"
+CONTRACT = "0.20"
+PIPE = "vocals/pitch-pipe.mp3"  # in the project that the app sends for the learning tracks
 LOOK_AGAIN = 20  # seconds, since someone may install Synthesizer V while the app is open
 SCRIPT = HERE / "synthv/barbershop-sing.lua"
 SCRIPT_VERSION = int(re.search(r"^local VERSION = (\d+)", SCRIPT.read_text(encoding="utf-8"), re.M)[1])
@@ -33,6 +37,29 @@ PATHS = {".mp3": "audio/mpeg", ".json": "application/json"}
 MAX_MEGABYTES = 300
 SETTLED, SETTLED_AGAIN = 3, 10  # seconds that the files must stay as they are. Longer when only some of them are new
 SINGER = re.compile(rf"(?<![a-z])({'|'.join(NAMES.values())})(?![a-z])", re.I)
+
+
+class Pace:
+    """How far a part is that the plugin sings. The plugin does not say, so this goes by the time that the part before it took,
+    also in an earlier song, for each second of music. Near the end it slows down, so that the bar never has to stop or go back."""
+    FIRST = 1.5  # what the first song took on one computer, for one that has not sung yet
+
+    def __init__(self, file, length):
+        self.file, self.length, self.began = file, max(length, 1), None
+        known = (read_json(file) or {}).get("pace")
+        self.pace = known if isinstance(known, (int, float)) and known > 0 else self.FIRST
+
+    def start(self): self.began = time.monotonic()
+
+    def finished(self):
+        self.pace = max(time.monotonic() - self.began, .1) / self.length
+        try: self.file.write_text(json.dumps(dict(pace=round(self.pace, 3))), encoding="utf-8")
+        except OSError: pass  # only an estimate
+
+    def share(self):
+        if self.began is None: return 0
+        part = (time.monotonic() - self.began) / (self.pace * self.length)
+        return int(100 * (part if part < .8 else .98 - .18 * math.exp(-(part - .8) / .18)))
 
 
 class Problem(Exception):
@@ -52,7 +79,7 @@ def show(path):
 def open_project(path):
     """Open a project in Synthesizer V Studio 2 itself. An older version beside it could own the file type."""
     program = find_program() if os.name == "nt" else None
-    if program: subprocess.Popen([str(program), str(path)])
+    if program: subprocess.Popen([str(program), str(path)], cwd=Path(program).parent)  # it stays open, and must not keep the app's folder in use
     else: show(path)
 
 
@@ -93,24 +120,27 @@ def read_json(path):
 class Vocals:
     """One song at a time is with Synthesizer V, because the script reads one song file."""
 
-    def __init__(self, home=None, find=find_studio, opener=show, pause=1.0, project_opener=None):
+    def __init__(self, home=None, find=find_studio, opener=show, pause=1.0, project_opener=None, installed_voices=installed_voices, remembered=remembered_projects, own_voices=own_voices):
         self.home = Path(home or Path.home() / "Barbershop")
-        self.exports, self.learning, self.starter = self.home / "Exports", self.home / "Learning tracks", self.home / "Starter.svp"
+        self.exports, self.starter = self.home / "Exports", self.home / "Starter.svp"
         self.private = self.home / "App data"  # the song that was sent, and its finished tracks
+        self.library = Library(self.private, self.home / "Learning tracks")
         self.find_studio, self.opener, self.pause = find, opener, pause
+        self.installed_voices, self.remembered, self.own_voices, self.voices_seen, self.there = installed_voices, remembered, own_voices, float("-inf"), []
         self.project_opener = project_opener or (open_project if opener is show else opener)
         self.known = (None, 0.0)
         self.lock, self.seen = threading.RLock(), (None, 0.0)
         kept = read_json(self.private / "handoff.json")
-        self.handoff = kept if isinstance(kept, dict) and kept.get("contractVersion") in ("0.9", "0.13", CONTRACT) and (self.private / "song.json").exists() else None
+        self.handoff = kept if isinstance(kept, dict) and kept.get("contractVersion") in ("0.9", "0.13", "0.14", "0.17", "0.18", "0.19", CONTRACT) and (self.private / "song.json").exists() else None
         if self.handoff:  # the app was closed while it was mixing
             self.handoff["contractVersion"] = CONTRACT
             if self.handoff["state"] == "mixing": self.handoff.update(state="waiting", tried=None)
+            self.handoff.pop("singing", None)
         self.making = None  # the learning tracks that were asked for last
         kept = read_json(self.private / "voices.json")
         self.voices = kept if isinstance(kept, dict) else {}
-        for field in ("known", "chosen", "read"): self.voices.setdefault(field, {})
-        for left in self.private.glob("learning-*"): shutil.rmtree(left, ignore_errors=True)
+        for field in ("known", "chosen", "read", "others"): self.voices.setdefault(field, {})
+        for left in [*self.private.glob("learning-*"), *self.private.glob("singing-*")]: shutil.rmtree(left, ignore_errors=True)
         threading.Thread(target=self.watch, daemon=True).start()
 
     def keep(self):
@@ -118,6 +148,9 @@ class Vocals:
         draft = self.private / "handoff.part"
         draft.write_text(json.dumps(self.handoff, indent=1), encoding="utf-8")
         replace(draft, self.private / "handoff.json")
+
+    @property
+    def learning(self): return self.library.folder
 
     # The program and the script
 
@@ -140,12 +173,12 @@ class Vocals:
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(SCRIPT, target)
 
-    def learned(self, title):
+    def learned(self, title, song=""):
         """The learning tracks of a song: the ones being made, or all that were made earlier. None when there are none."""
         with self.lock:
             if self.making and title and safe(self.making["title"]) == safe(title) and self.making["state"] != "done":
                 return {k: v for k, v in self.making.items() if k != "title"}
-        folder = self.learning / safe(title)
+        folder = self.library.folder_for(title, song)
         count = len(list(folder.glob("*.mp3"))) if title and folder.is_dir() else 0
         return dict(state="done", folder=str(folder), count=count) if count >= len(recipes()) else None
 
@@ -166,9 +199,14 @@ class Vocals:
         return len(found)
 
     def look_for_voices(self):
-        """Read the projects in the app's own folder that are new or have changed. Synthesizer V has no list of its voices to ask for."""
+        """Learns the voices in the projects in the app's own folder, and in those that the synthesizer remembers, when they are new or have changed."""
         news = False
         with self.lock:
+            if time.monotonic() - self.voices_seen > LOOK_AGAIN:
+                self.voices_seen = time.monotonic()
+                self.there = self.installed_voices()
+                news = self.look_in_remembered()
+                news = self.look_in_account() or news
             for path in [*([self.starter] if self.starter.exists() else []), *sorted(self.home.glob("Songs/*.svp"))]:
                 try: facts = path.stat()
                 except OSError: continue
@@ -178,6 +216,34 @@ class Vocals:
                 try: self.learn_voices(read_json(path))
                 except (AttributeError, KeyError, TypeError): pass  # not a project, or one of a kind that this does not know
             if news: self.keep_voices()
+
+    def look_in_remembered(self):
+        """The person may have used voices there that are gone, so only versions that are installed count. Returns whether anything is new."""
+        news, versions = False, set().union(*self.there)
+        for path in self.remembered():
+            try:
+                facts = path.stat()
+                stamp = [facts.st_size, facts.st_mtime_ns, sorted(versions)]
+                if self.voices["read"].get(f"remembered {path}") == stamp: continue
+                self.voices["read"][f"remembered {path}"], news = stamp, True
+                found = voices_in(read_json(path)).values()
+            except (OSError, AttributeError, KeyError, TypeError): continue
+            for voice in found:
+                if str(voice.get("version")) not in versions: continue
+                if voice.get("language") != "english": self.voices["others"][voice["name"]] = voice.get("language", "")
+                elif int(voice["version"]) > int(self.voices["known"].get(voice["name"], {}).get("version") or 0): self.voices["known"][voice["name"]] = voice
+        return news
+
+    def look_in_account(self):
+        """Learns the voices that Synthesizer V lists as the person's own. Returns whether anything is new."""
+        if not self.there: return False
+        news, version = False, max(set().union(*self.there), key=int)  # Synthesizer V takes the version that is there when another one is asked for
+        for name, languages in self.own_voices():
+            if name in self.voices["known"] or name in self.voices["others"] or not languages: continue
+            news = True
+            if "english" not in languages: self.voices["others"][name] = languages[0]
+            else: self.voices["known"][name] = dict(name=name, language="english", languageOverride="", backendType="SVR3" if int(version) >= 200 else "SVR2AI", version=version)
+        return news
 
     def choose_voices(self, wanted):
         """`wanted` holds the name of a known voice for some singers."""
@@ -193,11 +259,16 @@ class Vocals:
         if not count: raise Problem(422, "no-voices", "No track in this project has a voice yet. Choose a voice for a track in Synthesizer V, save the project, and add it again.")
         with self.lock: self.keep_voices()
 
-    def write(self, h):
-        """The project of the song that was sent, with the chosen voices. Changes made by hand are never lost."""
+    def cast(self, h):
+        """The chosen voice of each singer. Refuses when one has none."""
         chosen = {v: self.voices["known"].get(self.voices["chosen"].get(v)) for v in h["voices"]}
         without = [NAMES.get(v, v) for v, voice in chosen.items() if not voice]
         if without: raise Problem(422, "no-voices", f"Choose a voice for {' and '.join(without)} first.")
+        return chosen
+
+    def write(self, h):
+        """The project of the song that was sent, with the chosen voices. Changes made by hand are never lost."""
+        chosen = self.cast(h)
         path, made = self.home / "Songs" / f"{safe(h['title'])}.svp", h.get("project") or {}
         key = [h["id"], {v: voice["name"] for v, voice in chosen.items()}]
         if path.exists() and made.get("key") == key: return path
@@ -220,20 +291,23 @@ class Vocals:
         self.keep()
         return path
 
-    def about(self, title=""):
+    def about(self, title="", song=""):
         self.look_for_voices()
         studio, receipt, copies = self.studio(), read_json(self.home / "received.json") or {}, self.installed()
         new = SCRIPT.read_bytes()
         script = "missing" if not copies or any(c.read_bytes() != new for c in copies) else "ready" if receipt.get("script") == SCRIPT_VERSION else "installed"
-        learned = self.learned(title)
-        more = {"version": studio["version"], "problem": studio["problem"], "scriptsFolder": studio["scripts"] and str(studio["scripts"])}
+        learned = self.learned(title, song)
+        more = {"version": studio["version"], "problem": studio["problem"], "scriptsFolder": studio["scripts"] and str(studio["scripts"]), "plugin": not studio["problem"] and plugin_ready()}
         return dict(contractVersion=CONTRACT, synthesizer=dict(found=studio["found"], script=script, **{k: v for k, v in more.items() if v}),
                     folders=dict(exports=str(self.exports), learning=str(self.learning), starter=str(self.starter)), hasStarter=self.starter.exists(),
-                    voices=dict(known=sorted(self.voices["known"], key=str.casefold), chosen={k: v for k, v in self.voices["chosen"].items() if v in self.voices["known"]}),
+                    voices=dict(known=sorted(self.voices["known"], key=str.casefold), chosen={k: v for k, v in self.voices["chosen"].items() if v in self.voices["known"]},
+                                installed=len(self.there), others=sorted(set(self.voices["others"]) - set(self.voices["known"]), key=str.casefold)),
                     **({"learning": learned} if learned else {}), **({"handoff": self.public()} if self.handoff else {}))
 
     def set_up(self):
-        for folder in (self.home, self.exports, self.learning): folder.mkdir(parents=True, exist_ok=True)
+        for folder in (self.home, self.exports): folder.mkdir(parents=True, exist_ok=True)
+        try: self.learning.mkdir(parents=True, exist_ok=True)
+        except OSError: pass  # on a drive that is not there now, and not needed for singing
         try: self.install()
         except OSError as e: raise Problem(500, "internal", f"The script could not be put into the scripts folder of Synthesizer V: {e.strerror or e}.")
         return self.about()
@@ -242,7 +316,8 @@ class Vocals:
 
     def public(self):
         h, receipt = self.handoff, read_json(self.home / "received.json") or {}
-        out = {k: h[k] for k in ("contractVersion", "id", "title", "scoreSha256", "state", "voices", "found", "remarks", "revision", "problem") if k in h}
+        out = {k: h[k] for k in ("contractVersion", "id", "title", "scoreSha256", "state", "voices", "found", "remarks", "revision", "problem", "singing") if k in h}
+        if (now := h.get("singing") or {}).get("state") == "singing": out["singing"] = now | dict(share=self.pace.share())
         # Synthesizer V may have run an older song file, or the script from before receipts, so tracks also count as an arrival.
         return out | dict(received=receipt.get("code") == h["code"] or bool(h.get("project")) or h["state"] in ("mixing", "done"))
 
@@ -273,6 +348,51 @@ class Vocals:
                 replace(self.home / "song.part", self.home / "song.json")
                 return self.public()
         finally: shutil.rmtree(work, ignore_errors=True)
+
+    # Singing with the plugin
+
+    def sing(self, h):
+        """Start singing the song that was sent. The recordings go where exports go, so the rest is the same as for those."""
+        with self.lock:
+            if (h.get("singing") or {}).get("state") == "singing": raise Problem(409, "busy", "This song is being sung already.")
+            if self.studio()["problem"] or not plugin_ready(): raise Problem(422, "no-plugin", "The plugin of Synthesizer V Studio 2 was not found on this computer. Install it with the installer of Synthesizer V.")
+            project = write_project(read_json(self.private / "song.json"), self.cast(h), self.exports, safe(h["title"]))
+            mine = h["singing"] = dict(state="singing", done=0, share=0, singer=h["voices"][0])
+            h.pop("problem", None)
+            self.pace = Pace(self.private / "pace.json", song_length(project))
+        threading.Thread(target=self.sing_now, args=(h, mine, project, self.pace), daemon=True).start()
+        return self.public()
+
+    def sing_now(self, h, mine, project, pace):
+        ids, work = {NAMES.get(v, v): v for v in h["voices"]}, self.private / f"singing-{secrets.token_hex(4)}"
+        stopped = lambda: self.handoff is not h or h.get("singing") is not mine
+
+        def tell(name, done):
+            with self.lock:
+                if done: pace.finished()
+                pace.start()
+                mine.update(singer=ids[name], done=done)
+        problem, remarks = None, []
+        try:
+            made, remarks = sing_all(project, safe(h["title"]), work, stopped, tell)
+            if stopped(): return
+            pace.finished()
+            self.exports.mkdir(parents=True, exist_ok=True)
+            for path in made.values():
+                os.utime(path)
+                replace(path, self.exports / path.name)
+        except Failed as why: problem = str(why)
+        except Exception:
+            traceback.print_exc()
+            problem = "The singing stopped with an error."
+        finally: shutil.rmtree(work, ignore_errors=True)
+        with self.lock:
+            if stopped(): return
+            if problem: h["singing"] = dict(state="failed", problem=problem)
+            else:
+                h.pop("singing")
+                h["remarks"] = [r for r in h["remarks"] if r not in h.get("doubts", [])] + remarks
+                h["doubts"] = remarks
 
     # Taking the tracks back
 
@@ -362,14 +482,15 @@ class Vocals:
 
     def learn(self, project, title, artist, collection):
         """Start making the learning tracks from the singing in a saved project."""
-        folder, work = self.learning / safe(title), self.private / f"learning-{secrets.token_hex(4)}"
+        song = hashlib.sha256(self.score(project)).hexdigest()
+        folder, work = self.library.folder_for(title, song), self.private / f"learning-{secrets.token_hex(4)}"
         with self.lock:
             if self.making and self.making["state"] == "making": raise Problem(409, "busy", f"The learning tracks of \"{self.making['title']}\" are still being made. Try again when they are ready.")
             mine = self.making = dict(title=title, state="making", folder=str(folder), count=0)
         try:
             with zipfile.ZipFile(project) as z:
                 for name in z.namelist():
-                    if name.startswith(FOLDER) and not name.endswith("/"): z.extract(name, work)
+                    if name == PIPE or name.startswith(FOLDER) and not name.endswith("/"): z.extract(name, work)
             sung = work / FOLDER
             parts = (read_json(sung / "tracks.json") or {}).get("parts", {})
             singers = {NAMES.get(v, v): v for v in parts}
@@ -386,8 +507,15 @@ class Vocals:
             shutil.rmtree(work, ignore_errors=True)
             with self.lock: self.making = None
             raise given
-        threading.Thread(target=self.make, args=(mine, work, originals or files, starts, not originals, artist, collection), daemon=True).start()
-        return self.learned(title)
+        threading.Thread(target=self.make, args=(mine, work, originals or files, starts, not originals, artist, collection, work / PIPE if (work / PIPE).is_file() else None, song), daemon=True).start()
+        return self.learned(title, song)
+
+    @staticmethod
+    def score(project):
+        """The score as the reader wrote it. Corrections do not change it, so it tells songs apart."""
+        try:
+            with zipfile.ZipFile(project) as z: return z.read("score.musicxml")
+        except (OSError, zipfile.BadZipFile, KeyError): raise Problem(422, "no-singing", "The singing in this song could not be read. Export the four voices from Synthesizer V again.")
 
     def originals(self, sung):
         """The exports that this singing was made from, which sound a little better. None when they have changed or are gone."""
@@ -400,13 +528,13 @@ class Vocals:
         if [files[v][1] for v in h["voices"] if v in files] != h["tried"]: return None
         return {NAMES.get(v, v): f for v, (f, _) in files.items()}
 
-    def make(self, mine, work, files, starts, mixed, artist, collection):
+    def make(self, mine, work, files, starts, mixed, artist, collection, pipe, song):
         """All the tracks go into their folder together, so that it never holds only some of them."""
         def tell(count):
             with self.lock: mine["count"] = count
         folder, now = Path(mine["folder"]), dict(state="done")
         try:
-            made = make_tracks(mine["title"], files, work / "made", artist, collection, starts=starts, mixed=mixed, tell=tell)
+            made = make_tracks(mine["title"], files, work / "made", artist, collection, starts=starts, mixed=mixed, pipe=pipe, tell=tell, song=song)
             folder.mkdir(parents=True, exist_ok=True)
             for path in made: replace(path, folder / path.name)
         except PermissionError: now = dict(state="failed", problem=f"The learning tracks could not be put into {folder}. One of them may be open in a player. Close it and try again.")
@@ -418,7 +546,7 @@ class Vocals:
 
     # Opening things on the computer
 
-    def open(self, what, title=""):
+    def open(self, what, title="", song="", tracks=""):
         with self.lock: h = self.handoff
         opener = self.opener
         if what == "song":
@@ -433,7 +561,10 @@ class Vocals:
             path.parent.mkdir(parents=True, exist_ok=True)
             if not path.exists(): shutil.copyfile(self.starter, path)
         elif what == "exports": path = self.exports
-        elif what == "learning": path = Path(self.learned(title)["folder"]) if self.learned(title) else self.learning
+        elif what == "learning": path = Path(learned["folder"]) if (learned := self.learned(title, song)) else self.learning
+        elif what == "tracks":
+            try: path = self.library.place(tracks)
+            except FileNotFoundError: raise Problem(404, "not-found", "These tracks are not there any more.")
         elif what == "scripts": path = SCRIPT.parent
         else: raise Problem(404, "not-found", "There is nothing here.")
         try: opener(path)
@@ -451,12 +582,16 @@ class Vocals:
         at = urllib.parse.urlsplit(url)
         steps = [urllib.parse.unquote(s) for s in at.path.split("/")[3:]]
         ask = {k: v[0] for k, v in urllib.parse.parse_qs(at.query).items()}
+        if steps[:1] == ["library"]:
+            try: return self.about_library(method, steps[1:], ask, size, stream)
+            except Refusal as why: raise Problem(422, "not-possible", str(why))
+            except FileNotFoundError: raise Problem(404, "not-found", "This track is not there any more.")
         match method, steps:
             case "GET", []:
-                with self.lock: return 200, self.about(ask.get("title", "")), None
+                with self.lock: return 200, self.about(ask.get("title", ""), ask.get("song", "")), None
             case "POST", ["set-up"]: return 200, self.set_up(), None
             case "POST", ["open", what]:
-                self.open(what, ask.get("title", ""))
+                self.open(what, ask.get("title", ""), ask.get("song", ""), ask.get("set", ""))
                 return 204, None, None
             case "POST", ["voices"]:
                 upload = self.receive(stream, size)
@@ -479,6 +614,11 @@ class Vocals:
             case "GET", ["handoffs", given]:
                 self.find(given)
                 with self.lock: return 200, self.public(), None
+            case "POST", ["handoffs", given, "sing"]: return 202, self.sing(self.find(given)), None
+            case "POST", ["handoffs", given, "stop"]:
+                with self.lock:
+                    self.find(given).pop("singing", None)
+                    return 200, self.public(), None
             case "GET", ["handoffs", given, "tracks"]:
                 folder = self.tracks(given)
                 return 200, sorted(f.name for f in folder.iterdir()), None
@@ -495,6 +635,31 @@ class Vocals:
                 try:
                     self.exports.mkdir(parents=True, exist_ok=True)
                     replace(upload, self.exports / f"{safe(Path(name).stem)}{Path(name).suffix.lower()}")
+                finally: upload.unlink(missing_ok=True)
+                return 204, None, None
+        raise Problem(404, "not-found", "There is nothing here.")
+
+    def about_library(self, method, steps, ask, size, stream):
+        """The same for a request under /api/vocals/library."""
+        title, song = ask.get("title", ""), ask.get("song", "")
+        now = lambda: (200, dict(contractVersion=CONTRACT, **self.library.about(title, song)), None)
+        match method, steps:
+            case "GET", []: return now()
+            case "GET", ["folders"]: return 200, self.library.browse(ask.get("path", "")), None
+            case "GET", ["files", given]:
+                path = self.library.path(given)
+                return 200, path.read_bytes(), PLAYABLE[path.suffix.lower()]
+            case "POST", ["folders"]:
+                upload = self.receive(stream, size)
+                try: self.library.settle(read_json(upload))
+                finally: upload.unlink(missing_ok=True)
+                return now()
+            case "POST", ["sets", given, "yes" | "no" as said]:
+                self.library.answer(given, song, said == "yes")
+                return now()
+            case "POST", ["tracks"]:
+                upload = self.receive(stream, size)
+                try: self.library.add(upload, ask.get("fileName", ""), title or "Song", song)
                 finally: upload.unlink(missing_ok=True)
                 return 204, None, None
         raise Problem(404, "not-found", "There is nothing here.")

@@ -51,9 +51,17 @@ export const WEIGHTS = {
   minorPlagal: 0.6,
   /** A sixth chord without its fifth is only heard as one when the bass sings the root. */
   sixthNeedsRootInBass: -2,
+  /** Singers name a chord by every note in it, so one that explains them all is preferred. */
+  explainsAll: 1,
+  /** A flat sixth that steps down to the fifth, such as Bb to A over D7, decorates the seventh and makes no augmented one. */
+  flatSixthFalling: -2.5,
+  /** A complete sixth chord on another bass is usually heard as the minor seventh a third below. */
+  sixthOnOtherBass: -1,
+  /** A minor chord on its third, such as Am over C, which singers call C6. */
+  minorOnThird: -0.6,
   /** The usual barbershop ninth: no root, and the bass on the fifth. */
   rootlessNinth: 0.2,
-  sameRoot: 0.4,
+  sameRoot: 0.8,
   changeOffBeat: -0.9,
   chordInKey: 0.9,
   cadence: 0.7,
@@ -63,7 +71,7 @@ export const WEIGHTS = {
   relativeMinor: 0.15,
   endOnTonic: 2.5,
   startOnTonic: 0.5,
-  sharpness: 1.15,
+  sharpness: 1.3,
 };
 
 /** How well each chord family sits on each step of the key, by semitones above the tonic. */
@@ -97,6 +105,12 @@ export function outsideCost(n: SliceNote, s: Slice): number {
   return WEIGHTS.outside[n.ornament] + (s.onBeat && n.note.start === s.start && n.ornament !== "suspension" ? WEIGHTS.outsideOnBeat : 0);
 }
 
+/** The root as printed, or as its other notes imply. */
+function fifthsOfRoot(label: Label, s: Slice): number {
+  const n = s.notes.find((x) => toneAt(label, x.pc) && x.pc !== mod12(label.root + 8))!;
+  return pitchFifths(n.note.pitch) - toneAt(label, n.pc)!.fifths;
+}
+
 /** How well a chord explains the notes that sound, ignoring everything around them. */
 export function fit(label: Label, s: Slice): number {
   const { quality, root } = label;
@@ -118,6 +132,10 @@ export function fit(label: Label, s: Slice): number {
     if (!s.pcs.has(mod12(root + 7))) return -Infinity;
     if (s.bass.pc === mod12(root + 7)) score += WEIGHTS.rootlessNinth;
   }
+  if (!outside.size) score += WEIGHTS.explainsAll;
+  if (quality.id === "augmented-seventh" && s.notes.some((n) => n.falls && n.pc === mod12(root + 8) && pitchFifths(n.note.pitch) - fifthsOfRoot(label, s) === -4)) score += WEIGHTS.flatSixthFalling;
+  if (quality.id === "major-sixth" && matched === 4 && s.bass.pc !== root) score += WEIGHTS.sixthOnOtherBass;
+  if (quality.id === "minor" && s.bass.pc === mod12(root + 3)) score += WEIGHTS.minorOnThird;
   // The arranger's own spelling is a hint: C# E G Bb is written for a different chord than Db E G Bb.
   const inside = s.notes.flatMap((n) => { const t = toneAt(label, n.pc); return t ? [pitchFifths(n.note.pitch) - t.fifths] : []; });
   if (inside.every((f) => f === inside[0])) score += WEIGHTS.printedSpelling;
@@ -235,11 +253,13 @@ export function readHarmony(slices: Slice[], measures: Measure[], given: Given[]
   last.forEach((row, c) => row.forEach((x, k) => { if (x > last[state[0]][state[1]]) state = [c, k]; }));
   for (let i = slices.length - 1; i >= 0; i--) { path[i] = state; if (i) state = back[i][state[0]][state[1]]; }
 
-  // An augmented chord sounds the same from any of its notes. Name it for where it falls next, or else for its bass.
-  const settleAugmented = (label: Label, i: number): Label => {
+  // An augmented or diminished seventh chord sounds the same from any of its notes. Name it for where it goes next, down
+  // a fifth or up a half step, or else for its bass.
+  const SYMMETRIC = ["augmented", "diminished-seventh"];
+  const settle = (label: Label, i: number): Label => {
     const next = path.slice(i + 1).map(([c], k) => candidates[i + 1 + k][c]).find((l) => l && !(l.quality === label.quality && toneAt(l, label.root)));
     const roots = label.quality.tones.map((t) => mod12(label.root + t.semitones));
-    const root = roots.find((r) => next && (next.root === r || next.root === mod12(r + 5))) ?? roots.find((r) => r === slices[i].bass.pc) ?? label.root;
+    const root = roots.find((r) => next && (label.quality.id === "augmented" ? next.root === r || next.root === mod12(r + 5) : next.root === mod12(r + 1))) ?? roots.find((r) => r === slices[i].bass.pc) ?? label.root;
     return { ...label, root };
   };
 
@@ -252,12 +272,17 @@ export function readHarmony(slices: Slice[], measures: Measure[], given: Given[]
     const label = candidates[i][c];
     // A diminished seventh or augmented chord is the same chord from any of its notes, so those readings do not compete.
     const twin = (other: Label | null): boolean => label !== null && other?.quality === label.quality
-      && (label.quality.id === "augmented" || label.quality.id === "diminished-seventh")
+      && SYMMETRIC.includes(label.quality.id)
       && label.quality.tones.every((t) => toneAt(other, mod12(label.root + t.semitones)));
-    const confidence = candidates[i].reduce((sum, other, x) => sum + (x === c || twin(other) ? byChord[x] : 0), 0);
-    const alternatives = candidates[i].flatMap((other, x) => (other && x !== c && !twin(other) ? [{ label: other, confidence: byChord[x] }] : []))
+    // C is no rival to C7 when the seventh is sung, nor Daug7 to D7 when the odd note only decorates: the root and the
+    // chord's work are the same, and the notes that differ are accounted for.
+    const settled = label !== null && slices[i].notes.every((n) => toneAt(label, n.pc) || n.ornament === "passing" || n.ornament === "neighbor" || n.ornament === "suspension");
+    const partOf = (other: Label | null): boolean => settled && other?.root === label.root;
+    const agrees = (other: Label | null): boolean => twin(other) || partOf(other);
+    const confidence = candidates[i].reduce((sum, other, x) => sum + (x === c || agrees(other) ? byChord[x] : 0), 0);
+    const alternatives = candidates[i].flatMap((other, x) => (other && x !== c && !agrees(other) ? [{ label: other, confidence: byChord[x] }] : []))
       .sort((a, b) => b.confidence - a.confidence);
-    const named = label?.quality.id === "augmented" && !chordGiven(i) ? settleAugmented(label, i) : label;
+    const named = label && SYMMETRIC.includes(label.quality.id) && !chordGiven(i) ? settle(label, i) : label;
     return { label: named, key: KEYS[k], confidence: Math.min(1, confidence), keyConfidence: byKey[k], alternatives };
   });
 }

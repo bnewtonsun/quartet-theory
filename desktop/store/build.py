@@ -1,4 +1,4 @@
-"""Puts together the folder that becomes the Microsoft Store version. On Windows, makeappx turns it into a package.
+"""Puts together the folder that becomes the Microsoft Store version. pack.py turns it into a package.
 
 Usage: python desktop/store/build.py <folder with the built web pages> <new folder>
 identity.json holds the name and publisher that the Store gave this app. A copy of the code without that file makes a test version.

@@ -1,5 +1,82 @@
 [
   {
+    "version": "0.15",
+    "date": "2026-12-25",
+    "title": "A comfortable key note, no false breaths, and a number on every measure",
+    "changes": [
+      "First pitch now starts from the key note where a man in that part would hum it, not from the nearest one. If the key note is F and the baritone begins on middle C, the way is a fifth up from the F in the middle of the bass clef. You can still choose the other octave.",
+      "While the app was singing a song, a list you opened in another tab could close by itself, and a word you were typing could disappear. That no longer happens.",
+      "In Mix your own, the sliders stand in the order in which you hear the voices, from the left ear to the right: bass, bari, lead, tenor.",
+      "Every measure has its number, and the numbers are half as large again, on screen and in the clean PDF. A pickup has no number, as in printed music.",
+      "Help, About has a link to the app's source code.",
+      "The scanner sometimes saw a breath mark that isn't printed, and the singers then stopped in the middle of a phrase. It now looks on the page itself for the mark. The singers also never breathe inside a word, unless you ask for it. To remove such a gap from a song you already have, sing it again.",
+      "The Sing tab finds your voices by itself, right away. It reads them from the list of your voices that Synthesizer V keeps on your PC, and from the projects you opened last there. Voices that don't sing in English are named but not offered."
+    ]
+  },
+  {
+    "version": "0.14",
+    "date": "2026-12-24",
+    "title": "First pitch, steadier singing, surer chord names",
+    "changes": [
+      "New tab, First pitch: blow the key note on a pitch pipe, E to E or A to A, and practice finding your first note. Choose your part, then one of three tabs: Straight to your note, Build the chord one singer at a time, or Back up from home, the first chord on the key note. A check box for each part chooses whether that singer gets there by interval or by do re mi.",
+      "Every learning track begins with the key note on a pitch pipe, and a pause for the breath. If the note is wrong, choose the key in First pitch before you make the tracks. Tracks that you made earlier have to be made again.",
+      "Practice in First pitch gives you a silent moment to hear each note in your head, for as long as you choose, and then plays it so that you can check. You can also hear the way to a note as an arpeggio or as a scale, in the sound you chose at the bottom of the window.",
+      "While First pitch is open, the score zooms in on the start of the song and lights the notes that sound.",
+      "Drag the border of the panel on the right to make it wider or narrower. The app remembers the width.",
+      "In First pitch you can leave your own note out of the chord and sing it yourself.",
+      "The pitch pipe plays recordings of a real E-to-E pipe. On the A-to-A pipe, the five notes above high E are made from the high E.",
+      "New tab, Tracks: it shows the learning tracks of the open song in a table, plays them, and has a slider between the left and the right channel. When you change to another track, it goes on from the same place in the song.",
+      "Mix your own in the Tracks tab, with an upright slider for each voice that you can move while it plays. It needs the four solo tracks, or the singing in the song.",
+      "The app finds the learning tracks of a song by itself, also those that others made. New tracks remember their song under any name. For other tracks the app goes by the title, and asks when it is not sure.",
+      "Settings has the folder for learning tracks, and other folders to look in. Changing them never moves or deletes a track.",
+      "The tabs have pictures with short names, so that all of them fit.",
+      "The four voices from the Synthesizer V plugin start together. Before, each part came 20 to 70 milliseconds late, one more than another. Sing a song again to get this.",
+      "The plugin's singing should be done sooner, because the app no longer waits for passes that differ only in when they start.",
+      "While the plugin sings, each singer's bar moves evenly. The app goes by how long the part before it took.",
+      "The app now settles most chord names that used to be orange with a question mark. It looks more closely at all the notes sung, the bass note, passing notes and the chord that comes next. In one song we checked, 18 orange names became 2.",
+      "The installer no longer unpacks everything twice, so a virus scanner has less to look through."
+    ]
+  },
+  {
+    "version": "0.13",
+    "date": "2026-12-24",
+    "title": "Everything in one installer",
+    "changes": [
+      "The installer now holds everything the app needs. The first start no longer downloads about 1 GB, and the app reads music without the internet from the beginning. The parts that older versions downloaded are removed.",
+      "The app now uses the official Python, signed by its makers, and no longer runs a setup script. Both may help with virus scanners that distrusted it.",
+      "The installer no longer refuses to update because another program looks at one of the old files. If a file really cannot be replaced, it names that file.",
+      "If a virus scanner has removed a part of the app, the app says which one. Before, it could show a confusing message about a log file."
+    ]
+  },
+  {
+    "version": "0.12",
+    "date": "2026-12-24",
+    "title": "Updates that say when they fail",
+    "changes": [
+      "The installer now makes sure that the old version was really replaced. If something still uses its files, it says so and changes nothing, instead of finishing as if all went well.",
+      "Once everything is installed, the desktop app starts without running a setup script first."
+    ]
+  },
+  {
+    "version": "0.11",
+    "date": "2026-12-24",
+    "title": "The plugin finishes its songs",
+    "changes": [
+      "The Synthesizer V plugin no longer sings the same part over and over until the app gives up. The app now takes the singing as soon as it is complete.",
+      "Each singer has a progress bar of their own that fills once.",
+      "If a note stays silent, the singing is kept, and the Sing tab says where to listen, under \"About how it is sung\"."
+    ]
+  },
+  {
+    "version": "0.10",
+    "date": "2026-12-24",
+    "title": "Singing without leaving the app",
+    "changes": [
+      "New to try: under Settings, let the Synthesizer V plugin sing. The app then makes the four voices by itself, without opening the program or exporting. The other way stays, and is still the one that is set.",
+      "The app looks for the English voices you have installed in Synthesizer V and offers them for each part. If one is missing, add a project that uses it."
+    ]
+  },
+  {
     "version": "0.9",
     "date": "2026-12-24",
     "title": "Quartet Theory",

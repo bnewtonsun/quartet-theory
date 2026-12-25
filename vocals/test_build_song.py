@@ -16,7 +16,7 @@ PITCH = {"T": "E4", "L": "C4", "R": "G3", "B": "C3"}
 
 def measure_xml(measure, voice, number, bar, counter):
     """'2:all 1 1:day/end/fermata' is a half note with a word, a quarter without one, and one with extra marks. 'r1' is a rest.
-    '1:day|night' has a word for each of two verses."""
+    '1:day|night' has a word for each of two verses, and '1:in|ti-' the beginning of a word in the second."""
     out = ""
     for token in bar.split():
         length, *rest = token.split("/")[0].split(":")
@@ -24,7 +24,7 @@ def measure_xml(measure, voice, number, bar, counter):
         counter[voice] = counter.get(voice, 0) + 1
         p = "F4" if "high" in extra else PITCH[voice]
         lyric = f"<lyric><syllabic>{next((x for x in extra if x in ('begin', 'middle', 'end')), 'single')}</syllabic><text>{rest[0].split("|")[0]}</text></lyric>" if rest else ""
-        lyric += "".join(f'<lyric number="{k}"><text>{word}</text></lyric>' for k, word in enumerate(rest[0].split("|")[1:], 2)) if rest else ""
+        lyric += "".join(f'<lyric number="{k}"><syllabic>{"begin" if word.endswith("-") else "single"}</syllabic><text>{word.strip("-")}</text></lyric>' for k, word in enumerate(rest[0].split("|")[1:], 2)) if rest else ""
         marks = "".join({"fermata": "<notations><fermata/></notations>", "breath": "<notations><articulations><breath-mark/></articulations></notations>",
                          "accent": "<notations><articulations><accent/></articulations></notations>", "staccato": "<notations><articulations><staccato/></articulations></notations>",
                          "slide": '<notations><slide type="start"/></notations>'}.get(x, "") for x in extra)
@@ -156,6 +156,15 @@ def test_a_breath_is_taken_together_and_can_be_moved(song):
     at = lambda m, o: {"at": dict(measureId=m, offset=o)}
     _, parts, _ = song(bars, dict(adjustments=[dict(where=at("m1", "0"), phraseEnd=False), dict(where=at("m1", "2"), phraseEnd=True)]))
     assert "gap" not in parts["L"][0] and parts["L"][1]["phraseEnd"] == "breath" and parts["L"][1]["gap"] == .3
+
+
+def test_a_breath_mark_inside_a_word_is_not_followed(song):
+    for bar in ("2:ti/begin/breath 2:dings/end", "1:glo/begin 1/breath 2:ry/end", "2:in|ti-/breath 2:re|dings"):
+        _, parts, _ = song({"L": [bar, "4:now"]})
+        assert all("gap" not in n for v in parts.values() for n in v), bar
+    wish = dict(adjustments=[dict(where={"at": dict(measureId="m1", offset="0")}, phraseEnd=True)])
+    _, parts, _ = song({"L": ["2:ti/begin/breath 2:dings/end", "4:now"]}, wish)
+    assert parts["L"][0]["gap"] == .3, "a person can still ask for it"
 
 
 def test_repeats_and_endings_are_written_out(song):

@@ -1,7 +1,7 @@
 /** Sends a song to the real vocals service, sings it with a stand-in for Synthesizer V, and plays what comes back. */
 import assert from "node:assert/strict";
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
@@ -44,7 +44,7 @@ test("without Synthesizer V nothing about singing is shown, and the settings say
   await stop();
   await start();
   const page = await opened(example);
-  assert.deepEqual((await page.locator(".tabs button").allTextContents()).map((t) => t.replace(/ \(.*/, "")), ["Chord", "Check notes"]);
+  assert.deepEqual((await page.locator(".tabs button").allTextContents()).map((t) => t.replace(/^\d+/, "")), ["Chord", "Check", "First pitch", "Tracks"]);
   await page.click("text=Settings");
   assert.match(await page.locator(".ask .choice").innerText(), /was not found on this computer. Its features are hidden/);
   await page.check(".ask .choice input");
@@ -71,7 +71,13 @@ test("a song goes to Synthesizer V and comes back sung", { timeout: 180000 }, as
   await page.click("text=Send to Synthesizer V");
   await page.waitForSelector(".steps");
   assert.match(await page.locator(".panel").innerText(), /Rescan/);
+  // News from the singing must not replace a list that is in use in another tab.
+  await page.click("#tab-first");
+  await page.evaluate(() => { Object.assign(window, { list: document.getElementById("first-pause") }); });
   assert.match(studio("run"), /4 tracks with \d+ notes/);
+  await page.waitForTimeout(4000); // it asks for news every 1.5 seconds
+  assert.ok(await page.evaluate(() => (window as unknown as { list: HTMLElement }).list.isConnected), "the list in First pitch stays");
+  await page.click("#tab-sing");
   await page.waitForFunction(() => !/Rescan/.test(document.querySelector(".panel")!.textContent!) && document.querySelectorAll(".ticked").length === 2);
 
   studio("export", "TLRB");
@@ -83,15 +89,29 @@ test("a song goes to Synthesizer V and comes back sung", { timeout: 180000 }, as
   assert.notEqual(await page.locator(".where .clock").first().innerText(), "0:00");
   await page.click(".play");
   assert.ok(!readdirSync(join(home, "Barbershop/Learning tracks")).length, "learning tracks are only made when asked");
-  await page.click(".notice >> text=Make the learning tracks");
+  // A key chosen in First pitch counts, and on either pipe the tracks get a true recording of that note.
+  await page.click("#tab-first");
+  await page.selectOption("#pipe-model", "A");
+  await page.selectOption("#first-key", { label: "F major" });
+  await page.click(".top >> text=Learning tracks");
   await page.fill("#collection", "Test Chorus");
+  assert.match(await page.locator("dialog").innerText(), /Each track begins with the key note, F, on a pitch pipe/);
+  await page.evaluate(() => {  // a file that a page sends cannot be read from outside
+    const w = window as unknown as { asked: number[] }, send = window.fetch;
+    window.fetch = async (to, options) => { if (String(to).includes("/learning?")) { w.asked = [...new Uint8Array(await (options!.body as Blob).arrayBuffer())]; window.fetch = send; } return send(to, options); };
+  });
   await page.click("dialog >> text=Make the 17 learning tracks");
   await page.waitForSelector("dialog progress");
   if (process.env.KEEP) { await page.waitForTimeout(3000); await page.screenshot({ path: join(process.env.KEEP, "making.png") }); }
   await page.click("dialog >> text=Close");
-  await page.waitForSelector(".notice >> text=All 17 learning tracks of this song are ready", { timeout: 90000 });
-  assert.ok(await page.locator(".notice >> text=Open their folder").isVisible());
+  await page.waitForSelector(".notice >> text=The learning tracks of this song are ready", { timeout: 90000 });
+  const asked = unzipSync(Uint8Array.from(await page.evaluate(() => (window as unknown as { asked: number[] }).asked)));
+  assert.ok(Buffer.from(asked["vocals/pitch-pipe.mp3"]).equals(readFileSync(new URL("../../viewer/assets/pipe/65.mp3", import.meta.url))), "the recording of F");
+  await page.click(".notice >> text=Listen to them");
+  assert.equal(await page.locator(".grid .cell").count(), 16);
+  await page.click("#tab-sing");
   assert.equal(readdirSync(join(home, "Barbershop/Learning tracks/Aura Lee")).length, 17);
+  if (process.env.KEEP) cpSync(join(home, "Barbershop/Learning tracks/Aura Lee"), join(process.env.KEEP, "tracks"), { recursive: true });
 
   await page.click(".actions >> text=Save");
   const [file] = await Promise.all([page.waitForEvent("download"), page.click('#save-menu button:has-text("project")')]);
@@ -166,6 +186,31 @@ test("the app writes the project itself once it knows the voices", { timeout: 18
   await page.waitForSelector(".steps >> text=Run the script");
   await page.click("text=Let the app write it");
   await page.waitForSelector("#voice-T");
+  await page.close();
+  assert.deepEqual(problems, []);
+});
+
+test("the plugin sings by itself when it is chosen in the settings", { timeout: 300000, skip: !(process.env.SINGING_HOST && process.env.SINGING_PLUGIN) && "the audio host and the stand-in plugin are not built" }, async () => {
+  for (const f of readdirSync(join(home, "Barbershop/Exports"))) rmSync(join(home, "Barbershop/Exports", f));
+  const page = await opened(example);
+  await page.click("text=Settings");
+  await page.check("text=By the Synthesizer V plugin");
+  if (process.env.KEEP) await page.screenshot({ path: join(process.env.KEEP, "who.png") });
+  await page.click(".ask >> text=Done");
+  await page.click("#tab-sing");
+  await page.click("text=Send the song again");
+  await page.fill("#sing-tempo", "160");
+  await page.click("text=Send to Synthesizer V");
+  assert.equal(await page.inputValue("#voice-R"), "Liam", "the voices are remembered");
+  await page.click(".steps >> text=Sing this song");
+  await page.waitForSelector(".steps progress");
+  assert.equal(await page.locator(".singers progress").count(), 4, "one bar for each singer");
+  await page.click(".steps >> text=Stop");
+  await page.click(".steps >> text=Sing this song");
+  await page.waitForSelector("text=part 2 of 4", { timeout: 120000 });
+  if (process.env.KEEP) await page.screenshot({ path: join(process.env.KEEP, "singing.png") });
+  await page.waitForFunction(() => (document.getElementById("instrument") as HTMLSelectElement).value === "tracks", undefined, { timeout: 200000 });
+  assert.equal(await page.locator("#tempo").inputValue(), "160");
   await page.close();
   assert.deepEqual(problems, []);
 });
