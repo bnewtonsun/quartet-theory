@@ -1,7 +1,7 @@
 [
   {
     "version": "0.13",
-    "date": null,
+    "date": "2026-12-24",
     "title": "Everything in one installer",
     "changes": [
       "The installer now holds everything the app needs. The first start no longer downloads about 1 GB, and the app reads music without the internet from the beginning. The parts that older versions downloaded are removed.",
