@@ -1,0 +1,31 @@
+name: Compare packages
+on: push
+permissions: { contents: read }
+jobs:
+  compare:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          Push-Location app; npm ci; npx vite build; Pop-Location
+          python desktop/store/build.py app/dist C:/package
+          $kit = Get-ChildItem "C:/Program Files (x86)/Windows Kits/10/bin/10.*/x64/makeappx.exe" | Sort-Object FullName | Select-Object -Last 1
+          python desktop/store/pack.py C:/package C:/ours.msix
+          & $kit pack /d C:/package /p C:/theirs.msix /nc /o | Select-Object -Last 5
+          python compare.py
+          New-Item -ItemType Directory C:/half | Out-Null
+          foreach ($part in "python/Lib/site-packages/homr", "python/Lib/site-packages/numpy", "python/Lib/site-packages/cv2", "python/Lib/site-packages/imageio_ffmpeg", "python/Lib/site-packages/pypdfium2-5.16.0.dist-info", "python/DLLs", "python/Lib/encodings") {
+            Remove-Item C:/half -Recurse -Force; New-Item -ItemType Directory "C:/half/part" | Out-Null
+            Copy-Item C:/package/AppxManifest.xml C:/half; Copy-Item C:/package/Barbershop.exe C:/half; Copy-Item C:/package/store C:/half -Recurse
+            Copy-Item "C:/package/$part" C:/half/part -Recurse
+            Remove-Item C:/half.msix -ErrorAction SilentlyContinue
+            python desktop/store/pack.py C:/half C:/half.msix
+            "PART $part"
+            & $kit unpack /p C:/half.msix /d C:/halfout /o | Select-Object -Last 1
+          }
+          exit 0
