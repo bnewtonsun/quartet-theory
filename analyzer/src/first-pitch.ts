@@ -20,7 +20,9 @@ export interface Route extends Leap { walk: { pitch: string; syllable: string }[
 
 export interface Singer {
   voice: string;
+  /** The first note, and its id in the score. */
   first: string;
+  noteId: string;
   /** Whether this singer begins with the first full chord. */
   enters: "with" | "before" | "after";
   /** The nearer way first. A single way when the note is the key note. */
@@ -28,7 +30,10 @@ export interface Singer {
 }
 
 /** A chord built up one singer at a time, as in a bell chord. */
-export interface Build { chordId: string; name: string; measureId: string; steps: { voice: string; pitch: string; degree: string; how: string }[] }
+export interface Build { chordId: string; name: string; measureId: string; steps: Step[] }
+
+/** `way` leads from the note this singer listens to. Its walk starts in the singer's own octave, so it never spans more than one. */
+export interface Step { voice: string; noteId: string; pitch: string; degree: string; how: string; way: Route }
 
 export interface FirstPitch {
   key: Key;
@@ -37,7 +42,7 @@ export interface FirstPitch {
   /** The first plain chord on the key note, and the way back from it to the first chord. Null when the song has none. */
   home: (Build & {
     /** The chords from the home chord back to the first one. It has one entry when the song starts at home. */
-    back: { chordId: string; name: string; pitches: Record<string, string> }[];
+    back: { chordId: string; name: string; pitches: Record<string, string>; noteIds: Record<string, string>; syllables: Record<string, string>; /** From the chord before in this list. */ moves: Record<string, Leap> }[];
   }) | null;
 }
 
@@ -95,9 +100,17 @@ function walk(from: Pitch, to: Pitch, doFifths: number): Route["walk"] {
   return path.map((p) => ({ pitch: pitchName(p), syllable: syllable(p, doFifths) }));
 }
 
+const doOf = (key: Key): number => pitchFifths(parse(`${key.tonic}4`)) - (DO[key.mode] ?? 0);
+
+/** The way to a note from one that another singer holds. */
+function routeFrom(from: Pitch, to: Pitch, key: Key): Route {
+  const octaves = Math.trunc((midi(to) - midi(from)) / 12);
+  return { ...leap(from, to), walk: walk({ ...from, octave: from.octave + octaves }, to, doOf(key)) };
+}
+
 /** The key note nearest below and above a note, and the way from each. */
 function routesTo(target: Pitch, key: Key): Route[] {
-  const tonic = parse(`${key.tonic}4`), doFifths = pitchFifths(tonic) - (DO[key.mode] ?? 0);
+  const tonic = parse(`${key.tonic}4`), doFifths = doOf(key);
   const below = { ...tonic, octave: tonic.octave + Math.floor((midi(target) - midi(tonic)) / 12) };
   const from = midi(below) === midi(target) ? [below] : [below, { ...below, octave: below.octave + 1 }];
   return from.map((p) => ({ ...leap(p, target), walk: walk(p, target, doFifths) })).sort((a, b) => a.semitones - b.semitones);
@@ -115,17 +128,18 @@ function build(chord: ChordEntry, key: Key, nameOf: (voice: string) => string): 
   const anchors = order.filter((m) => m === leader || m.degree === "1" && leader.degree === "1");
   const steps = order.map((m) => {
     const what = m.degree === "non-chord" ? (chord.root === null ? "" : "A note outside the chord, ") : `${DEGREES[m.degree]?.replace(/^t/, "T") ?? m.degree}, `;
-    let how: string;
+    let how: string, way: Route;
     if (m === leader) {
-      const [near] = routesTo(pitchOf(m), key);
-      how = near.direction === "same" ? "the key note itself" : place(near, "the key note");
+      [way] = routesTo(pitchOf(m), key);
+      how = way.direction === "same" ? "the key note itself" : place(way, "the key note");
     } else {
       const ready = anchors.filter((a) => order.indexOf(a) < order.indexOf(m));
       const from = ready.reduce((a, b) => (Math.abs(midi(pitchOf(b)) - midi(pitchOf(m))) < Math.abs(midi(pitchOf(a)) - midi(pitchOf(m))) ? b : a));
-      how = place(leap(pitchOf(from), pitchOf(m)), `the ${nameOf(from.voice).toLowerCase()}`);
+      way = routeFrom(pitchOf(from), pitchOf(m), key);
+      how = place(way, `the ${nameOf(from.voice).toLowerCase()}`);
     }
     const words = what + how;
-    return { voice: m.voice, pitch: m.spelled, degree: m.degree, how: `${words[0].toUpperCase()}${words.slice(1)}.` };
+    return { voice: m.voice, noteId: m.noteId, pitch: m.spelled, degree: m.degree, how: `${words[0].toUpperCase()}${words.slice(1)}.`, way };
   });
   return { chordId: chord.id, name: chord.name, measureId: chord.measureId, steps };
 }
@@ -151,7 +165,7 @@ export function firstPitch(analysis: Analysis, voices: VoiceName[] = BARBERSHOP_
     const note = chords[i].members.find((m) => m.voice === v.id)!, inChord = first.members.find((m) => m.voice === v.id);
     const enters = i > at ? "after" : inChord?.noteId === note.noteId ? "with" : "before";
     const pitch = pitchOf(enters === "with" ? inChord! : note);
-    return [{ voice: v.id, first: pitchName(pitch), enters, routes: routesTo(pitch, used) }];
+    return [{ voice: v.id, first: pitchName(pitch), noteId: note.noteId, enters, routes: routesTo(pitch, used) }];
   });
 
   const plain = used.mode in DO ? "minor" : "major", tonic = pcOf(used.tonic);
@@ -162,8 +176,12 @@ export function firstPitch(analysis: Analysis, voices: VoiceName[] = BARBERSHOP_
     for (let i = j; i >= at; i--) {
       const pitches = Object.fromEntries(chords[i].members.map((m) => [m.voice, m.spelled])), last = back.at(-1);
       // A chord that is only held or repeated is no step of its own.
-      if (last && last.name === chords[i].name && JSON.stringify(last.pitches) === JSON.stringify(pitches)) last.chordId = chords[i].id;
-      else back.push({ chordId: chords[i].id, name: chords[i].name, pitches });
+      if (last && last.name === chords[i].name && JSON.stringify(last.pitches) === JSON.stringify(pitches)) { last.chordId = chords[i].id; last.noteIds = Object.fromEntries(chords[i].members.map((m) => [m.voice, m.noteId])); }
+      else {
+        const syllables = Object.fromEntries(chords[i].members.map((m) => [m.voice, syllable(pitchOf(m), doOf(used))]));
+        const moves = Object.fromEntries(chords[i].members.filter((m) => last?.pitches[m.voice]).map((m) => [m.voice, leap(parse(last!.pitches[m.voice]), pitchOf(m))]));
+        back.push({ chordId: chords[i].id, name: chords[i].name, pitches, noteIds: Object.fromEntries(chords[i].members.map((m) => [m.voice, m.noteId])), syllables, moves });
+      }
     }
     home = { ...build(chords[j], used, nameOf), back };
   }

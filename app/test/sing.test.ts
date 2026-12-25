@@ -83,14 +83,24 @@ test("a song goes to Synthesizer V and comes back sung", { timeout: 180000 }, as
   assert.notEqual(await page.locator(".where .clock").first().innerText(), "0:00");
   await page.click(".play");
   assert.ok(!readdirSync(join(home, "Barbershop/Learning tracks")).length, "learning tracks are only made when asked");
-  await page.click(".notice >> text=Make the learning tracks");
+  // A key chosen in First pitch counts, and on either pipe the tracks get a true recording of that note.
+  await page.click("#tab-first");
+  await page.selectOption("#pipe-model", "A");
+  await page.selectOption("#first-key", { label: "F major" });
+  await page.click(".top >> text=Learning tracks");
   await page.fill("#collection", "Test Chorus");
-  assert.match(await page.locator("dialog").innerText(), /Each track begins with the key note, [A-G][♯♭]?, on a pitch pipe/);
+  assert.match(await page.locator("dialog").innerText(), /Each track begins with the key note, F, on a pitch pipe/);
+  await page.evaluate(() => {  // a file that a page sends cannot be read from outside
+    const w = window as unknown as { asked: number[] }, send = window.fetch;
+    window.fetch = async (to, options) => { if (String(to).includes("/learning?")) { w.asked = [...new Uint8Array(await (options!.body as Blob).arrayBuffer())]; window.fetch = send; } return send(to, options); };
+  });
   await page.click("dialog >> text=Make the 17 learning tracks");
   await page.waitForSelector("dialog progress");
   if (process.env.KEEP) { await page.waitForTimeout(3000); await page.screenshot({ path: join(process.env.KEEP, "making.png") }); }
   await page.click("dialog >> text=Close");
   await page.waitForSelector(".notice >> text=All 17 learning tracks of this song are ready", { timeout: 90000 });
+  const asked = unzipSync(Uint8Array.from(await page.evaluate(() => (window as unknown as { asked: number[] }).asked)));
+  assert.ok(Buffer.from(asked["vocals/pitch-pipe.mp3"]).equals(readFileSync(new URL("../../viewer/assets/pipe/65.mp3", import.meta.url))), "the recording of F");
   assert.ok(await page.locator(".notice >> text=Open their folder").isVisible());
   assert.equal(readdirSync(join(home, "Barbershop/Learning tracks/Aura Lee")).length, 17);
   if (process.env.KEEP) cpSync(join(home, "Barbershop/Learning tracks/Aura Lee"), join(process.env.KEEP, "tracks"), { recursive: true });

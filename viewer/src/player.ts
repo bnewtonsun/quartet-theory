@@ -108,12 +108,12 @@ export class Player {
     return found;
   }
 
-  /** Plays a recording of a pitch pipe, for five seconds at most. Resolves true at its end, or false when stopped. */
-  async blow({ sound, rate }: { sound: string; rate: number }): Promise<boolean> {
+  /** Plays a recording of a pitch pipe, for `seconds` at most. Resolves true at its end, or false when stopped. */
+  async blow({ sound, rate, seconds = 5 }: { sound: string; rate: number; seconds?: number }): Promise<boolean> {
     this.stop();
     const mine = this.turn, context = this.ready(), buffer = await this.load(sound, (x) => x);
     if (mine !== this.turn) return false;
-    const source = context.createBufferSource(), shape = context.createGain(), length = Math.min(5, buffer.duration / rate), start = context.currentTime;
+    const source = context.createBufferSource(), shape = context.createGain(), length = Math.min(seconds, buffer.duration / rate), start = context.currentTime;
     const samples = buffer.getChannelData(0);
     let peak = 0, power = 0;
     for (const x of samples) { peak = Math.max(peak, Math.abs(x)); power += x * x; }

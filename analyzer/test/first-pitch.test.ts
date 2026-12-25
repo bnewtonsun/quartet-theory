@@ -16,6 +16,7 @@ test("a song that starts on its home chord is built from the root, the octave, t
   assert.deepEqual(f.first.steps.map((s) => `${s.voice} ${s.pitch} ${s.how}`), [
     "B Bb2 The root, the key note itself.", "L Bb3 The root, an octave above the bass.",
     "R F3 The fifth, a perfect fourth below the lead.", "T D4 The third, a major third above the lead."]);
+  assert.deepEqual(f.first.steps.map((s) => s.way.walk.map((w) => w.syllable).join(" ")), ["do", "do", "do ti la sol", "do re mi"], "an octave is the same syllable");
   assert.equal(way(f, "T"), "a major third up: do re mi");
   assert.equal(way(f, "R"), "a perfect fourth down: do ti la sol");
   assert.equal(way(f, "R", 1), "a perfect fifth up: do re mi fa sol");
@@ -31,7 +32,15 @@ test("a song that starts elsewhere backs up from the first major chord on the ke
   assert.equal(f.first.steps[0].how, "The root, a minor third below the key note.");
   assert.deepEqual(f.home!.back.map((b) => b.name), ["Bb", "F7", "C7", "G7"]);
   assert.deepEqual(f.home!.back.map((b) => b.pitches.L), ["Bb3", "A3", "Bb3", "B3"]);
+  assert.deepEqual(f.home!.back.map((b) => b.syllables.L), ["do", "ti", "do", "di"]);
+  assert.deepEqual(f.home!.back.map((b) => b.moves.L && `${b.moves.L.interval} ${b.moves.L.direction}`), [undefined, "a half step down", "a half step up", "a half step up"]);
   assert.equal(f.home!.measureId, "m4");
+});
+
+test("a singer more than an octave from the root walks the scale from the root in their own octave", async () => {
+  const f = await find(["D4 F3 F3 Bb2", "Eb4 C4 A3 F3", "D4 Bb3 F3 Bb2"], -2), tenor = f.first.steps.find((s) => s.voice === "T")!;
+  assert.match(tenor.how, /an octave and a major third above the bass/);
+  assert.deepEqual(tenor.way.walk.map((w) => w.pitch), ["Bb3", "C4", "D4"]);
 });
 
 test("in a minor key the key note is la, and home is the minor chord", async () => {

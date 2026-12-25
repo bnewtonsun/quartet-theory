@@ -4,8 +4,11 @@
     "date": "2026-12-24",
     "title": "First pitch, steadier singing, surer chord names",
     "changes": [
-      "New tab, First pitch: blow the key note on a pitch pipe, E to E or A to A, and practice finding your first note. Choose your part and a way to find it: by interval, by do re mi, by building the chord one singer at a time, or by backing up from the first chord on the key note.",
+      "New tab, First pitch: blow the key note on a pitch pipe, E to E or A to A, and practice finding your first note. Choose your part, then one of three tabs: Straight to your note, Build the chord one singer at a time, or Back up from home, the first chord on the key note. A check box for each part chooses whether that singer gets there by interval or by do re mi.",
       "Every learning track begins with the key note on a pitch pipe, and a pause for the breath. If the note is wrong, choose the key in First pitch before you make the tracks. Tracks that you made earlier have to be made again.",
+      "Practice in First pitch gives you a silent moment to hear each note in your head, for as long as you choose, and then plays it so that you can check. You can also hear the way to a note as an arpeggio or as a scale, in the sound you chose at the bottom of the window.",
+      "While First pitch is open, the score zooms in on the start of the song and lights the notes that sound.",
+      "Drag the border of the panel on the right to make it wider or narrower. The app remembers the width.",
       "In First pitch you can leave your own note out of the chord and sing it yourself.",
       "The pitch pipe plays recordings of a real E-to-E pipe. On the A-to-A pipe, the five notes above high E are made from the high E.",
       "The four voices from the Synthesizer V plugin start together. Before, each part came 20 to 70 milliseconds late, one more than another. Sing a song again to get this.",
