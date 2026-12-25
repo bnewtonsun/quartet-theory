@@ -122,15 +122,15 @@ Section
     ${EndIf}
     !insertmacro PutBack "app"
     !insertmacro PutBack "vocals"
-    ; A virus scanner that looks at a file, or a copy that is just closing, needs a moment.
-    ${If} $4 < 20
-      IntOp $4 $4 + 1
-      Sleep 500
+    ; A copy that is just closing needs a moment. One more try only: moving folders again and again alarms virus scanners.
+    ${If} $4 == 0
+      StrCpy $4 1
+      DetailPrint "Waiting for the old version to close..."
+      Sleep 5000
       ${Continue}
     ${EndIf}
-    StrCpy $4 0
     DetailPrint "Something still uses the folder $1."
-    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "The version of ${APP} that is on this PC could not be replaced, because something still uses its files. Nothing was changed.$\r$\n$\r$\nWait a moment and choose Retry. If that does not help, choose Cancel, restart the PC and run this installer again before you open the app." /SD IDCANCEL IDRETRY +3
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "The version of ${APP} that is on this PC could not be replaced, because something still uses its files or a virus scanner protects them. Nothing was changed.$\r$\n$\r$\nIf your virus scanner has just shown a message, choose Cancel and see what it says first. Otherwise wait a moment and choose Retry. If that does not help, choose Cancel, restart the PC and run this installer again before you open the app." /SD IDCANCEL IDRETRY +3
     SetErrorLevel 3
     Quit
   ${Loop}

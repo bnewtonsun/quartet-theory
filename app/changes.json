@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.13",
+    "date": null,
+    "title": "A calmer installer",
+    "changes": [
+      "If the old version cannot be replaced, the installer waits once and then tells you, instead of trying again and again."
+    ]
+  },
+  {
     "version": "0.12",
     "date": "2026-12-24",
     "title": "Updates that say when they fail",
