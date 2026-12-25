@@ -18,9 +18,9 @@ NEEDED = (
     ("segnet_308-3296ccd40960f90ca6ab9c035cca945675d30a0f", "segmentation", "1d4277354a8397a6830ef1279232e6d989c2d254b7451525e53ff3d3754b1f70"),
     ("encoder_pytorch_model_617-b37c78a93962ecd3b4d64c17c1e4e9452e695497", "transformer", "788a5a12836a4ec650ce1003f804ca9bcedfef748a2731bae403fd7be950cf89"),
     ("decoder_pytorch_model_617-b37c78a93962ecd3b4d64c17c1e4e9452e695497", "transformer", "92de68e9e5c83164e23c65b8e07f6ace3cc8df86eac26635bceeed7e6a33c978"),
-    ("staff_relations_pdmx2-cc40992a36690003f7ed2bebe197016f19242fa6", "", "d661c4c5b01d59e5a7a62d5d2f6e85ca59f511f752803fccbb71ec1fdc637034"),
-    ("staff_pieces_h1-165e413e0edb2d8d2486e2bface8f345e6641ec9", "", "fab3364f98cb161ca7bbbd4ad71f0770b038b92a319a9fdd4604c3c745e34eb3"),
-    ("numbers_v1", "", "9e110413494360be33db1653a403df90085f2cf3e73e6b34cfa7519fdd027473"),
+    ("staff_relations_pdmx2-cc40992a36690003f7ed2bebe197016f19242fa6", "staff_relations", "d661c4c5b01d59e5a7a62d5d2f6e85ca59f511f752803fccbb71ec1fdc637034"),
+    ("staff_pieces_h1-165e413e0edb2d8d2486e2bface8f345e6641ec9", "staff_relations", "fab3364f98cb161ca7bbbd4ad71f0770b038b92a319a9fdd4604c3c745e34eb3"),
+    ("numbers_v1", "number_recognition", "9e110413494360be33db1653a403df90085f2cf3e73e6b34cfa7519fdd027473"),
 )
 # Only the reader's own measuring tools use scipy. The type descriptions are for people who write code.
 LEFT_OUT = ("scipy", "types-pillow")
@@ -83,6 +83,7 @@ def build(target):
         if not (target / "msvcp140.dll").exists(): raise SystemExit("The Visual C++ files are missing.")
         shutil.copytree(libraries, packages, dirs_exist_ok=True)
     for name, folder, wanted in NEEDED:
+        (packages / "homr" / folder).mkdir(exist_ok=True)
         with zipfile.ZipFile(io.BytesIO(fetch(f"{MODELS}{name}.zip", wanted))) as z: (packages / "homr" / folder / f"{name}.onnx").write_bytes(z.read(f"{name}.onnx"))
     for pattern in UNUSED:
         for found in list(target.glob(pattern)): shutil.rmtree(found) if found.is_dir() else found.unlink()
