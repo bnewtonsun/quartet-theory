@@ -140,7 +140,7 @@ def sing_track(job, folder, stopped, tell):
     said = folder / "said.txt"
     quiet = dict(creationflags=subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS) if os.name == "nt" else {}
     with open(said, "wb") as out:
-        worker = subprocess.Popen([sys.executable, str(HERE / "sing_with_plugin.py"), str(folder / "job.json")], cwd=folder, stdin=subprocess.DEVNULL, stdout=out, stderr=out, env={**os.environ, "PYTHONUTF8": "1"}, **quiet)
+        worker = subprocess.Popen([sys.executable, str(HERE / "sing_with_plugin.py"), str(folder / "job.json")], stdin=subprocess.DEVNULL, stdout=out, stderr=out, env={**os.environ, "PYTHONUTF8": "1"}, **quiet)
     finish = lambda: None
     try:
         if os.name == "nt": finish = end_with_the_app(worker)

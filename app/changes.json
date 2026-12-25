@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.14",
+    "date": null,
+    "title": "A lighter installer",
+    "changes": [
+      "The installer no longer unpacks everything twice, so a virus scanner has less to look through."
+    ]
+  },
+  {
     "version": "0.13",
     "date": "2026-12-24",
     "title": "Everything in one installer",

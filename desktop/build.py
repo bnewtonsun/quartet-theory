@@ -6,7 +6,7 @@ In a folder, the installer is put in a ZIP named after the version on top of app
 let people download an .exe. A version that is there already is not replaced.
 Needs Python 3.13, the .NET SDK (8 or later) and NSIS (`apt install dotnet-sdk-8.0 nsis`), and the internet for the parts in runtime.py.
 """
-import pathlib, re, shutil, subprocess, sys, tempfile, zipfile
+import hashlib, pathlib, re, shutil, subprocess, sys, tempfile, zipfile
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "reader/windows"))
@@ -14,6 +14,7 @@ import package  # noqa: E402
 sys.path.insert(0, str(HERE))
 import runtime  # noqa: E402
 
+SAME = HERE / "Barbershop.sha256"  # of the program that was handed out last
 PROGRAM = ("Barbershop.exe", "Barbershop.exe.config", "Microsoft.Web.WebView2.Core.dll", "Microsoft.Web.WebView2.WinForms.dll")
 
 
@@ -30,17 +31,19 @@ def assemble(pages, files, work):
         shutil.copyfile(source, files / name)
     (files / "app/build.txt").write_text(name_of_build + "\n", encoding="utf-8", newline="\n")
     runtime.build(files / "python")
-    subprocess.run(["dotnet", "build", str(HERE / "Barbershop.csproj"), "-c", "Release", "--nologo", "-v", "quiet", "-o", str(work / "program"),
-                    f"-p:Version={'.'.join(parts[:3])}", f"-p:FileVersion={'.'.join(parts)}", f"-p:InformationalVersion={number}"], check=True)
+    subprocess.run(["dotnet", "build", str(HERE / "Barbershop.csproj"), "-c", "Release", "--nologo", "-v", "quiet", "-o", str(work / "program")], check=True)
     for name in PROGRAM: shutil.copy(work / "program" / name, files)
     shutil.copy(work / "program/runtimes/win-x64/native/WebView2Loader.dll", files)
     return number, parts
 
 
-def build(pages, target):
+def build(pages, target, same=None):
+    """With `same`, Barbershop.exe has to have that checksum."""
     with tempfile.TemporaryDirectory() as work:
         files = pathlib.Path(work) / "files"
         number, parts = assemble(pages, files, pathlib.Path(work))
+        made = hashlib.sha256((files / "Barbershop.exe").read_bytes()).hexdigest()
+        if same and made != same: raise SystemExit(f"Barbershop.exe is not the file from before. If src/ changed on purpose, raise the version in Barbershop.csproj, build again, put the new checksum into {SAME.name}, and have the new file approved: {made}")
         makensis = shutil.which("makensis") or r"C:\Program Files (x86)\NSIS\makensis.exe"
         values = dict(VERSION=number, NUMBER=".".join(parts), BUILD=(files / "app/build.txt").read_text(encoding="utf-8").strip(), FILES=files, ICON=HERE / "barbershop.ico", TARGET=pathlib.Path(target).resolve())
         subprocess.run([makensis, "-V2", "-WX", "-INPUTCHARSET", "UTF8", *(f"-D{k}={v}" for k, v in values.items()), str(HERE / "installer.nsi")], check=True)
@@ -54,7 +57,7 @@ def release(pages, folder):
     if target.exists(): raise SystemExit(f"{target} exists already. Add a new version to app/changes.json instead of replacing it.")
     with tempfile.TemporaryDirectory() as work:
         program = pathlib.Path(work) / f"{name}.exe"
-        build(pages, program)
+        build(pages, program, SAME.read_text().split()[0])
         with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z: z.write(program, program.name)
     print(target)
 

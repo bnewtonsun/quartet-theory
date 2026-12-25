@@ -36,10 +36,15 @@ jobs:
       - name: Install with the mouse, and let the last page start the app
         shell: powershell
         run: |
-          $setup = Start-Process "./Quartet Theory Setup.exe" -PassThru
-          $went = desktop/test/screen.ps1 -Do installer -Text $setup.Id | ConvertFrom-Json
-          if (-not $went.ended) { throw "The installer did not close by itself." }
-          Write-Host "The installer closed after $($went.seconds) s."
+          foreach ($last in "stay", "start") {  # without the check mark on the last page, then with it
+            $setup = Start-Process "./Quartet Theory Setup.exe" -PassThru
+            $went = desktop/test/screen.ps1 -Do installer -Text $setup.Id -Button $last | ConvertFrom-Json
+            if (-not $went.ended) { throw "The installer did not close by itself." }
+            Write-Host "The installer closed after $($went.seconds) s, $($went.afterFinish) s after its last page came ($last)."
+            Start-Sleep 5
+            $started = [bool](Get-Process Barbershop -ErrorAction SilentlyContinue)
+            if ($started -ne ($last -eq "start")) { throw "With '$last' on the last page, it is wrong that the app runs: $started." }
+          }
           for ($i = 0; $i -lt 24; $i++) {
             Start-Sleep 5
             $app = Get-Process Barbershop -ErrorAction SilentlyContinue
@@ -135,7 +140,7 @@ jobs:
         shell: powershell
         run: |
           desktop/test/plugin.ps1 "$env:LOCALAPPDATA/Programs/Barbershop Chords/Barbershop.exe"
-          Get-Process Barbershop -ErrorAction SilentlyContinue | ForEach-Object { $_.CloseMainWindow() | Out-Null; $_.WaitForExit(20000) | Out-Null }
+          Get-Process Barbershop | ForEach-Object { $_.CloseMainWindow() | Out-Null; $_.WaitForExit(20000) | Out-Null }
       - name: Install over it, then uninstall
         shell: powershell
         run: |

@@ -1,7 +1,8 @@
 ; The installer. desktop/build.py runs makensis with VERSION, NUMBER (four parts), BUILD (what app/build.txt says), FILES and TARGET.
 ; It installs for one person, so it needs no administrator rights.
 Unicode true
-SetCompressor /SOLID lzma
+; Not /SOLID: that saves 2 % but first writes everything into one temporary file of 600 MB, which virus scanners look through as well.
+SetCompressor lzma
 !include MUI2.nsh
 !include LogicLib.nsh
 !include x64.nsh

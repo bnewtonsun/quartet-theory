@@ -53,7 +53,7 @@ def show(path):
 def open_project(path):
     """Open a project in Synthesizer V Studio 2 itself. An older version beside it could own the file type."""
     program = find_program() if os.name == "nt" else None
-    if program: subprocess.Popen([str(program), str(path)], cwd=Path(program).parent)  # it stays open, and must not keep the app's folder in use
+    if program: subprocess.Popen([str(program), str(path)])
     else: show(path)
 
 
