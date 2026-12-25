@@ -57,10 +57,9 @@ A sentence with a word that was never recorded is read by the computer's own voi
 
 ## The pitch pipe
 
-`assets/pipe/` holds one recording for each note, named by MIDI number. For now it is a guitar pitch pipe, `64.mp3` to `79.mp3`.
-For other recordings, run `tools/make_pipe.py`, which also corrects the tuning, and change the line in `app/licenses/credits.txt`,
-the note in `first.ts` and `app/changes.json`. The pipe takes the octave that the recordings cover best, and a note without a
-recording is made from the same note an octave away.
+`assets/pipe/` holds one recording for each note of an E-to-E pipe, named by MIDI number, `64.mp3` to `76.mp3`. They were recorded
+for this project. `tools/make_pipe.py` made them, and also corrects the tuning. The pipe takes the octave that the recordings cover
+best, and a note without a recording is made from the nearest one.
 
 ## Sung tracks
 

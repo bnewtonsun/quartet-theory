@@ -10,9 +10,9 @@ const NAMES = ["C", "C♯/D♭", "D", "D♯/E♭", "E", "F", "F♯/G♭", "G", "
 const have: ReadonlyMap<number, string> = new Map(Object.entries(import.meta.glob("../assets/pipe/*.mp3", { eager: true, query: "?url", import: "default" }) as Record<string, string>)
   .map(([file, url]) => [Number(/(\d+)\.mp3$/.exec(file)![1]), url]));
 
-/** The recording for a note, and how much faster to play it: its own, or the same note an octave away. */
+/** The recording for a note, and how much faster to play it: its own, or the nearest one there is. */
 export function recordingFor(midi: number): { sound: string; rate: number } | null {
-  const from = [midi, midi - 12, midi + 12, midi - 24, midi + 24].find((m) => have.has(m));
+  const from = [...have.keys()].sort((a, b) => Math.abs(a - midi) - Math.abs(b - midi))[0];
   return from === undefined ? null : { sound: have.get(from)!, rate: 2 ** ((midi - from) / 12) };
 }
 
@@ -38,7 +38,7 @@ export function pipePicture({ model, notes, marked, blow }: { model: PipeModel; 
         "data-midi": m, "data-light": `pipe-${m}`, class: [m === marked && "key-note", name.length > 1 && "between"].filter(Boolean).join(" ") || undefined,
         style: `left:${50 + 38.5 * across}%;top:${50 - 38.5 * up}%;rotate:${angle}deg`,
         "aria-label": `Blow ${name.replace("/", " or ")}${i === 12 ? ", high" : i === 0 ? ", low" : ""}${m === marked ? ", the key note" : ""}`,
-        title: name.replace("/", " or ") + (far ? ", made from the same note an octave away" : ""), onclick: () => blow(m),
+        title: name.replace("/", " or ") + (far ? ", made from the nearest recorded note" : ""), onclick: () => blow(m),
       }, name.length > 1 ? "♭/♯" : name);
     }));
 }

@@ -1,5 +1,5 @@
 """Makes viewer/assets/pipe from recordings of a pitch pipe: one file for each note, named by MIDI number, such as 64.mp3.
-Trims the silence, corrects the tuning to A = 440 and makes all notes equally loud. Needs ffmpeg and numpy.
+Trims the silence, takes out rumble, fades both ends, corrects the tuning to A = 440 and makes all notes equally loud. Needs ffmpeg and numpy.
 Usage: python make_pipe.py <folder with 64.wav, 65.wav ...>"""
 import math, pathlib, re, subprocess, sys
 import numpy as np
@@ -38,6 +38,6 @@ if __name__ == "__main__":
         off = cents_off(samples, midi)
         level = 20 * math.log10(0.1 / float(np.sqrt((samples ** 2).mean())))
         made = OUT / f"{midi}.mp3"
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", file, "-ac", "1", "-af", f"aresample={RATE},silenceremove=start_periods=1:start_threshold=-40dB,asetrate={RATE * 2 ** (-off / 1200):.3f},aresample={RATE},volume={level:.1f}dB,alimiter=limit=0.9",
-                        "-t", "5", "-b:a", "96k", "-map_metadata", "-1", made], check=True)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", file, "-ac", "1", "-af", f"aresample={RATE},highpass=f=150:p=2,silenceremove=start_periods=1:start_threshold=-40dB,afade=d=0.01,areverse,silenceremove=start_periods=1:start_threshold=-40dB,afade=d=0.08,areverse,asetrate={RATE * 2 ** (-off / 1200):.3f},aresample={RATE},volume={level:.1f}dB,alimiter=limit=0.9",
+                        "-t", "5", "-b:a", "128k", "-map_metadata", "-1", made], check=True)
         print(midi, f"was {off:+.0f} cents, now {cents_off(sound(made), midi):+.1f}")

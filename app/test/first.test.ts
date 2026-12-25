@@ -34,7 +34,11 @@ test("the pipe marks the key note of the song and can be blown", async () => {
   await page.waitForSelector(".pipe .sounding", { state: "detached" });
   await page.selectOption("#pipe-model", "A");
   assert.equal(await page.locator(".pipe button").first().getAttribute("data-midi"), "69");
+  assert.equal(await page.locator('.pipe [title*="nearest recorded"]').count(), 5);
+  await page.click('.pipe [data-midi="81"]');
+  await page.waitForSelector(".pipe .sounding");
   await page.selectOption("#pipe-model", "E");
+  assert.equal(await page.locator('.pipe [title*="nearest recorded"]').count(), 0);
 });
 
 test("each singer gets an interval and a scale from the key note", async () => {

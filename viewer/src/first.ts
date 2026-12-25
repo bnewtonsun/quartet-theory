@@ -138,7 +138,6 @@ export class FirstPitchTab {
 
     const body = h("div", { class: "first" }, h("h2", {}, "Find your first note"), pipe,
       h("div", { class: "row" }, h("label", { class: "field", for: "first-key" }, "Key", keyPick), h("label", { class: "field", for: "pipe-model" }, "Pipe", model)),
-      h("p", { class: "hint" }, "This pipe sound is temporary: a guitar pitch pipe, until there are recordings of a round one."),
       this.choice("I sing", found.singers.map((s) => [s.voice, this.host.nameOf(s.voice)]), this.voice, (v) => { this.voice = v; this.route = 0; write("firstVoice", v); }),
       this.choice("Find it by", WAYS, this.way, (w) => { this.way = w as Way; write("firstWay", w); }),
       ...(this.way === "build" ? this.buildView(found, note) : this.way === "home" ? this.homeView(found, note) : this.routeView(found, me, note)));
