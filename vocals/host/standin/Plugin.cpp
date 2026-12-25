@@ -9,7 +9,7 @@ extern "C" int (*XSetErrorHandler(int (*)(void*, void*)))(void*, void*);
 #endif
 struct Tone { double from, to, hz, gain; int shape; };
 struct Pretend : AudioProcessor, private Thread {
-  CriticalSection lock; std::vector<Tone> tones; std::atomic<bool> ready{false}; String text; int layout = 0; int64 expected = -1, place = 0; Random dice; double noise = 0; int silent = 0; std::atomic<bool> found{false};
+  CriticalSection lock; std::vector<Tone> tones; std::atomic<bool> ready{false}; String text; int layout = 0; int64 expected = -1, place = 0; Random dice; double noise = 0; int silent = 0, late = 0; std::atomic<bool> found{false};
   Pretend() : AudioProcessor(BusesProperties().withOutput("Out", AudioChannelSet::stereo(), true)), Thread("sing") {
    #if JUCE_LINUX
     XSetErrorHandler([](void*, void*) { return 0; });
@@ -17,6 +17,7 @@ struct Pretend : AudioProcessor, private Thread {
     // Like the real one: the breath in the voice is never the same twice. A note can also stay silent.
     noise = SystemStats::getEnvironmentVariable("PRETEND_NOISE", "0.5").getDoubleValue();
     silent = SystemStats::getEnvironmentVariable("PRETEND_SILENT", "0").getIntValue();
+    late = SystemStats::getEnvironmentVariable("PRETEND_LATE", "40").getIntValue();  // milliseconds until it begins to sing
     layout = SystemStats::getEnvironmentVariable("PRETEND_LAYOUT", "0").getIntValue();
     text = "{\"version\": 182, \"library\": [], \"tracks\": [], \"time\": {\"meter\": [], \"tempo\": [{\"position\": 0, \"bpm\": 120}]}}"; }
   ~Pretend() override { stopThread(5000); }
@@ -47,7 +48,7 @@ struct Pretend : AudioProcessor, private Thread {
     if (!ready || !pos || !pos->getIsPlaying()) { expected = -1; return; }
     int64 now = pos->getTimeInSamples() ? *pos->getTimeInSamples() : 0;
     {  // Like the real one: the singing starts when a message has run, however far the host is by then, and stays that late
-      if (now != expected) { found = false; place = now; MessageManager::callAsync([this] { found = true; }); }
+      if (now != expected) { found = false; place = now; Timer::callAfterDelay(late, [this] { found = true; }); }
       expected = now + b.getNumSamples(); if (!found) return;
       now = place; place += b.getNumSamples(); }
     double at = now / getSampleRate(); ScopedLock l(lock);

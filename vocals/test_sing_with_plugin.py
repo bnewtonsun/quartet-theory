@@ -108,16 +108,43 @@ def test_a_plugin_that_fails_is_explained_and_one_that_hangs_is_ended(studio, mo
 def test_notes_that_never_come_are_named_and_do_not_stop_the_song(tmp_path, monkeypatch):
     monkeypatch.setenv("PRETEND_WORK", "200")
     monkeypatch.setenv("PRETEND_SILENT", "1")
-    shares = []
-    files, remarks = sing_with_plugin.sing_all(write_project(SONG, VOICES, "/tmp", "Song"), "Song", tmp_path, tell=lambda name, done, share: shares.append((done, share)), unchanged=3)
+    files, remarks = sing_with_plugin.sing_all(write_project(SONG, VOICES, "/tmp", "Song"), "Song", tmp_path, unchanged=3)
     assert len(files) == len(remarks) == len(VOICES) and "1 of " in remarks[0] and "could not be heard, at 0:" in remarks[0]
-    assert shares == sorted(shares), "each bar fills only once"
     monkeypatch.setenv("PRETEND_SILENT", "4")  # too many to be sure early, but what there is gets saved
     project = write_project(SONG, VOICES, "/tmp", "Song")
-    files, remarks = sing_with_plugin.sing_all({**project, "tracks": project["tracks"][:1]}, "Song", tmp_path, unchanged=1, patience=8)
+    files, remarks = sing_with_plugin.sing_all({**project, "tracks": project["tracks"][:1]}, "Song", tmp_path, unchanged=1, patience=20)
     assert len(files) == 1 and "4 of " in remarks[0]
     monkeypatch.setenv("PRETEND_SILENT", "1000")
     with pytest.raises(sing_with_plugin.Failed, match="stayed silent"): sing_with_plugin.sing_all({**project, "tracks": project["tracks"][:1]}, "Song", tmp_path, patience=5)
+
+
+def test_singing_that_is_late_is_noticed():
+    from plugin_host import RATE, lateness
+    notes = [(i * .5 + .5, i * .5 + 1, 60 + 4 * (i % 2)) for i in range(14)]
+    t, sound = np.arange(RATE * 9) / RATE, np.zeros(RATE * 9)
+    for a, b, pitch in notes:
+        for k in range(1, 5): sound += np.where((t >= a + .05) & (t < b + .05), np.sin(2 * np.pi * 440 * 2 ** ((pitch - 69) / 12) * k * t) / k, 0)
+    late, places = lateness(sound[None], notes)
+    assert late == pytest.approx(.05, abs=.006) and places == 13
+
+
+def test_the_bar_moves_evenly_and_learns_from_the_part_before(tmp_path, monkeypatch):
+    now = [100.0]
+    monkeypatch.setattr(vocals_service.time, "monotonic", lambda: now[0])
+    file, shares = tmp_path / "pace.json", []
+    pace = vocals_service.Pace(file, 80)
+    assert pace.share() == 0
+    pace.start()
+    for _ in range(300):
+        shares.append(pace.share())
+        now[0] += 1
+    steps = np.diff(shares)
+    assert shares[60] == 50 and steps.min() >= 0 and steps.max() <= 2 and 95 < shares[-1] < 100
+    pace.finished()
+    pace.start()
+    now[0] += 150
+    assert pace.share() == 50
+    assert vocals_service.Pace(file, 40).pace * 40 == pytest.approx(150)
 
 
 def test_breath_that_differs_does_not_count_as_a_change_but_other_singing_does():
@@ -125,8 +152,8 @@ def test_breath_that_differs_does_not_count_as_a_change_but_other_singing_does()
     dice, t = np.random.default_rng(1), np.arange(RATE * 6) / RATE
     voice = lambda level: ((.2 * np.sin(2 * np.pi * 220 * t + dice.uniform(0, 6)) + .02 * dice.standard_normal(len(t))) * level)[None]
     other = np.where((t > 3) & (t < 4), .6, 1)
-    assert largest_change(voice(1), voice(1)) < SETTLED / 2 and largest_change(voice(1), voice(other)) > 5 * SETTLED
-    assert largest_change(voice(0) * 0, voice(0) * 0) == 0
+    assert largest_change(voice(1), voice(1))[0] < SETTLED / 2 and largest_change(voice(1), voice(other))[:2] > (5 * SETTLED, 2)
+    assert largest_change(voice(0) * 0, voice(0) * 0)[0] == 0
 
 
 def test_a_library_that_may_not_run_from_the_apps_folder_is_copied(tmp_path, monkeypatch):

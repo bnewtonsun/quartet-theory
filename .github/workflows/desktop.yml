@@ -140,7 +140,7 @@ jobs:
         shell: powershell
         run: |
           desktop/test/plugin.ps1 "$env:LOCALAPPDATA/Programs/Barbershop Chords/Barbershop.exe"
-          Get-Process Barbershop | ForEach-Object { $_.CloseMainWindow() | Out-Null; $_.WaitForExit(20000) | Out-Null }
+          Get-Process Barbershop -ErrorAction SilentlyContinue | ForEach-Object { $_.CloseMainWindow() | Out-Null; $_.WaitForExit(20000) | Out-Null }
       - name: Install over it, then uninstall
         shell: powershell
         run: |

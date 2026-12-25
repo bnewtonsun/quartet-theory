@@ -3,6 +3,7 @@
 It works in the folder Barbershop in the user folder. `app/serve.py` puts it at /api/vocals on the app's own address."""
 import hashlib
 import json
+import math
 import os
 import re
 import secrets
@@ -22,10 +23,10 @@ from add_tracks import FOLDER, NAMES, SOUNDS, Refused, add  # noqa: E402
 from build_song import build  # noqa: E402
 from find_studio import find_program, find_studio, find_voices  # noqa: E402
 from learning_tracks import PARTS, file_name as safe, make_tracks, recipes  # noqa: E402
-from sing_with_plugin import Failed, ready as plugin_ready, sing_all  # noqa: E402
+from sing_with_plugin import Failed, song_length, ready as plugin_ready, sing_all  # noqa: E402
 from write_project import write_project  # noqa: E402
 
-CONTRACT = "0.16"
+CONTRACT = "0.17"
 LOOK_AGAIN = 20  # seconds, since someone may install Synthesizer V while the app is open
 SCRIPT = HERE / "synthv/barbershop-sing.lua"
 SCRIPT_VERSION = int(re.search(r"^local VERSION = (\d+)", SCRIPT.read_text(encoding="utf-8"), re.M)[1])
@@ -34,6 +35,29 @@ PATHS = {".mp3": "audio/mpeg", ".json": "application/json"}
 MAX_MEGABYTES = 300
 SETTLED, SETTLED_AGAIN = 3, 10  # seconds that the files must stay as they are. Longer when only some of them are new
 SINGER = re.compile(rf"(?<![a-z])({'|'.join(NAMES.values())})(?![a-z])", re.I)
+
+
+class Pace:
+    """How far a part is that the plugin sings. The plugin does not say, so this goes by the time that the part before it took,
+    also in an earlier song, for each second of music. Near the end it slows down, so that the bar never has to stop or go back."""
+    FIRST = 1.5  # what the first song took on one computer, for one that has not sung yet
+
+    def __init__(self, file, length):
+        self.file, self.length, self.began = file, max(length, 1), None
+        known = (read_json(file) or {}).get("pace")
+        self.pace = known if isinstance(known, (int, float)) and known > 0 else self.FIRST
+
+    def start(self): self.began = time.monotonic()
+
+    def finished(self):
+        self.pace = max(time.monotonic() - self.began, .1) / self.length
+        try: self.file.write_text(json.dumps(dict(pace=round(self.pace, 3))), encoding="utf-8")
+        except OSError: pass  # only an estimate
+
+    def share(self):
+        if self.began is None: return 0
+        part = (time.monotonic() - self.began) / (self.pace * self.length)
+        return int(100 * (part if part < .8 else .98 - .18 * math.exp(-(part - .8) / .18)))
 
 
 class Problem(Exception):
@@ -53,7 +77,7 @@ def show(path):
 def open_project(path):
     """Open a project in Synthesizer V Studio 2 itself. An older version beside it could own the file type."""
     program = find_program() if os.name == "nt" else None
-    if program: subprocess.Popen([str(program), str(path)])
+    if program: subprocess.Popen([str(program), str(path)], cwd=Path(program).parent)  # it stays open, and must not keep the app's folder in use
     else: show(path)
 
 
@@ -256,6 +280,7 @@ class Vocals:
     def public(self):
         h, receipt = self.handoff, read_json(self.home / "received.json") or {}
         out = {k: h[k] for k in ("contractVersion", "id", "title", "scoreSha256", "state", "voices", "found", "remarks", "revision", "problem", "singing") if k in h}
+        if (now := h.get("singing") or {}).get("state") == "singing": out["singing"] = now | dict(share=self.pace.share())
         # Synthesizer V may have run an older song file, or the script from before receipts, so tracks also count as an arrival.
         return out | dict(received=receipt.get("code") == h["code"] or bool(h.get("project")) or h["state"] in ("mixing", "done"))
 
@@ -297,19 +322,24 @@ class Vocals:
             project = write_project(read_json(self.private / "song.json"), self.cast(h), self.exports, safe(h["title"]))
             mine = h["singing"] = dict(state="singing", done=0, share=0, singer=h["voices"][0])
             h.pop("problem", None)
-        threading.Thread(target=self.sing_now, args=(h, mine, project), daemon=True).start()
+            self.pace = Pace(self.private / "pace.json", song_length(project))
+        threading.Thread(target=self.sing_now, args=(h, mine, project, self.pace), daemon=True).start()
         return self.public()
 
-    def sing_now(self, h, mine, project):
+    def sing_now(self, h, mine, project, pace):
         ids, work = {NAMES.get(v, v): v for v in h["voices"]}, self.private / f"singing-{secrets.token_hex(4)}"
         stopped = lambda: self.handoff is not h or h.get("singing") is not mine
 
-        def tell(name, done, share):  # the bar of a singer only goes forward
-            with self.lock: mine.update(singer=ids[name], done=done, share=max(share, mine["share"]) if done == mine["done"] else share)
+        def tell(name, done):
+            with self.lock:
+                if done: pace.finished()
+                pace.start()
+                mine.update(singer=ids[name], done=done)
         problem, remarks = None, []
         try:
             made, remarks = sing_all(project, safe(h["title"]), work, stopped, tell)
             if stopped(): return
+            pace.finished()
             self.exports.mkdir(parents=True, exist_ok=True)
             for path in made.values():
                 os.utime(path)

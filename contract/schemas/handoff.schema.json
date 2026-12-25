@@ -6,7 +6,7 @@
   "properties": {
     "contractVersion": {
       "enum": [
-        "0.16"
+        "0.17"
       ]
     },
     "id": {
@@ -72,7 +72,7 @@
               "type": "integer",
               "minimum": 0,
               "maximum": 100,
-              "description": "How far this part is, in percent. It only goes up, but how long a part takes is not known beforehand. The parts are sung in the order of `voices`."
+              "description": "How far this part is, in percent. An estimate from the time that earlier parts took. It only goes up, and never reaches 100. The parts are sung in the order of `voices`."
             }
           },
           "required": [

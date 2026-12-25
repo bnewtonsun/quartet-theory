@@ -32,7 +32,7 @@ jobs:
           python -m pytest -q -rP vocals/test_sing_with_plugin.py
           if ($LASTEXITCODE -ne 0) { throw "The new library does not work." }
           # The one that goes into the app has to be built from this source, and has to work as well.
-          $env:SINGING_HOST = "vocals/host/singing_host.dll"
+          $env:SINGING_HOST = "$PWD/vocals/host/singing_host.dll"
           python vocals/host/check.py
           if ($LASTEXITCODE -ne 0) { throw "The library in the repository is not built from this source." }
           python -m pytest -q vocals/test_sing_with_plugin.py

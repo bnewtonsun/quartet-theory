@@ -2,8 +2,11 @@
   {
     "version": "0.14",
     "date": null,
-    "title": "A lighter installer",
+    "title": "Steadier singing",
     "changes": [
+      "The four voices from the Synthesizer V plugin start together. Before, each part came 20 to 70 milliseconds late, one more than another. Sing a song again to get this.",
+      "The plugin's singing should be done sooner, because the app no longer waits for passes that differ only in when they start.",
+      "While the plugin sings, each singer's bar moves evenly. The app goes by how long the part before it took.",
       "The installer no longer unpacks everything twice, so a virus scanner has less to look through."
     ]
   },
