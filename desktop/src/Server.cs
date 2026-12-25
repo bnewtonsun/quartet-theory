@@ -33,9 +33,12 @@ class Server
     /// <summary>Where the downloaded parts and the settings are. A Store app has a folder of its own, which Windows removes together with it.</summary>
     public static readonly string Data = StorePackage() is { } package ? Path.Combine(Local, "Packages", package, "LocalCache", "Data") : Path.Combine(Local, "BarbershopReader");
     static readonly string Python = Path.Combine(Data, @"tools\env\Scripts\python.exe");
+    static readonly string Installed = Path.Combine(Data, @"tools\installed.txt");
     static readonly string Log = Path.Combine(Data, "desktop-log.txt");
 
     Process? process, setup;
+    TextWriter? log;
+    bool toldMissing;
     /// <summary>The program ended although nobody asked it to.</summary>
     public event Action? Stopped;
     public Uri? Address { get; private set; }
@@ -45,6 +48,8 @@ class Server
     {
         // Almost every start: there is nothing to install and no other copy to close, so no script has to run.
         if (IsFree(Ports[0]) && await Task.Run(IsInstalled)) return;
+        // Something took it away after it was installed. The person hears about that before start.ps1 puts it back.
+        if (!toldMissing && File.Exists(Installed) && !File.Exists(Python)) { toldMissing = true; throw Missing(); }
         var said = new List<string>();
         var script = Path.Combine(Program, @"reader\windows\start.ps1");
         var powershell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
@@ -75,11 +80,10 @@ class Server
     /// <summary>Whether start.ps1 finished installing exactly what this version needs. It notes the hash of its list at the end.</summary>
     static bool IsInstalled()
     {
-        var done = Path.Combine(Data, @"tools\installed.txt");
-        if (!File.Exists(done) || !File.Exists(Python)) return false;
+        if (!File.Exists(Installed) || !File.Exists(Python)) return false;
         using var list = File.OpenRead(Path.Combine(Program, @"reader\windows\requirements.lock"));
         using var sha = SHA256.Create();
-        return File.ReadAllText(done).Trim().Equals(BitConverter.ToString(sha.ComputeHash(list)).Replace("-", ""), StringComparison.OrdinalIgnoreCase);
+        return File.ReadAllText(Installed).Trim().Equals(BitConverter.ToString(sha.ComputeHash(list)).Replace("-", ""), StringComparison.OrdinalIgnoreCase);
     }
 
     public async Task Start(Action<string> tell)
@@ -87,12 +91,14 @@ class Server
         var told = false;
         var port = Array.Find(Ports, IsFree);
         if (port == 0) throw new StartProblem("The app could not start, because other programs use all the connections it needs. Restarting the computer usually helps.");
-        process = Hidden(Python, $"-X utf8 -u \"{Path.Combine(Program, @"app\serve.py")}\" --pages \"{Path.Combine(Program, @"app\dist")}\" --port {port} --tied");
-        Directory.CreateDirectory(Data);
-        var log = TextWriter.Synchronized(new StreamWriter(Log, false, new UTF8Encoding(false)) { AutoFlush = true });
-        process.OutputDataReceived += (_, e) => { if (e.Data != null) log.WriteLine(e.Data); };
-        process.ErrorDataReceived += (_, e) => { if (e.Data != null) log.WriteLine(e.Data); };
-        process.Start();
+        if (!File.Exists(Python)) throw Missing();  // a virus scanner may have taken it since Prepare
+        var process = Hidden(Python, $"-X utf8 -u \"{Path.Combine(Program, @"app\serve.py")}\" --pages \"{Path.Combine(Program, @"app\dist")}\" --port {port} --tied");
+        try { process.Start(); }
+        catch (System.ComponentModel.Win32Exception e) { throw File.Exists(Python) ? new StartProblem("The app could not start one of its parts. A virus scanner may have blocked it: look at its recent messages, then try again.", $"{Python}\n{e.Message}") : Missing(); }
+        this.process = process;
+        var log = OpenLog();
+        process.OutputDataReceived += (_, e) => Note(log, e.Data);
+        process.ErrorDataReceived += (_, e) => Note(log, e.Data);
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
         var address = new Uri($"http://127.0.0.1:{port}/");
@@ -103,7 +109,7 @@ class Server
                 told = true;
                 tell("Still starting. " + Scanner);
             }
-            if (process.HasExited) { log.Dispose(); break; }
+            if (process.HasExited) break;
             try
             {
                 using var answer = await Web.GetAsync(new Uri(address, "api/app"));
@@ -113,6 +119,28 @@ class Server
         }
         await Stop();
         throw new StartProblem("The app could not start. Try again. If it keeps happening, copy the text below and send it on.", ReadLog());
+    }
+
+    static StartProblem Missing() => new("A part of the app is missing. A virus scanner has probably removed it: look at its recent messages or its quarantine first. If you trust the app, choose Try again, and it puts the part back.", Python);
+
+    /// <summary>A new log for every start. The app also works without one, for example while another program reads the old one.</summary>
+    TextWriter OpenLog()
+    {
+        log?.Dispose();
+        try
+        {
+            Directory.CreateDirectory(Data);
+            log = TextWriter.Synchronized(new StreamWriter(Log, false, new UTF8Encoding(false)) { AutoFlush = true });
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { log = TextWriter.Null; }
+        return log;
+    }
+
+    static void Note(TextWriter log, string? line)
+    {
+        if (line == null) return;
+        try { log.WriteLine(line); }
+        catch (Exception e) when (e is ObjectDisposedException or IOException) { }  // the last words of a start that is over
     }
 
     void Watch(Process running)
@@ -159,7 +187,7 @@ class Server
             var words = file.ReadToEnd();
             return words.Length > 6000 ? words.Substring(words.Length - 6000) : words;
         }
-        catch (IOException) { return ""; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return ""; }
     }
 
     static bool IsFree(int port)

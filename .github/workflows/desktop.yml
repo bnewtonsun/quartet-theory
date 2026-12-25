@@ -120,6 +120,19 @@ jobs:
         shell: pwsh
         working-directory: app
         run: node ../desktop/test/window.mjs "$env:LOCALAPPDATA/Programs/Barbershop Chords/Barbershop.exe" ../results
+      - name: Start after a virus scanner took Python
+        shell: powershell
+        run: |
+          Get-Process Barbershop -ErrorAction SilentlyContinue | ForEach-Object { $_.CloseMainWindow() | Out-Null; $_.WaitForExit(20000) | Out-Null }
+          $python = "$env:LOCALAPPDATA/BarbershopReader/tools/env/Scripts/python.exe"
+          for ($i = 0; $i -lt 40 -and (Test-Path $python); $i++) { Remove-Item $python -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 500 }
+          if (Test-Path $python) { throw "Python could not be removed for this test." }
+          Push-Location app
+          node ../desktop/test/missing.mjs "$env:LOCALAPPDATA/Programs/Barbershop Chords/Barbershop.exe"
+          $code = $LASTEXITCODE
+          Pop-Location
+          Get-Process Barbershop -ErrorAction SilentlyContinue | ForEach-Object { $_.CloseMainWindow() | Out-Null; $_.WaitForExit(20000) | Out-Null }
+          if ($code -ne 0) { throw "The app did not put Python back." }
       - name: Sing with a stand-in for the Synthesizer V plugin
         shell: powershell
         run: |

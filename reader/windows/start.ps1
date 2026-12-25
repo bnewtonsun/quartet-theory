@@ -72,6 +72,16 @@ function Install-Reader($wanted) {
     Set-Content $done $wanted
 }
 
+# Everything was installed, but the program that starts Python is gone. A virus scanner may have taken it. The libraries stay.
+function Repair-Python {
+    Write-Host "A part of the app is missing: $python. A virus scanner may have removed it. Putting it back."
+    $env:UV_PYTHON_INSTALL_DIR = Join-Path $tools "python"
+    $env:UV_NO_CACHE = "1"
+    $env:UV_NO_CONFIG = "1"
+    Invoke-Checked "Putting it back" $uv @("venv", "--quiet", "--allow-existing", "--managed-python", "--python", "3.13", $environment)
+    if (-not (Test-Path $python)) { throw "$python was removed again. Look at the recent messages of your virus scanner." }
+}
+
 function Get-Answer($path) {
     try { Invoke-RestMethod "$address$path" -TimeoutSec 5 } catch { $null }
 }
@@ -115,6 +125,7 @@ try {
     if (-not (Close-OtherVersion)) { if ($SetupOnly) { exit 3 } else { exit 0 } }
     $wanted = (Get-FileHash $lock -Algorithm SHA256).Hash
     if (-not (Test-Path $done) -or (Get-Content $done) -ne $wanted) { Install-Reader $wanted }
+    elseif (-not (Test-Path $python)) { if (Test-Path $uv) { Repair-Python } else { Install-Reader $wanted } }
     if ($SetupOnly) { exit 0 }
     $env:PYTHONUTF8 = "1"
     $arguments = @((Join-Path (Split-Path -Parent $reader) "app/serve.py"), "--open")

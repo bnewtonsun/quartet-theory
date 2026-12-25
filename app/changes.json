@@ -4,7 +4,8 @@
     "date": null,
     "title": "Updates that go through",
     "changes": [
-      "The installer no longer refuses to update because another program looks at one of the old files. If a file really cannot be replaced, it names that file."
+      "The installer no longer refuses to update because another program looks at one of the old files. If a file really cannot be replaced, it names that file.",
+      "If a virus scanner has removed a part of the app, the app says which one, and puts it back when you choose Try again. Before, it showed a confusing message about a log file."
     ]
   },
   {
