@@ -28,6 +28,7 @@ FOR_WINDOWS = ("sys_platform == 'win32'",)  # conditions in the lock file that h
 # Parts of Python and the libraries that nothing in the app uses: other installers, windows, videos and tests.
 UNUSED = ("Lib/ensurepip", "Lib/idlelib", "Lib/tkinter", "Lib/turtledemo", "Lib/venv", "Lib/test", "Lib/site-packages/pip*", "Lib/site-packages/bin", "Lib/site-packages/Scripts", "Lib/site-packages/cv2/opencv_videoio_ffmpeg*.dll",
           "Lib/site-packages/onnxruntime/transformers", "Lib/site-packages/onnxruntime/tools", "Lib/site-packages/onnxruntime/quantization", "Lib/site-packages/numpy/**/tests",
+          "Lib/site-packages/**/*.h", "Lib/site-packages/**/*.lib", "Lib/site-packages/**/*.pyi", "Lib/site-packages/**/*.pxd", "Lib/site-packages/**/*.pxi", "Lib/site-packages/**/*.pyx",  # for people who write code
           "DLLs/_tkinter.pyd", "DLLs/tcl*.dll", "DLLs/tk*.dll", "DLLs/_test*.pyd", "pythonw.exe")
 
 
@@ -85,6 +86,8 @@ def build(target):
         with zipfile.ZipFile(io.BytesIO(fetch(f"{MODELS}{name}.zip", wanted))) as z: (packages / "homr" / folder / f"{name}.onnx").write_bytes(z.read(f"{name}.onnx"))
     for pattern in UNUSED:
         for found in list(target.glob(pattern)): shutil.rmtree(found) if found.is_dir() else found.unlink()
+    for file in [f for f in target.rglob("*") if f.is_file() and not f.stat().st_size]:  # a Store package must not hold empty files
+        file.write_bytes(b"\n") if file.suffix == ".py" else file.unlink()
     # The Store version cannot write beside its files, so what Python would keep there after the first start is made now.
     if sys.version_info[:2] == (3, 13): compileall.compile_dir(target / "Lib", quiet=2, workers=0, stripdir=str(target), invalidation_mode=compileall.py_compile.PycInvalidationMode.UNCHECKED_HASH)
     else: raise SystemExit("This needs Python 3.13, the version that goes into the app.")
