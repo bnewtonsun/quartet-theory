@@ -81,15 +81,22 @@ jobs:
             Set-Content "$folder/app/dist/index.html" "an older page"
             Set-Content "$folder/app/only in the older version.txt" "old"
           }
-          foreach ($used in "app/dist/index.html", "vocals/service.py") {
-            Set-Old
-            $open = [IO.File]::Open("$folder/$used", "Open", "Read", "Read")
-            $code = Install
-            $open.Close()
-            if ($code -ne 3) { throw "With $used in use, the installer gave $code instead of 3." }
-            if ((Get-Content "$folder/app/build.txt") -ne "an older version" -or -not (Test-Path "$folder/vocals/service.py")) { throw "The older version was changed although $used was in use." }
-            if (Get-ChildItem $folder -Filter "*.old") { throw "Folders were left aside." }
-          }
+          # A file that a program holds on to: the installer must not end as if all went well.
+          Set-Old
+          $open = [IO.File]::Open("$folder/vocals/service.py", "Open", "Read", "Read")
+          $code = Install
+          $open.Close()
+          Write-Host "With a file in use, the installer gave $code."
+          if ($code -eq 0) { throw "The installer did not notice that a file was in use." }
+          if ((Install) -ne 0) { throw "Running the installer again did not work." }
+          # A file that another program only looks at, as a virus scanner does, must not stop the update.
+          Set-Old
+          $open = [IO.File]::Open("$folder/vocals/service.py", "Open", "Read", "ReadWrite, Delete")
+          $code = Install
+          $open.Close()
+          Write-Host "With a file being looked at, the installer gave $code."
+          if ($code -ne 0) { throw "A program that only looked at a file stopped the update." }
+          Set-Old
           # A hidden copy of the older version that was left running does not keep its files open.
           $env:BARBERSHOP_DATA = "$env:LOCALAPPDATA/BarbershopReader"
           $left = Start-Process "$env:BARBERSHOP_DATA/tools/env/Scripts/python.exe" -ArgumentList "`"$folder/app/serve.py`" --pages `"$folder/app/dist`" --port 8765" -WorkingDirectory $folder -WindowStyle Hidden -PassThru
@@ -98,15 +105,11 @@ jobs:
           Remove-Item "$folder/Barbershop.exe"  # as after a virus scanner took it
           $code = Install
           Write-Host "With a hidden copy still running, the installer gave $code."
-          if ($code -ne 0) {  # what is it that cannot be moved?
-            foreach ($part in Get-ChildItem $folder -Recurse -Directory) { try { Rename-Item $part.FullName "$($part.Name).try" -ErrorAction Stop; Rename-Item "$($part.FullName).try" $part.Name } catch { Write-Host "Held: $($part.FullName): $($_.Exception.Message)" } }
-          }
           cmd /c "taskkill /PID $($left.Id) /T /F >nul 2>&1"
           if ($code -ne 0) { throw "The update did not work." }
           if (-not (Test-Path "$folder/Barbershop.exe")) { throw "The program that was missing did not come back." }
           if ((Get-Content "$folder/app/build.txt") -ne $new) { throw "The older version is still there." }
           if (Test-Path "$folder/app/only in the older version.txt") { throw "A file of the older version is still there." }
-          if (Get-ChildItem $folder -Filter "*.old") { throw "Folders were left aside." }
       - name: Let the test reach the page in the window
         shell: powershell
         run: |  # WebView2 takes this from an administrator's policy only, because programs on this PC run as administrator

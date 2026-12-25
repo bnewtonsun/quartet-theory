@@ -2,9 +2,9 @@
   {
     "version": "0.13",
     "date": null,
-    "title": "A calmer installer",
+    "title": "Updates that go through",
     "changes": [
-      "If the old version cannot be replaced, the installer waits once and then tells you, instead of trying again and again."
+      "The installer no longer refuses to update because another program looks at one of the old files. If a file really cannot be replaced, it names that file."
     ]
   },
   {

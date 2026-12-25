@@ -18,7 +18,7 @@ OutFile "${TARGET}"
 InstallDir "$LOCALAPPDATA\Programs\${OLD}"
 RequestExecutionLevel user
 ManifestDPIAware true
-AllowSkipFiles off  ; a version with some files of another one is worse than none
+AllowSkipFiles off  ; a version with some files of another one is worse than a message
 BrandingText "${APP} ${VERSION}"
 VIProductVersion "${NUMBER}"
 VIAddVersionKey ProductName "${APP}"
@@ -55,33 +55,12 @@ VIAddVersionKey LegalCopyright "AGPL-3.0-or-later"
   ${Loop}
 !macroend
 
-; Moves a folder of the version that is there out of the way. Windows refuses that as long as a program uses anything in it, so
-; an old version is either replaced as a whole or stays as it was.
-!macro SetAside NAME
-  RMDir /r "$INSTDIR\${NAME}.old"
-  ${If} ${FileExists} "$INSTDIR\${NAME}\*.*"
-    ClearErrors
-    Rename "$INSTDIR\${NAME}" "$INSTDIR\${NAME}.old"
-    ${If} ${Errors}
-      StrCpy $1 "${NAME}"
-    ${EndIf}
-  ${EndIf}
-!macroend
-
-!macro PutBack NAME
-  ${If} ${FileExists} "$INSTDIR\${NAME}.old\*.*"
-    Rename "$INSTDIR\${NAME}.old" "$INSTDIR\${NAME}"
-  ${EndIf}
-!macroend
-
 ; Only what the installer put there. The folder is the app's own, but a person may have saved a song in it.
 !macro RemoveFiles
   RMDir /r "$INSTDIR\app"
   RMDir /r "$INSTDIR\reader"
   RMDir /r "$INSTDIR\vocals"
   RMDir /r "$INSTDIR\contract"
-  RMDir /r "$INSTDIR\app.old"
-  RMDir /r "$INSTDIR\vocals.old"
   Delete "$INSTDIR\Barbershop.exe"
   Delete "$INSTDIR\Barbershop.exe.config"
   Delete "$INSTDIR\Microsoft.Web.WebView2.Core.dll"
@@ -110,30 +89,8 @@ Function un.onInit
 FunctionEnd
 
 Section
-  StrCpy $4 0
-  ${Do}
-    StrCpy $1 ""
-    !insertmacro SetAside "vocals"
-    ${If} $1 == ""
-      !insertmacro SetAside "app"
-    ${EndIf}
-    ${If} $1 == ""
-      ${Break}
-    ${EndIf}
-    !insertmacro PutBack "app"
-    !insertmacro PutBack "vocals"
-    ; A copy that is just closing needs a moment. One more try only: moving folders again and again alarms virus scanners.
-    ${If} $4 == 0
-      StrCpy $4 1
-      DetailPrint "Waiting for the old version to close..."
-      Sleep 5000
-      ${Continue}
-    ${EndIf}
-    DetailPrint "Something still uses the folder $1."
-    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "The version of ${APP} that is on this PC could not be replaced, because something still uses its files or a virus scanner protects them. Nothing was changed.$\r$\n$\r$\nIf your virus scanner has just shown a message, choose Cancel and see what it says first. Otherwise wait a moment and choose Retry. If that does not help, choose Cancel, restart the PC and run this installer again before you open the app." /SD IDCANCEL IDRETRY +3
-    SetErrorLevel 3
-    Quit
-  ${Loop}
+  ; File by file, not by moving whole folders: Windows refuses that when any program looks at one of the files, as a virus scanner
+  ; may. If a file cannot be written, NSIS names it and offers to try again.
   !insertmacro RemoveFiles
   SetOutPath "$INSTDIR"
   File /r "${FILES}/*"
