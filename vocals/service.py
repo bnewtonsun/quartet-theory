@@ -27,6 +27,7 @@ from sing_with_plugin import Failed, song_length, ready as plugin_ready, sing_al
 from write_project import write_project  # noqa: E402
 
 CONTRACT = "0.17"
+PIPE = "vocals/pitch-pipe.mp3"  # in the project that the app sends for the learning tracks
 LOOK_AGAIN = 20  # seconds, since someone may install Synthesizer V while the app is open
 SCRIPT = HERE / "synthv/barbershop-sing.lua"
 SCRIPT_VERSION = int(re.search(r"^local VERSION = (\d+)", SCRIPT.read_text(encoding="utf-8"), re.M)[1])
@@ -452,7 +453,7 @@ class Vocals:
         try:
             with zipfile.ZipFile(project) as z:
                 for name in z.namelist():
-                    if name.startswith(FOLDER) and not name.endswith("/"): z.extract(name, work)
+                    if name == PIPE or name.startswith(FOLDER) and not name.endswith("/"): z.extract(name, work)
             sung = work / FOLDER
             parts = (read_json(sung / "tracks.json") or {}).get("parts", {})
             singers = {NAMES.get(v, v): v for v in parts}
@@ -469,7 +470,7 @@ class Vocals:
             shutil.rmtree(work, ignore_errors=True)
             with self.lock: self.making = None
             raise given
-        threading.Thread(target=self.make, args=(mine, work, originals or files, starts, not originals, artist, collection), daemon=True).start()
+        threading.Thread(target=self.make, args=(mine, work, originals or files, starts, not originals, artist, collection, work / PIPE if (work / PIPE).is_file() else None), daemon=True).start()
         return self.learned(title)
 
     def originals(self, sung):
@@ -483,13 +484,13 @@ class Vocals:
         if [files[v][1] for v in h["voices"] if v in files] != h["tried"]: return None
         return {NAMES.get(v, v): f for v, (f, _) in files.items()}
 
-    def make(self, mine, work, files, starts, mixed, artist, collection):
+    def make(self, mine, work, files, starts, mixed, artist, collection, pipe):
         """All the tracks go into their folder together, so that it never holds only some of them."""
         def tell(count):
             with self.lock: mine["count"] = count
         folder, now = Path(mine["folder"]), dict(state="done")
         try:
-            made = make_tracks(mine["title"], files, work / "made", artist, collection, starts=starts, mixed=mixed, tell=tell)
+            made = make_tracks(mine["title"], files, work / "made", artist, collection, starts=starts, mixed=mixed, pipe=pipe, tell=tell)
             folder.mkdir(parents=True, exist_ok=True)
             for path in made: replace(path, folder / path.name)
         except PermissionError: now = dict(state="failed", problem=f"The learning tracks could not be put into {folder}. One of them may be open in a player. Close it and try again.")

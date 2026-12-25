@@ -19,6 +19,8 @@ It needs no server, and Node 22.18 or later runs the TypeScript directly.
    There is one entry for each of these moments, so every note has a number. A chord held with no new note is one entry.
 2. `harmony.ts` scores each chord in `vocabulary.ts` against each moment, then finds the best sequence of chords and keys
    for the whole piece. Context settles chords that share their notes: C Eb G A is F9 before Bb, but Cm6 before G.
+   Singers name a chord by every note in it, so a name that covers all the sung notes is preferred: C E A over C is C6.
+   A diminished seventh is named for the chord it rises to, or else for its bass.
 3. `keys.ts`, `function.ts` and `progressions.ts` name the key or mode, the role of each chord and the runs of chords.
 4. `suspects.ts` lists notes where one slip in reading would explain an odd chord. `repeats.ts` lists measures that match
    except for a sharp, flat or natural, which catches misprints that still make a sensible chord.
@@ -27,7 +29,14 @@ A root is spelled the way the arranger printed it when all the notes agree. Othe
 is going, and failing that it is the usual one for the key.
 
 `confidence` compares the best reading of the whole piece with the best one that names this chord differently. It is about
-the theory only and takes the notes as correct.
+the theory only and takes the notes as correct. A plainer chord on the same root does not lower it: C7 is not in doubt because
+C would fit too. The app shows a name below 80% in orange with a question mark, apart from any doubt about the notes.
+
+## The first pitch
+
+`firstPitch(analysis, voices, key?)` says how each singer finds the first note from the key note: the interval and the scale from the
+nearest key note on either side, the first chord built up from its root, and the way back from the first plain chord on the key note.
+In minor keys the key note is "la". It reads only the finished analysis, so nothing is added to `analysis.json`.
 
 ## Names given by a person
 
@@ -73,26 +82,26 @@ a confidence of 1, and works out the rest around them. `xml` must already contai
 
 ## How accurate it is
 
-Measured on 2026-12-23.
+Measured on 2026-12-24.
 
 | Check | Result |
 | --- | --- |
-| Two barbershop arrangements with a singer's pencilled chord names, 294 moments | Same name for 250 before any changes. The differences led to rule changes, and it is now 272. That second number is not an independent test |
-| The same, where confidence is 80% or more (247 moments) | Same name for 241. The other 6 are pencil slips, a misprint, and another name for the same notes |
+| Two barbershop arrangements with a singer's pencilled chord names, 294 moments | Same name for 250 before any changes. The differences led to rule changes, and it is now 274. That second number is not an independent test |
+| Weights tuned on one of those arrangements and tried on the other | Same name for 274 of the 275 moments where the pencilled name covers every sung note, the same as with weights tuned on both. The rules themselves were written after seeing both |
+| The first check, where confidence is 80% or more (274 moments) | Same name for 264. The other 10 are half-diminished chords named from the bass, pencil slips, a misprint, and another name for the same notes |
 | Every chord type in all 12 keys | All named correctly. Seven types share their notes with another chord, so for those the test only requires the right name among the choices |
 | The hand-made contract sample | Same names, roles, spellings and motion |
-| Bach chorales against expert analyses, 112 chorales not used for tuning | Same root 86.6% of the time, or 97% where confidence is 80% or more (69% of the time). The main key matches in 98 of 112 |
-| music21 as a second analyzer, 70 chorales and 5 barbershop songs | Same root for 3,788 of 3,789 chords with one clear root |
-| One note misread on purpose, 273 times in 5 barbershop songs | 39% are pointed at. 77% are pointed at or sit in a chord below 80% confidence, as do 20% of correct notes. 23% leave no sign |
+| Bach chorales against expert analyses, 112 chorales not used for tuning | Same root 85.9% of the time, or 93% where confidence is 80% or more (86% of the time). Before the last change it was 86.6%, or 97% for 69% of the time. The main key matches in 98 of 112 |
+| music21 as a second analyzer, 70 chorales and 5 barbershop songs | Same root for 4,004 of 4,007 chords with one clear root |
+| One note misread on purpose, 273 times in 5 barbershop songs | 47% are pointed at. 61% are pointed at or sit in a chord below 80% confidence, as do 8% of correct notes. 39% leave no sign. Before the last change it was 39%, 77%, 20% and 23%: fewer doubtful chords also means fewer vague warnings |
 
-The 22 pencilled names that still differ:
+The 20 pencilled names that still differ:
 
-- 10 are half-diminished chords that the singer named from the bass note, though the page also has the same notes named the
-  usual way. The analyzer uses the usual root.
+- 11 are half-diminished chords that the singer named from the bass note, though the page also has the same notes named the
+  usual way. The analyzer uses the usual root, or in one case the ninth that shares the notes.
 - 4 are pencil slips, where the name does not fit the notes printed there.
-- 4 follow from a missing natural sign on the page, which `repeats.ts` now points out.
-- 3 are another name for the same notes, such as Bm7b5 for G9 without its root.
-- 1 is a real miss: a passing Dm7b5 called Dm7. Its confidence is 36%.
+- 4 follow from a missing natural sign on the page, which `repeats.ts` points out.
+- 1 is another name for the same notes.
 
 What this does not show:
 

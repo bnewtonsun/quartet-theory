@@ -1,7 +1,7 @@
 /** Sends a song to the real vocals service, sings it with a stand-in for Synthesizer V, and plays what comes back. */
 import assert from "node:assert/strict";
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
@@ -44,7 +44,7 @@ test("without Synthesizer V nothing about singing is shown, and the settings say
   await stop();
   await start();
   const page = await opened(example);
-  assert.deepEqual((await page.locator(".tabs button").allTextContents()).map((t) => t.replace(/ \(.*/, "")), ["Chord", "Check notes"]);
+  assert.deepEqual((await page.locator(".tabs button").allTextContents()).map((t) => t.replace(/ \(.*/, "")), ["Chord", "Check notes", "First pitch"]);
   await page.click("text=Settings");
   assert.match(await page.locator(".ask .choice").innerText(), /was not found on this computer. Its features are hidden/);
   await page.check(".ask .choice input");
@@ -85,6 +85,7 @@ test("a song goes to Synthesizer V and comes back sung", { timeout: 180000 }, as
   assert.ok(!readdirSync(join(home, "Barbershop/Learning tracks")).length, "learning tracks are only made when asked");
   await page.click(".notice >> text=Make the learning tracks");
   await page.fill("#collection", "Test Chorus");
+  assert.match(await page.locator("dialog").innerText(), /Each track begins with the key note, [A-G][♯♭]?, on a pitch pipe/);
   await page.click("dialog >> text=Make the 17 learning tracks");
   await page.waitForSelector("dialog progress");
   if (process.env.KEEP) { await page.waitForTimeout(3000); await page.screenshot({ path: join(process.env.KEEP, "making.png") }); }
@@ -92,6 +93,7 @@ test("a song goes to Synthesizer V and comes back sung", { timeout: 180000 }, as
   await page.waitForSelector(".notice >> text=All 17 learning tracks of this song are ready", { timeout: 90000 });
   assert.ok(await page.locator(".notice >> text=Open their folder").isVisible());
   assert.equal(readdirSync(join(home, "Barbershop/Learning tracks/Aura Lee")).length, 17);
+  if (process.env.KEEP) cpSync(join(home, "Barbershop/Learning tracks/Aura Lee"), join(process.env.KEEP, "tracks"), { recursive: true });
 
   await page.click(".actions >> text=Save");
   const [file] = await Promise.all([page.waitForEvent("download"), page.click('#save-menu button:has-text("project")')]);

@@ -52,6 +52,8 @@ export interface Host {
   /** Whether the open project has singing in it, and the project with it as a file. */
   hasSinging(): boolean;
   packSung(): Promise<Blob>;
+  /** The key note that the learning tracks begin with, on a pitch pipe. Null when there is no recording. */
+  keyNote(): string | null;
   /** A message at the top, with a button. */
   announce(words: string, button: string, act: () => void): void;
   /** Show the panel with the steps. */
@@ -151,11 +153,12 @@ export class Singer {
   private learning(): HTMLElement[] {
     const { made } = this, say = (words: string, kind = ""): HTMLElement => h("p", { class: kind, role: "status" }, words);
     const make = (words: string, kind: string): HTMLElement => h("button", { class: kind, type: "button", onclick: () => void this.host.attempt(() => this.learn()) }, words);
+    const note = this.host.hasSinging() ? this.host.keyNote() : null, pipe = note ? [h("p", { class: "hint" }, `${made?.state === "done" ? "Made again, each" : "Each"} track begins with the key note, ${note}, on a pitch pipe. If that is not the right note, choose the key in the First pitch tab first.`)] : [];
     if (made?.state === "making") return [say(`Making the ${TRACKS} tracks. ${made.count} are finished.`), h("progress", { max: TRACKS, value: made.count, "aria-label": "Finished learning tracks" })];
-    if (made?.state === "done") return [say(this.older ? "The singing is newer than these tracks. Make them again to hear it in them." : `All ${made.count} are ready in this folder:`, this.older ? "doubt" : ""), this.path(made.folder), h("div", { class: "row" },
+    if (made?.state === "done") return [say(this.older ? "The singing is newer than these tracks. Make them again to hear it in them." : `All ${made.count} are ready in this folder:`, this.older ? "doubt" : ""), this.path(made.folder), ...pipe, h("div", { class: "row" },
       h("button", { class: "strong", type: "button", onclick: () => this.openLearning() }, "Open their folder"), this.host.hasSinging() ? make("Make them again", this.older ? "strong" : "plain") : "")];
     if (!this.host.hasSinging()) return [say("They are made from the singing. Export the four voices from Synthesizer V first.")];
-    return [...(made ? [say(made.problem ?? "They could not be made.", "doubt")] : []), make(made ? "Try again" : `Make the ${TRACKS} learning tracks`, "strong")];
+    return [...pipe, ...(made ? [say(made.problem ?? "They could not be made.", "doubt")] : []), make(made ? "Try again" : `Make the ${TRACKS} learning tracks`, "strong")];
   }
 
   /** The step in a window of its own, for the button at the top. */

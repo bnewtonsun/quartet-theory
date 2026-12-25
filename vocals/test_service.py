@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 from lupa import lua54
 
+import learning_tracks
 import service as vocals_service
 from add_tracks import NAMES, validate
 from song import clock
@@ -220,21 +221,23 @@ def test_the_learning_tracks_are_made_when_asked(studio, tmp_path, monkeypatch):
     with pytest.raises(vocals_service.Problem, match="no singing for Bass"): learn(sung(without="B"))
 
     used, mix = [], vocals_service.make_tracks
-    monkeypatch.setattr(vocals_service, "make_tracks", lambda *a, **k: used.append(k["mixed"]) or mix(*a, **k))
+    monkeypatch.setattr(vocals_service, "make_tracks", lambda *a, **k: used.append((k["mixed"], k["pipe"] and k["pipe"].read_bytes()[:3])) or mix(*a, **k))
     began = learn(sung())
     assert began["state"] == "making" and not Path(began["folder"]).exists()
     with pytest.raises(vocals_service.Problem, match="still being made"): learn(sung(), "Other")
     done = finished()
-    assert done == dict(state="done", folder=str(studio.learning / "Aura Lee"), count=17) and used == [False]
+    assert done == dict(state="done", folder=str(studio.learning / "Aura Lee"), count=17) and used == [(False, None)]
     assert len(list(Path(done["folder"]).iterdir())) == 17 and validate.schema_problems("vocals-service", ask(studio, "GET", "?title=Aura%20Lee")) == []
 
     # A song saved with its singing, on another day: the exports are gone and another song is with the synthesizer.
     project = sung()
     send(studio, "Another")
     for f in studio.exports.iterdir(): f.unlink()
-    learn(project, "Later: song.")
+    with_pipe = io.BytesIO(project)
+    with zipfile.ZipFile(with_pipe, "a") as z: z.writestr("vocals/pitch-pipe.mp3", learning_tracks.ffmpeg("-f", "lavfi", "-i", "sine=466:duration=5", "-f", "mp3", "-"))
+    learn(with_pipe.getvalue(), "Later: song.")
     later = finished("Later%3A%20song.")
-    assert later["state"] == "done" and Path(later["folder"]).name == "Later song" and used == [False, True]
+    assert later["state"] == "done" and Path(later["folder"]).name == "Later song" and used == [(False, None), (True, b"ID3")]
     ask(studio, "POST", "/open/learning?title=Aura%20Lee")
     assert studio.opened == [studio.learning / "Aura Lee"]
 

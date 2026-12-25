@@ -200,3 +200,35 @@ test("accepts N.C., and reports a name it does not know instead of guessing", as
   assert.deepEqual(["Bb7", "F#m7b5", "N.C.", "H7", "Bb7#9", "toString"].map(isChordName), [true, true, true, false, false, false]);
   assert.ok(CHORD_TYPES.every((t) => isChordName(`Eb${t.suffix}`)));
 });
+
+const sure = (a: Analysis): boolean[] => a.chords.map((c) => c.confidence >= 0.8);
+
+// Singers name a chord by every note in it, so these are settled and should not be shown as doubtful.
+test("C E A C over C, between two F chords, is a sure C6", async () => {
+  const a = await analyze(score(["F4 C4 A3 F3", "C5 A4 E4 C3", "F4 C4 A3 F3"], -1));
+  assert.deepEqual(names(a), ["F", "C6", "F"]);
+  assert.deepEqual(sure(a), [true, true, true]);
+});
+
+test("a seventh chord is not doubted because its triad would fit too", async () => {
+  const a = await analyze(score(["F4 C4 A3 F3", "E4 Bb3 G3 C3", "F4 C4 A3 F3"], -1));
+  assert.deepEqual(names(a), ["F", "C7", "F"]);
+  assert.ok(sure(a)[1]);
+  assert.ok(a.chords[1].alternatives.every((x) => x.name !== "C"));
+});
+
+test("a passing flat sixth that falls to the fifth does not make an augmented seventh", async () => {
+  // D7 for two beats, Bb on the third, and A again on the fourth, all in one measure.
+  const xml = score(["G4 D4 B3 G2", { notes: "F#4 C4 A3 D3", quarters: 2 }, { notes: "F#4 C4 Bb3 D3", quarters: 1 }, { notes: "F#4 C4 A3 D3", quarters: 1 }, "G4 D4 B3 G2"], 1)
+    .replaceAll(/<\/measure><measure number="[34]" id="m[34]">/g, "");
+  const a = await analyze(xml);
+  assert.deepEqual([...new Set(names(a))], ["G", "D7"]);
+  assert.ok(sure(a).every(Boolean));
+});
+
+test("a diminished seventh is named for where it goes, or else for its bass", async () => {
+  const up = await analyze(score(["G4 D4 B3 G2", "A4 Eb4 C4 F#3", "B4 D4 G3 G3"], 1));
+  assert.equal(names(up)[1], "F#dim7");
+  const stays = await analyze(score(["G4 E4 C4 C3", "F#4 D#4 A3 C3", "G4 E4 C4 C3"]));
+  assert.equal(names(stays)[1], "Cdim7");
+});

@@ -16,12 +16,12 @@ export interface Tone {
   slideTo?: number;
 }
 
-
 export const INSTRUMENTS = [["voices", "Voices"], ["piano", "Piano"], ["organ", "Organ"]] as const;
 export type Instrument = (typeof INSTRUMENTS)[number][0];
 
 const FILES = import.meta.glob("../assets/sounds/*/*.mp3", { eager: true, query: "?url", import: "default" }) as Record<string, string>;
 const LOW = 36, HIGH = 84, SPACING = 3;
+const nearestSample = (midi: number): number => Math.min(HIGH, Math.max(LOW, LOW + SPACING * Math.round((midi - LOW) / SPACING)));
 /** Seconds of sound handed to the audio system in advance. Timers slow down in a background tab, so this is generous. */
 const AHEAD = 1.6;
 const RELEASE: Record<Instrument, number> = { voices: 0.22, piano: 0.25, organ: 0.08 };
@@ -91,24 +91,50 @@ export class Player {
   }
 
   private sample(instrument: Instrument, midi: number): Promise<AudioBuffer> {
-    const key = `../assets/sounds/${instrument}/${midi}.mp3`;
-    let found = this.samples.get(key);
+    return this.load(FILES[`../assets/sounds/${instrument}/${midi}.mp3`], (sound) => (instrument === "piano" ? sound : seamless(this.context!, sound)));
+  }
+
+  private load(url: string, shape: (sound: AudioBuffer) => AudioBuffer): Promise<AudioBuffer> {
+    let found = this.samples.get(url);
     if (!found) {
       found = (async () => {
-        const answer = await fetch(FILES[key]);
-        if (!answer.ok) throw new Error(`The ${instrument} sound could not be loaded.`);
-        const sound = await this.context!.decodeAudioData(await answer.arrayBuffer());
-        return instrument === "piano" ? sound : seamless(this.context!, sound);
+        const answer = await fetch(url);
+        if (!answer.ok) throw new Error("A sound could not be loaded.");
+        return shape(await this.context!.decodeAudioData(await answer.arrayBuffer()));
       })();
-      found.catch(() => this.samples.delete(key));
-      this.samples.set(key, found);
+      found.catch(() => this.samples.delete(url));
+      this.samples.set(url, found);
     }
     return found;
   }
 
+  /** Plays a recording of a pitch pipe, for five seconds at most. Resolves true at its end, or false when stopped. */
+  async blow({ sound, rate }: { sound: string; rate: number }): Promise<boolean> {
+    this.stop();
+    const mine = this.turn, context = this.ready(), buffer = await this.load(sound, (x) => x);
+    if (mine !== this.turn) return false;
+    const source = context.createBufferSource(), shape = context.createGain(), length = Math.min(5, buffer.duration / rate), start = context.currentTime;
+    const samples = buffer.getChannelData(0);
+    let peak = 0, power = 0;
+    for (const x of samples) { peak = Math.max(peak, Math.abs(x)); power += x * x; }
+    // Recordings differ in strength, also from one note to the next.
+    const full = Math.min(0.16 / Math.sqrt(power / samples.length || 1), 0.9 / (peak || 1));
+    source.buffer = buffer;
+    source.playbackRate.value = rate;
+    shape.gain.setValueAtTime(full, start);
+    shape.gain.setValueAtTime(full, start + Math.max(0, length - 0.15));
+    shape.gain.linearRampToValueAtTime(0, start + length);
+    source.connect(shape).connect(this.line("pipe"));
+    source.start(start);
+    source.stop(start + length);
+    this.sounding.add(source);
+    source.onended = () => { this.sounding.delete(source); shape.disconnect(); };
+    return this.watch({ mine, origin: start, from: 0, end: length });
+  }
+
   private async strike(tone: Sung, when: number): Promise<void> {
     const mine = this.turn, instrument = this.instrument;
-    const nearest = Math.min(HIGH, Math.max(LOW, LOW + SPACING * Math.round((tone.midi - LOW) / SPACING)));
+    const nearest = nearestSample(tone.midi);
     const buffer = await this.sample(instrument, nearest);
     const context = this.context!;
     if (mine !== this.turn) return;
@@ -154,7 +180,7 @@ export class Player {
   /** Loads every sample these tones need, so that the first chord is not late. */
   async prepare(tones: Tone[]): Promise<void> {
     this.ready();
-    const needed = new Set(tones.map((t) => Math.min(HIGH, Math.max(LOW, LOW + SPACING * Math.round((t.midi - LOW) / SPACING)))));
+    const needed = new Set(tones.map((t) => nearestSample(t.midi)));
     await Promise.all([...needed].map((m) => this.sample(this.instrument, m)));
   }
 

@@ -5,6 +5,7 @@ import { circleSvg, nextAt } from "./circle.ts";
 import { type Analysis, type Box, type Chord, type Edit, type PageText, type Progression, type Reading, sha256, type VoiceName } from "./contract.ts";
 import { h, icon } from "./dom.ts";
 import { applyEdits, decisions, openProposals, type Proposal } from "./edits.ts";
+import { type FirstKey, type FirstPitch, FirstPitchTab } from "./first.ts";
 import { helpButton, type Version, versionLine } from "./help.ts";
 import { GAP } from "./relay.ts";
 import { type Balanced, balance, hasLevels, levelName, levelsOf, shade, shaped, strength } from "./balance.ts";
@@ -44,6 +45,8 @@ export interface Services {
   checkPages?: CheckPages;
   /** Has songs sung by a voice synthesizer on this computer. Left out, or without its service, the viewer does not mention it. */
   singSongs?: SingSongs;
+  /** Works out how each singer finds the first note from the key note, from an analysis that `analyze` made. Left out, there is no "First pitch" tab. */
+  firstPitch?(analysis: Analysis, voices: VoiceName[], key?: FirstKey): FirstPitch | null;
   /** Left out, chord names cannot be changed. */
   chordNames?: ChordNames;
   /** Where the wasm and standard_fonts folders of pdfjs-dist are served, ending in a slash. */
@@ -93,7 +96,7 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
   let noteId: string | null = null;
   let run: Progression | null = null;
   let mode: Mode = "chord";
-  let tab: "chord" | "check" | "sing" = "chord";
+  let tab: "chord" | "check" | "first" | "sing" = "chord";
   let itemKey: string | null = null;
   /** The missed note that is being added. */
   let adding: Missing | null = null;
@@ -202,6 +205,7 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
       tell(next.notes.join(" "));
       if (next.original) try { pages = await Pages.open(next.original, services.pdfAssets); } catch (e) { console.error(e); tell("The original pages could not be shown, but the music opened."); }
       paint();
+      firstPitch?.opened();
       void singer?.opened();
       await drawScore();
     });
@@ -390,7 +394,7 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
     const picked = note ? music.chordOf.get(note.id) : music.analysis.chords.find((c) => c.id === name?.getAttribute("data-chord"));
     if (!picked) { unselect(); return; }
     run = null;
-    if (tab !== "sing") tab = "chord";
+    if (tab === "check") tab = "chord";
     const syllable = name ? null : target.closest("g.syl")?.closest("g.note"), sung = syllable && music.score.notes.find((n) => n.id === syllable.id);
     if (sung && tab === "chord") {
       stopSound();
@@ -709,6 +713,7 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
     if (!music) return;
     const left = openTasks().length;
     const names: [typeof tab, string][] = [["chord", "Chord"], ["check", left ? `Check notes (${left})` : "Check notes"]];
+    if (firstPitch) names.push(["first", "First pitch"]);
     if (singer?.shown) names.push(["sing", "Sing"]);
     else if (tab === "sing") tab = "chord";
     const tabs = h("div", { class: "tabs", role: "tablist" }, ...names.map(([id, words]) =>
@@ -717,7 +722,7 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
     const scroll = panel.querySelector(".body")?.scrollTop ?? 0, same = panel.dataset.tab === tab;
     const body = h("div", { class: "body", role: "tabpanel", id: "panel-body", "aria-labelledby": `tab-${tab}` });
     panel.dataset.tab = tab;
-    body.append(...(tab === "chord" ? chordView() : tab === "sing" ? singer!.view() : checkView()));
+    body.append(...(tab === "chord" ? chordView() : tab === "sing" ? singer!.view() : tab === "first" ? firstPitch!.view() : checkView()));
     panel.replaceChildren(tabs, body);
     if (same) body.scrollTop = scroll;
     followQuestion();
@@ -1302,9 +1307,29 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
     facsimile.querySelectorAll(".pager button").forEach((b, i) => b.setAttribute("aria-pressed", String(i + 1 === page)));
   }
 
+  // ---- Finding the first note
+
+  const firstPitch = services.firstPitch ? new FirstPitchTab({
+    nameOf,
+    measureName: (id) => music!.score.measures[measureOf(id)]?.number ?? "",
+    find: (key) => services.firstPitch!(music!.analysis, music!.score.voices, key),
+    play: (tones, onTime) => aloud(() => player.play(tones, { onTime })),
+    blow: (recording) => aloud(() => player.blow(recording)),
+    show(id) { const c = music!.analysis.chords.find((x) => x.id === id); if (c) { run = null; select(c); position = timeOf(c, 0); paintTransport(); } },
+    redraw() { stopSound(); drawPanel(); },
+  }) : null;
+
+  /** Stops what sounds now and plays something else. */
+  async function aloud(start: () => Promise<boolean>): Promise<boolean> {
+    stopSound();
+    let done = false;
+    await attempt(async () => { done = await start(); });
+    return done;
+  }
+
   // ---- Singing with Synthesizer V
 
-  const SETTINGS = "vocals/settings.json", SUNG = "vocals/tracks/";
+  const SETTINGS = "vocals/settings.json", SUNG = "vocals/tracks/", PIPE = "vocals/pitch-pipe.mp3";
   interface VocalSettings { contractVersion: string; tempo?: { at: { measureId: string; offset: string }; bpm: number }[]; speed?: number; followMarks?: boolean }
   function vocalSettings(): VocalSettings {
     const bytes = project!.extras[SETTINGS];
@@ -1348,7 +1373,11 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
     has: (files) => Object.entries(files).every(([name, bytes]) => same(project?.extras[name], bytes)),
     add: addSinging,
     hasSinging: () => tracks !== null,
-    packSung: async () => new Blob([await saveProject({ ...project!, original: null }, music!.xml, music!.analysis)]),
+    keyNote: () => (project && firstPitch?.keyNote()?.name) || null,
+    async packSung() {
+      const note = firstPitch?.keyNote(), pipe: Record<string, Uint8Array> = note ? { [PIPE]: new Uint8Array(await (await fetch(note.sound)).arrayBuffer()) } : {};
+      return new Blob([await saveProject({ ...project!, original: null, extras: { ...project!.extras, ...pipe } }, music!.xml, music!.analysis)]);
+    },
     announce: (words, button, act) => tell(words, false, h("button", { onclick: act }, button)),
     show() { tab = "sing"; drawPanel(); },
     changed() {

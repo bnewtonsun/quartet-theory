@@ -2,11 +2,16 @@
   {
     "version": "0.14",
     "date": null,
-    "title": "Steadier singing",
+    "title": "First pitch, steadier singing, surer chord names",
     "changes": [
+      "New tab, First pitch: blow the key note on a pitch pipe, E to E or A to A, and practice finding your first note. Choose your part and a way to find it: by interval, by do re mi, by building the chord one singer at a time, or by backing up from the first chord on the key note.",
+      "Every learning track begins with the key note on a pitch pipe, and a pause for the breath. If the note is wrong, choose the key in First pitch before you make the tracks. Tracks that you made earlier have to be made again.",
+      "In First pitch you can leave your own note out of the chord and sing it yourself.",
+      "The sound of the pitch pipe is temporary: a guitar pitch pipe, until there are recordings of a round one.",
       "The four voices from the Synthesizer V plugin start together. Before, each part came 20 to 70 milliseconds late, one more than another. Sing a song again to get this.",
       "The plugin's singing should be done sooner, because the app no longer waits for passes that differ only in when they start.",
       "While the plugin sings, each singer's bar moves evenly. The app goes by how long the part before it took.",
+      "The app now settles most chord names that used to be orange with a question mark. It looks more closely at all the notes sung, the bass note, passing notes and the chord that comes next. In one song we checked, 18 orange names became 2.",
       "The installer no longer unpacks everything twice, so a virus scanner has less to look through."
     ]
   },

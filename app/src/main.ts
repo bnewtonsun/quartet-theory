@@ -1,5 +1,5 @@
 /** The one place where the subsystems meet. They do not know about each other. */
-import { analyze, CHORD_TYPES, isChordName } from "@barbershop-chords/analyzer";
+import { analyze, CHORD_TYPES, firstPitch, isChordName } from "@barbershop-chords/analyzer";
 import { mountViewer } from "@barbershop-chords/viewer";
 import versions from "../changes.json";
 import { checkPages } from "./checker.ts";
@@ -9,6 +9,7 @@ import { singSongs } from "./vocals.ts";
 
 const viewer = mountViewer(document.getElementById("app")!, {
   analyze,
+  firstPitch: (analysis, voices, key) => firstPitch(analysis as Parameters<typeof firstPitch>[0], voices, key),
   readPages,
   checkPages,
   singSongs,
