@@ -1,0 +1,184 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Library of learning tracks",
+  "description": "The learning tracks that the vocals service finds in the person's folders, for one song. See contract/README.md.",
+  "type": "object",
+  "properties": {
+    "contractVersion": {
+      "enum": [
+        "0.18"
+      ]
+    },
+    "folder": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Where new tracks go."
+    },
+    "usual": {
+      "type": "boolean",
+      "description": "Whether that is the folder that the app starts out with."
+    },
+    "also": {
+      "type": "array",
+      "description": "Other folders to look in.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "found": {
+            "type": "boolean",
+            "description": "False for a folder that is not there now, such as one on a drive that is not connected."
+          }
+        },
+        "required": [
+          "path",
+          "found"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "complete": {
+      "type": "boolean",
+      "description": "False when the folders hold too many files to look at all of them."
+    },
+    "sets": {
+      "type": "array",
+      "description": "The tracks of the song. One entry for each folder that has some.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Names the set in the other requests. It changes when the tracks are moved."
+          },
+          "title": {
+            "type": "string",
+            "description": "As it is written in the names of the files or of the folder."
+          },
+          "folder": {
+            "type": "string",
+            "minLength": 1
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "tracks": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The name of the file without its ending."
+                },
+                "kind": {
+                  "enum": [
+                    "mix",
+                    "solo",
+                    "left",
+                    "right",
+                    "predominant",
+                    "missing",
+                    "part",
+                    "other"
+                  ],
+                  "description": "What the track is. part: it names a singer and nothing else. other: the name does not say."
+                },
+                "voice": {
+                  "enum": [
+                    "T",
+                    "L",
+                    "R",
+                    "B"
+                  ],
+                  "description": "The singer it is about. Left out for mix and other."
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "kind"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "folder",
+          "count",
+          "tracks"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "maybe": {
+      "type": "array",
+      "description": "Tracks that may belong to the song, so the app asks.",
+      "items": {
+        "$ref": "#/$defs/set"
+      }
+    },
+    "others": {
+      "type": "array",
+      "description": "All other tracks, for a person who knows better.",
+      "items": {
+        "$ref": "#/$defs/set"
+      }
+    }
+  },
+  "required": [
+    "contractVersion",
+    "folder",
+    "usual",
+    "also",
+    "complete",
+    "sets",
+    "maybe",
+    "others"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "set": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Names the set in the other requests. It changes when the tracks are moved."
+        },
+        "title": {
+          "type": "string",
+          "description": "As it is written in the names of the files or of the folder."
+        },
+        "folder": {
+          "type": "string",
+          "minLength": 1
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "folder",
+        "count"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

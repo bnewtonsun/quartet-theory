@@ -44,6 +44,7 @@ Each file names its score by hash.
 | `tracks.ts` | Where each note is in the sung tracks that `vocals/` adds to a project |
 | `sing.ts` | The optional steps for Synthesizer V, shown when the host passes in `singSongs`, its service has found Synthesizer V and the person has not switched them off |
 | `first.ts`, `pipe.ts` | The "First pitch" tab and its pitch pipe, shown when the host passes in `firstPitch` |
+| `learning.ts`, `deck.ts` | The "Learning tracks" tab with its player and mixer, shown when the host passes in `learningTracks` and its service answers |
 | `voice.ts`, `cut.ts`, `speech.ts` | The spoken explanation |
 | `pdf.ts`, `midi.ts`, `project.ts`, `pages.ts` | Files in and out |
 

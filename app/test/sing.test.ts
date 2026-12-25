@@ -44,7 +44,7 @@ test("without Synthesizer V nothing about singing is shown, and the settings say
   await stop();
   await start();
   const page = await opened(example);
-  assert.deepEqual((await page.locator(".tabs button").allTextContents()).map((t) => t.replace(/ \(.*/, "")), ["Chord", "Check notes", "First pitch"]);
+  assert.deepEqual((await page.locator(".tabs button").allTextContents()).map((t) => t.replace(/^\d+/, "")), ["Chord", "Check", "First pitch", "Tracks"]);
   await page.click("text=Settings");
   assert.match(await page.locator(".ask .choice").innerText(), /was not found on this computer. Its features are hidden/);
   await page.check(".ask .choice input");
@@ -98,10 +98,12 @@ test("a song goes to Synthesizer V and comes back sung", { timeout: 180000 }, as
   await page.waitForSelector("dialog progress");
   if (process.env.KEEP) { await page.waitForTimeout(3000); await page.screenshot({ path: join(process.env.KEEP, "making.png") }); }
   await page.click("dialog >> text=Close");
-  await page.waitForSelector(".notice >> text=All 17 learning tracks of this song are ready", { timeout: 90000 });
+  await page.waitForSelector(".notice >> text=The learning tracks of this song are ready", { timeout: 90000 });
   const asked = unzipSync(Uint8Array.from(await page.evaluate(() => (window as unknown as { asked: number[] }).asked)));
   assert.ok(Buffer.from(asked["vocals/pitch-pipe.mp3"]).equals(readFileSync(new URL("../../viewer/assets/pipe/65.mp3", import.meta.url))), "the recording of F");
-  assert.ok(await page.locator(".notice >> text=Open their folder").isVisible());
+  await page.click(".notice >> text=Listen to them");
+  assert.equal(await page.locator(".grid .cell").count(), 16);
+  await page.click("#tab-sing");
   assert.equal(readdirSync(join(home, "Barbershop/Learning tracks/Aura Lee")).length, 17);
   if (process.env.KEEP) cpSync(join(home, "Barbershop/Learning tracks/Aura Lee"), join(process.env.KEEP, "tracks"), { recursive: true });
 

@@ -3,7 +3,7 @@
  * Usage, from app/ (for its Playwright): node ../desktop/test/window.mjs <Barbershop.exe> <folder for results> [--packaged, for the Store version] */
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
@@ -93,6 +93,35 @@ try {
   writeFileSync(pdf, unzipSync(saved)["original.pdf"]);
   assert.equal((await save(page, "Clean new copy", join(results, "Clean.pdf"))).subarray(0, 4).toString(), "%PDF");
   step("files are saved where the person chose");
+
+  // A track that the person already has, in the usual folder, and another folder to choose in the settings.
+  const home = process.env.USERPROFILE, usual = join(home, "Barbershop", "Learning tracks"), other = join(home, "Music", "More tracks");
+  for (const folder of [join(usual, "Aura Lee"), other]) mkdirSync(folder, { recursive: true });
+  copyFileSync("../viewer/assets/pipe/69.mp3", join(usual, "Aura Lee", "Aura Lee - Bari-Left.mp3"));
+  await page.click("#tab-tracks");
+  await page.click(".cell[aria-label='Bari left']");
+  await page.waitForSelector("[aria-label='Pause the track']");
+  picture("a learning track plays");
+  await page.click("text=Settings");
+  await page.click("#track-folders >> text=Change");
+  await page.waitForSelector(".browse .folders button");
+  const places = await page.locator(".browse .row button").allInnerTexts();
+  assert.ok(places.some((name) => /^C:/.test(name)), `no drive among: ${places}`);
+  await page.click(".browse .row >> text=/^C:/");
+  await page.waitForSelector(".browse .folders >> text=Windows");
+  await page.locator(".browse .row button", { hasText: "Music" }).click();
+  await page.click(".browse .folders >> text=More tracks");
+  await page.waitForFunction((want) => document.getElementById("folder-path").value === want, other);
+  picture("choosing a folder for learning tracks");
+  await page.click("text=Use this folder");
+  await page.waitForFunction((want) => document.getElementById("track-folder")?.textContent === want, other);
+  await page.click(".ask >> text=Done");
+  await page.waitForSelector(".cell[aria-label='Bari left']");  // the old folder is still looked in
+  step("a learning track is found and played, and their folder can be changed");
+  await page.click("#tab-first");
+  await pause(1500);
+  picture("first pitch");
+  await page.click("#tab-chord");
 
   assert.equal(screen("front").program, "Barbershop");
   assert.ok(await page.evaluate(() => fetch("/api/vocals/open/scripts", { method: "POST" }).then((a) => a.ok)));

@@ -7,6 +7,7 @@ import { h, icon } from "./dom.ts";
 import { applyEdits, decisions, openProposals, type Proposal } from "./edits.ts";
 import { type FirstKey, type FirstPitch, FirstPitchTab } from "./first.ts";
 import { helpButton, type Version, versionLine } from "./help.ts";
+import { type LearningTracks, LearningTab } from "./learning.ts";
 import { GAP } from "./relay.ts";
 import { type Balanced, balance, hasLevels, levelName, levelsOf, shade, shaped, strength } from "./balance.ts";
 import { annotate, draw, type Label, type Marks, printedChords } from "./engrave.ts";
@@ -45,6 +46,8 @@ export interface Services {
   checkPages?: CheckPages;
   /** Has songs sung by a voice synthesizer on this computer. Left out, or without its service, the viewer does not mention it. */
   singSongs?: SingSongs;
+  /** Finds and plays the learning tracks on this computer. It answers only where `singSongs` does. Left out, there is no "Learning tracks" tab. */
+  learningTracks?: LearningTracks;
   /** Works out how each singer finds the first note from the key note, from an analysis that `analyze` made. Left out, there is no "First pitch" tab. */
   firstPitch?(analysis: Analysis, voices: VoiceName[], key?: FirstKey): FirstPitch | null;
   /** Left out, chord names cannot be changed. */
@@ -99,7 +102,7 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
   let noteId: string | null = null;
   let run: Progression | null = null;
   let mode: Mode = "chord";
-  let tab: "chord" | "check" | "first" | "sing" = "chord";
+  let tab: "chord" | "check" | "first" | "sing" | "tracks" = "chord";
   let itemKey: string | null = null;
   /** The missed note that is being added. */
   let adding: Missing | null = null;
@@ -138,7 +141,7 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
   const saveButton = h("button", { class: "bar-button", popovertarget: "save-menu" }, "Save", icon("down"));
   const pagesButton = h("button", { class: "bar-button", "aria-pressed": "false", onclick: () => { showPages = !showPages; void drawPages(); } }, "Original page");
   const settingsButton = h("button", { class: "bar-button", hidden: true, onclick: () => singer?.settings() }, "Settings");
-  const learningButton = h("button", { class: "bar-button", hidden: true, onclick: () => singer?.openTracks() }, "Learning tracks");
+  const learningButton = h("button", { class: "bar-button", hidden: true, onclick: () => singer?.openTracks() }, "Make learning tracks");
   const help = services.versions?.length ? helpButton({ root, versions: services.versions, build: async () => await services.version?.() ?? null, licenses: services.licenses,
     singingStatus: () => singer?.status ?? "" }) : null;
   const header = h("header", { class: "top" }, h("div", { class: "names" }, title, subtitle), h("div", { class: "actions" }, pagesButton, h("button", { class: "bar-button", onclick: () => picker.click() }, "Open"), saveButton, learningButton, settingsButton, help?.button));
@@ -239,6 +242,7 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
       if (next.original) try { pages = await Pages.open(next.original, services.pdfAssets); } catch (e) { console.error(e); tell("The original pages could not be shown, but the music opened."); }
       paint();
       firstPitch?.opened();
+      learning?.opened();
       void singer?.opened();
       await drawScore();
     });
@@ -527,6 +531,7 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
 
   function stopSound(): void {
     soundTurn++;
+    learning?.pause();
     player.stop();
     hush();
     if (playing) { playing = false; paintTransport(); }
@@ -802,19 +807,23 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
   function drawPanel(): void {
     if (!music) return;
     const left = openTasks().length;
-    const names: [typeof tab, string][] = [["chord", "Chord"], ["check", left ? `Check notes (${left})` : "Check notes"]];
-    if (firstPitch) names.push(["first", "First pitch"]);
-    if (singer?.shown) names.push(["sing", "Sing"]);
-    else if (tab === "sing") tab = "chord";
-    const tabs = h("div", { class: "tabs", role: "tablist" }, ...names.map(([id, words]) =>
-      h("button", { role: "tab", id: `tab-${id}`, "aria-selected": String(tab === id), "aria-controls": "panel-body", tabindex: tab === id ? 0 : -1,
-        onclick: () => { tab = id; if (id === "check" && itemKey && !fromChord && chord) select(null); drawPanel(); }, onkeydown: ((e: KeyboardEvent) => { if (/Arrow(Left|Right)/.test(e.key)) { tab = names[(names.findIndex(([x]) => x === tab) + (e.key === "ArrowRight" ? 1 : names.length - 1)) % names.length][0]; drawPanel(); panel.querySelector<HTMLElement>("[aria-selected=true]")?.focus(); } }) as EventListener }, words)));
+    /** The word under the picture, and the whole name. */
+    const names: [typeof tab, string, string][] = [["chord", "Chord", "Chord: how it is built"], ["check", "Check", left ? `Check notes: ${left} to look at` : "Check notes"]];
+    if (firstPitch) names.push(["first", "First pitch", "First pitch: find your first note"]);
+    if (singer?.shown) names.push(["sing", "Sing", "Sing with Synthesizer V"]);
+    if (learning && singer?.available) names.push(["tracks", "Tracks", "Learning tracks"]);
+    if (!names.some(([id]) => id === tab)) tab = "chord";
+    const tabs = h("div", { class: "tabs", role: "tablist" }, ...names.map(([id, words, whole]) =>
+      h("button", { role: "tab", id: `tab-${id}`, title: whole, "aria-label": whole, "aria-selected": String(tab === id), "aria-controls": "panel-body", tabindex: tab === id ? 0 : -1,
+        onclick: () => { tab = id; if (id === "check" && itemKey && !fromChord && chord) select(null); drawPanel(); }, onkeydown: ((e: KeyboardEvent) => { if (/Arrow(Left|Right)/.test(e.key)) { tab = names[(names.findIndex(([x]) => x === tab) + (e.key === "ArrowRight" ? 1 : names.length - 1)) % names.length][0]; drawPanel(); panel.querySelector<HTMLElement>("[aria-selected=true]")?.focus(); } }) as EventListener },
+        h("span", { class: "tab-icon" }, icon(id), id === "check" && left > 0 && h("span", { class: "badge" }, left > 99 ? "99+" : `${left}`)), h("span", {}, words))));
     const scroll = panel.querySelector(".body")?.scrollTop ?? 0, same = panel.dataset.tab === tab;
     const body = h("div", { class: "body", role: "tabpanel", id: "panel-body", "aria-labelledby": `tab-${tab}` });
     panel.dataset.tab = tab;
-    body.append(...(tab === "chord" ? chordView() : tab === "sing" ? singer!.view() : tab === "first" ? firstPitch!.view() : checkView()));
+    body.append(...(tab === "chord" ? chordView() : tab === "sing" ? singer!.view() : tab === "first" ? firstPitch!.view() : tab === "tracks" ? learning!.view() : checkView()));
     panel.replaceChildren(tabs, body);
     if (same) body.scrollTop = scroll;
+    else if (tab === "tracks") void learning!.look();
     comeNear();
     followQuestion();
   }
@@ -1222,7 +1231,7 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
     drawPanel();
     panel.querySelector(".body")!.scrollTop = 0;
     const fixed = aiChanges(edits).length, asks = alike(openProposals(edits), music!.score).length, many = (n: number, one: string): string => `${n} ${n === 1 ? one : `${one}s`}`;
-    tell([r.stopped, `Claude checked ${many(r.checked.length, "measure")} for ${dollars(r.dollars)}.`, fixed ? `It made ${many(fixed, "correction")}, which you can look through or leave.` : "It corrected nothing.", asks ? `It has ${many(asks, "question")} for you, at the top of "Check notes".` : "It has no questions for you.",
+    tell([r.stopped, `Claude checked ${many(r.checked.length, "measure")} for ${dollars(r.dollars)}.`, fixed ? `It made ${many(fixed, "correction")}, which you can look through or leave.` : "It corrected nothing.", asks ? `It has ${many(asks, "question")} for you, at the top of "Check".` : "It has no questions for you.",
       r.unchecked.length ? `${many(r.unchecked.length, "measure")} could not be checked.` : ""].filter(Boolean).join(" "));
   }
 
@@ -1461,7 +1470,7 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
   const welcomeChoice = h("div", { class: "sing-choice" });
   const singer: Singer | null = services.singSongs ? new Singer(services.singSongs, {
     root, attempt, nameOf,
-    song: async () => (project && music ? { title: title.textContent || project.name, bpm: vocalSettings().tempo?.[0].bpm ?? vocalSettings().speed ?? bpm, doubtful: openTasks().length, scoreSha256: await sha256(music.xml) } : null),
+    song: async () => (project && music ? { title: title.textContent || project.name, id: await sha256(project.xml), bpm: vocalSettings().tempo?.[0].bpm ?? vocalSettings().speed ?? bpm, doubtful: openTasks().length, scoreSha256: await sha256(music.xml) } : null),
     async pack(speed) {
       singAt(speed);
       const extras = Object.fromEntries(Object.entries(project!.extras).filter(([name]) => name === SETTINGS));
@@ -1477,12 +1486,26 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
     },
     announce: (words, button, act) => tell(words, false, h("button", { onclick: act }, button)),
     show() { tab = "sing"; drawPanel(); },
+    tracksMade() { void learning?.look(); },
+    showTracks() { tab = "tracks"; drawPanel(); },
+    moreSettings: () => learning?.settings() ?? null,
     changed() {
       settingsButton.hidden = !singer!.available;
       learningButton.hidden = !project || !singer!.teaches;
       if (singer!.fault) welcomeChoice.replaceChildren(h("p", { class: "fault", role: "status" }, singer!.fault));
       drawPanel();
     },
+  }) : null;
+
+  // ---- Learning tracks
+
+  const learning: LearningTab | null = services.learningTracks ? new LearningTab(services.learningTracks, {
+    root, attempt,
+    song: async () => (project ? { title: title.textContent || project.name, song: await sha256(project.xml) } : null),
+    singing: () => tracks?.tracks ?? null,
+    quiet: stopSound,
+    making: () => ({ possible: singer?.teaches ?? false, count: singer?.making ?? null }),
+    make() { singer?.openTracks(); },
   }) : null;
 
   // ---- Saving

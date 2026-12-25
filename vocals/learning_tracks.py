@@ -21,6 +21,7 @@ FULL_MIX = {
     "Baritone": {"db": -3.0, "pan": -0.3},
     "Bass": {"db": -2.0, "pan": -1.0},
 }
+MARK = "QUARTET_THEORY_SONG"  # the tag that says which song a track belongs to, for library.py
 SHORT = {"Baritone": "Bari"}  # in the names of the tracks
 PREDOMINANT_CUT_DB = -5.0
 COMPRESSOR = "acompressor=threshold=-20dB:ratio=3:attack=10:release=200"
@@ -124,13 +125,14 @@ def file_name(title):
     return re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", title).strip(" .")[:80] or "Song"
 
 
-def make_tracks(title, files, folder, artist="", collection="", need_voices=True, starts=None, mixed=False, pipe=None, tell=lambda count: None):
+def make_tracks(title, files, folder, artist="", collection="", need_voices=True, starts=None, mixed=False, pipe=None, tell=lambda count: None, song=""):
     """`files` maps each part name to its audio file. Returns the paths written.
 
     Each kind of track gets an album of its own, such as "Bari Solo - <collection>", so that a player keeps it together.
     `starts` says at which second the song begins in each file. Without it, the files have to begin together and be about equally long.
     `mixed` files come from a project, where every voice has its loudness and its phase shift already.
-    `pipe` is a recording of the key note on a pitch pipe. Every track then begins with it, before the singers take their breath. `tell` hears how many are done."""
+    `pipe` is a recording of the key note on a pitch pipe. Every track then begins with it, before the singers take their breath. `tell` hears how many are done.
+    `song` goes into the tags, so that the app finds the tracks of a song again."""
     stems = {part: load_stem(files[part], "anull" if mixed else COMPRESSOR) for part in PARTS}
     for part, sound in stems.items():
         if need_voices and not has_voice(sound):
@@ -152,7 +154,7 @@ def make_tracks(title, files, folder, artist="", collection="", need_voices=True
     paths = []
     for number, (name, recipe) in enumerate(recipes().items(), 1):
         kind = f"{name[3:]} Missing" if name.startswith("No-") else name.replace("-", " ")
-        tags = dict(title=f"{title} - {name}", album=f"{kind} - {collection or title}", artist=artist, genre="Barbershop", track=f"{number}/17")
+        tags = dict(title=f"{title} - {name}", album=f"{kind} - {collection or title}", artist=artist, genre="Barbershop", track=f"{number}/17", **{MARK: song})
         path = folder / f"{file_name(title)} - {name}.mp3"
         ffmpeg("-f", "f32le", "-ar", RATE, "-ac", 2, "-i", "-", "-b:a", "192k", "-joint_stereo", 0,
                *(x for key, value in tags.items() if value for x in ("-metadata", f"{key}={value}")),

@@ -9,7 +9,7 @@ The app looks for Synthesizer V Studio 2 Pro, version 2.1.1 or newer (`find_stud
 - puts the script into the scripts folder of Synthesizer V, and keeps it up to date,
 - writes each song you send to where the script looks for it,
 - watches `Barbershop/Exports` in your user folder, checks the four recordings against the song, mixes them and adds them to the open song,
-- makes the 17 learning tracks when you ask for them, from the singing in the open song. They go into a folder for each song in `Barbershop/Learning tracks`.
+- makes the 17 learning tracks when you ask for them, from the singing in the open song. They go into a folder for each song in `Barbershop/Learning tracks`, or in another folder that you choose under Settings.
 
 There are two ways to get the song into Synthesizer V. Once the app knows your voices, it writes the whole project itself (`write_project.py`) and opens it, so you only export. It finds the installed voices that sing English in the folder where Synthesizer V keeps them (`find_voices`), and learns others from projects you saved. It keeps a project that you changed by hand before it writes a new one.
 
@@ -46,6 +46,7 @@ Scripts can't choose a voice, save the project or export, so those steps are don
 | `sing_with_plugin.py`, `plugin_host.py`, `plugin_state.py` | Let the Synthesizer V plugin sing a project without its window |
 | `host/` | The library that loads the plugin, and `standin/`, a stand-in for the plugin for the tests |
 | `learning_tracks.py` | The 17 mixes |
+| `library.py` | Finds the learning tracks of a song, also those that others made, in the folders you choose |
 | `add_tracks.py` | Puts the exported voices into a project, for the app to play |
 | `service.py` | The hand-off for the app: installs the script, sends songs, and watches for the exports |
 | `pretend_studio.py` | Runs the script in the stand-in, or takes the project that the app wrote, and exports buzzing voices, for tests of the whole path |

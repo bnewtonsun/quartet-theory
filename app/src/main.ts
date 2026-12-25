@@ -5,7 +5,7 @@ import versions from "../changes.json";
 import { checkPages } from "./checker.ts";
 import { desktop } from "./desktop.ts";
 import { readPages } from "./reader.ts";
-import { singSongs } from "./vocals.ts";
+import { learningTracks, singSongs } from "./vocals.ts";
 
 const viewer = mountViewer(document.getElementById("app")!, {
   analyze,
@@ -13,6 +13,7 @@ const viewer = mountViewer(document.getElementById("app")!, {
   readPages,
   checkPages,
   singSongs,
+  learningTracks,
   ...(desktop ? { save: desktop.save } : {}),
   chordNames: { types: CHORD_TYPES, known: isChordName },
   pdfAssets: new URL("pdfjs/", document.baseURI).href,

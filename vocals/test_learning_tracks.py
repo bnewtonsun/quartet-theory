@@ -5,6 +5,7 @@ import wave
 import numpy as np
 import pytest
 
+from library import read_tags
 from learning_tracks import PARTS, RATE, ffmpeg, make_tracks, spread
 
 TONES = {"Tenor": 900, "Lead": 600, "Baritone": 400, "Bass": 200}
@@ -138,3 +139,9 @@ def test_parts_are_lined_up_by_where_the_song_starts(tmp_path):
     assert counts == list(range(1, 18))
     middle = np.abs(np.fft.rfft(sound[int(3.2 * RATE):int(3.8 * RATE)]))
     assert all(middle[round(hertz * .6)] > 100 for hertz in TONES.values()) and np.abs(sound[: int(2.9 * RATE)]).max() < .01
+
+
+def test_every_track_says_which_song_it_belongs_to(tmp_path):
+    files = {part: tmp_path / f"{part}.wav" for part in PARTS}
+    for part, hertz in TONES.items(): write_tone(files[part], hertz, seconds=1)
+    assert all(read_tags(p) == dict(title=p.stem, song="f" * 64) for p in make_tracks("Test", files, tmp_path / "out", need_voices=False, song="f" * 64))
