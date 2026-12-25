@@ -29,12 +29,23 @@ test("a song that starts elsewhere backs up from the first major chord on the ke
   const f = await find(["F4 B3 D4 G3", "E4 Bb3 C4 G3", "Eb4 A3 C4 F3", "D4 Bb3 F3 Bb2", "Eb4 A3 C4 F3", "D4 Bb3 F3 Bb2"], -2);
   assert.equal(f.first.name, "G7");
   assert.equal(way(f, "L"), "a half step up: do di");
-  assert.equal(f.first.steps[0].how, "The root, a minor third below the key note.");
+  assert.equal(f.first.steps[0].how, "The root, a major sixth above the key note.");
   assert.deepEqual(f.home!.back.map((b) => b.name), ["Bb", "F7", "C7", "G7"]);
   assert.deepEqual(f.home!.back.map((b) => b.pitches.L), ["Bb3", "A3", "Bb3", "B3"]);
   assert.deepEqual(f.home!.back.map((b) => b.syllables.L), ["do", "ti", "do", "di"]);
   assert.deepEqual(f.home!.back.map((b) => b.moves.L && `${b.moves.L.interval} ${b.moves.L.direction}`), [undefined, "a half step down", "a half step up", "a half step up"]);
   assert.equal(f.home!.measureId, "m4");
+});
+
+test("the way starts where a man in that part hums the key note, not from the nearest one", async () => {
+  // The beginning of "Angels We Have Heard on High": F, with the baritone a fifth above the F in the middle of the bass clef.
+  const f = await find(["F4 A3 C4 F3", "E4 A3 C4 C3", "F4 C4 A3 F3"], -1, { tonic: "F", mode: "major" });
+  assert.deepEqual(["T", "L", "R", "B"].map((v) => way(f, v)), ["the same note same: do", "a major third up: do re mi", "a perfect fifth up: do re mi fa sol", "the same note same: do"]);
+  assert.equal(way(f, "R", 1), "a perfect fourth down: do ti la sol", "the other octave can still be chosen");
+  assert.equal(f.first.steps.find((s) => s.voice === "R")!.how, "The fifth, a perfect fifth above the bass.");
+  const low = await find(["A3 F3 C3 F2", "C4 E3 Bb2 C3", "A3 F3 C3 F2"], -1, { tonic: "F", mode: "major" });
+  assert.equal(way(low, "B"), "an octave down: do ti la sol fa mi re do");
+  assert.equal(way(low, "B", 1), "the same note same: do");
 });
 
 test("a singer more than an octave from the root walks the scale from the root in their own octave", async () => {

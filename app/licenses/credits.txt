@@ -6,6 +6,8 @@ This program is free software: you can redistribute it and/or modify it under th
 License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
 It comes without any warranty. The whole license is below.
 
+The source code is at https://github.com/bnewtonsun/quartet-theory
+
 The music you open stays yours. The license is about the program, not about the songs you read or save with it.
 
 

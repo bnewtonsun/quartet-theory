@@ -38,6 +38,8 @@ export function forDrawing(xml: string, labels: Label[]): string {
   const doc = parseXml(xml);
   for (const part of kids(doc.documentElement, "part")) for (const m of kids(part, "measure")) respellMeasure(doc, m, new Set());
   for (const part of kids(doc.documentElement, "part")) liftWords(part);
+  // A pickup, or the second half of a split measure, has no number of its own.
+  for (const part of kids(doc.documentElement, "part")) for (const m of kids(part, "measure")) if (m.getAttribute("implicit") === "yes") m.setAttribute("number", "0");
   const top = kids(doc.documentElement, "part")[0];
   let divisions = 1;
   const byMeasure = Map.groupBy(labels, (l) => l.chord.measureId);
@@ -74,7 +76,7 @@ export async function draw(xml: string, { width, scale, labels, spacing = 0.46 }
   const tk = await engine();
   tk.setOptions({
     pageWidth: Math.max(600, Math.round((width * 100) / scale)), pageHeight: 60000, scale, adjustPageHeight: true, svgViewBox: true, breaks: "auto", header: "none", footer: "none",
-    pageMarginLeft: 20, pageMarginRight: 20, pageMarginTop: 20, pageMarginBottom: 20, spacingLinear: spacing, spacingNonLinear: 0.6, spacingSystem: 10, topMarginHarm: 2, lyricSize: 4.8, mnumInterval: 0, xmlIdSeed: 1,
+    pageMarginLeft: 20, pageMarginRight: 20, pageMarginTop: 20, pageMarginBottom: 20, spacingLinear: spacing, spacingNonLinear: 0.6, spacingSystem: 10, topMarginHarm: 2, lyricSize: 4.8, mnumInterval: 1, xmlIdSeed: 1,
   });
   if (!tk.loadData(forDrawing(xml, labels))) throw new Error("The score could not be drawn.");
   return tk.renderToSVG(1);
@@ -99,6 +101,46 @@ export interface Marks {
 }
 
 const NUMBER = 470;
+/** The size of a measure number: half as large again as Verovio draws it. */
+const MEASURE = 518;
+
+interface Box { left: number; right: number; top: number; bottom: number }
+
+/** What a measure number must not touch. */
+const SOLID = ["notehead", "stem", "flag", "beam", "accid", "dots", "ledgerLines", "clef", "keySig", "meterSig", "artic", "breath", "fermata", "tie", "slur", "ending", "dir", "dynam", "hairpin", "tempo", "reh", "repeatMark", "tuplet", "syl", "rest", "mRest"].map((c) => `g.${c}`).join() + ", text.chord-name, text.degree";
+
+/** Makes the measure numbers larger and finds each a free spot above the barline, as low as it goes. Needs a drawing that is on the page. */
+function numberMeasures(svg: Element): void {
+  const all = [...svg.querySelectorAll<SVGGElement>("g.mNum")];
+  for (const g of all) if (!/^\s*[1-9]\d*\s*$/.test(g.textContent ?? "")) g.remove();
+  if (typeof (svg as SVGSVGElement).getBBox !== "function") return;
+  const taken: Box[] = [];
+  const box = (el: SVGGraphicsElement): Box => {
+    const b = el.getBBox();
+    // The box of a text also has room for accents and tails that it seldom has.
+    const [over, under] = el.localName === "text" || el.matches("g.syl") ? [0.2, 0.18] : [0, 0];
+    return { left: b.x, right: b.x + b.width, top: b.y + over * b.height, bottom: b.y + (1 - under) * b.height };
+  };
+  for (const el of svg.querySelectorAll<SVGGraphicsElement>(SOLID)) { const b = box(el); if (b.right > b.left) taken.push(b); }
+  for (const g of all) {
+    const text = g.querySelector("text"), lines = g.closest("g.measure")?.querySelector("g.staff")?.querySelectorAll<SVGPathElement>(":scope > path");
+    if (!g.isConnected || !text || !lines?.length) continue;
+    const words = g.textContent!.trim(), staff = lines[0].getBBox();
+    text.textContent = words;
+    text.setAttribute("font-size", `${MEASURE}px`);
+    const half = text.getComputedTextLength() / 2, middle = Math.max(staff.x, half - 150);
+    const spots: Box[] = [];
+    for (let rise = 110; rise <= 2200; rise += 45) for (const shift of [0, half * 0.6, -half * 0.6, half + 40, -half - 40]) {
+      const x = Math.max(middle + shift, half - 150), bottom = staff.y - rise;
+      spots.push({ left: x - half, right: x + half, top: bottom - MEASURE * 0.68, bottom });
+    }
+    const near = taken.filter((b) => Math.abs((b.left + b.right) / 2 - middle) < 4 * half + (b.right - b.left) && b.bottom > staff.y - 3000 && b.top < staff.y + 100);
+    const free = spots.find((s) => !near.some((b) => s.left < b.right + 45 && b.left < s.right + 45 && s.top < b.bottom + 45 && b.top < s.bottom + 45)) ?? spots[0];
+    text.setAttribute("x", String((free.left + free.right) / 2));
+    text.setAttribute("y", String(free.bottom));
+    taken.push(free);
+  }
+}
 
 /** Writes the chord names and note numbers into a drawn score. */
 export function annotate(svg: Element, { labels, degrees, doubtful, corrected, reworded, levels }: Marks): void {
@@ -177,4 +219,5 @@ export function annotate(svg: Element, { labels, degrees, doubtful, corrected, r
     for (const [k, v] of Object.entries({ class: "degree-edge", fill: "#fff", stroke: "#fff", "stroke-width": 70, "stroke-linejoin": "round", "aria-hidden": "true" })) edge.setAttribute(k, String(v));
     el.before(edge);
   }
+  numberMeasures(svg);
 }

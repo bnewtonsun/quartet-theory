@@ -71,7 +71,13 @@ test("a song goes to Synthesizer V and comes back sung", { timeout: 180000 }, as
   await page.click("text=Send to Synthesizer V");
   await page.waitForSelector(".steps");
   assert.match(await page.locator(".panel").innerText(), /Rescan/);
+  // News from the singing must not replace a list that is in use in another tab.
+  await page.click("#tab-first");
+  await page.evaluate(() => { Object.assign(window, { list: document.getElementById("first-pause") }); });
   assert.match(studio("run"), /4 tracks with \d+ notes/);
+  await page.waitForTimeout(4000); // it asks for news every 1.5 seconds
+  assert.ok(await page.evaluate(() => (window as unknown as { list: HTMLElement }).list.isConnected), "the list in First pitch stays");
+  await page.click("#tab-sing");
   await page.waitForFunction(() => !/Rescan/.test(document.querySelector(".panel")!.textContent!) && document.querySelectorAll(".ticked").length === 2);
 
   studio("export", "TLRB");

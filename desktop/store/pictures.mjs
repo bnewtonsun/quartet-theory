@@ -1,0 +1,55 @@
+/**
+ * Takes the pictures for the Store page, all of Aura Lee, which is in the public domain.
+ * Usage, after `npx vite build` in app/: node ../desktop/store/pictures.mjs <new folder> [a folder with learning tracks of Aura Lee]
+ */
+import { spawn } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const app = fileURLToPath(new URL("../../app/", import.meta.url));
+const { chromium } = createRequire(join(app, "package.json"))("playwright");
+const target = resolve(process.argv[2]), tracks = process.argv[3], home = mkdtempSync(join(tmpdir(), "pictures-")), port = 8791;
+mkdirSync(target);
+if (tracks) cpSync(tracks, join(home, "Barbershop/Learning tracks/Aura Lee"), { recursive: true });
+const service = spawn("python3", ["serve.py", "--pages", "dist", "--port", String(port)], { cwd: app, env: { ...process.env, HOME: home, USERPROFILE: home, LOCALAPPDATA: join(home, "data") }, stdio: "ignore" });
+const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
+try {
+  // 1920 x 1080 pixels, with words large enough for the small pictures in the Store.
+  const page = await browser.newPage({ viewport: { width: 1536, height: 864 }, deviceScaleFactor: 1.25 });
+  const captions = [];
+  const picture = async (name, caption) => {
+    await page.waitForTimeout(1200);
+    captions.push(`${captions.length + 1} ${name}.png\n${caption}\n`);
+    await page.screenshot({ path: join(target, `${captions.length} ${name}.png`) });
+  };
+  for (let i = 0; ; i++) try { await page.goto(`http://localhost:${port}`); break; } catch (e) { if (i > 50) throw e; await new Promise((r) => setTimeout(r, 200)); }
+  await page.click("text=Try Aura Lee");
+  await page.waitForSelector("g.note .degree");
+  await page.locator("g.note").nth(8).click();
+  await picture("chord", "Every chord named, with each singer's place in it.");
+  await page.click("text=Original page");
+  await picture("original page", "Your score beside the page it came from.");
+  await page.click("text=Original page");
+  await page.click("#tab-first");
+  await picture("first pitch", "Practice finding your first note from the pitch pipe.");
+  if (tracks) {
+    await page.click("#tab-tracks");
+    await picture("learning tracks", "Play your learning tracks, and mix your own.");
+  }
+  await page.click("#tab-check");
+  await picture("check", "The app marks the notes it is unsure of, and you decide.");
+  writeFileSync(join(target, "captions.txt"), captions.join("\n"));
+
+  // The app's icon, which is drawn in index.html, in the size that the Store asks for.
+  const drawing = decodeURIComponent(readFileSync(join(app, "index.html"), "utf8").match(/href="data:image\/svg\+xml,([^"]+)"/)[1]);
+  const icon = await browser.newPage({ viewport: { width: 300, height: 300 } });
+  await icon.setContent(`<style>body { margin: 0 } svg { display: block }</style>${drawing.replace("<svg ", '<svg width="300" height="300" ')}`);
+  await icon.screenshot({ path: join(target, "icon 300 x 300.png"), omitBackground: true });
+} finally {
+  await browser.close();
+  service.kill();
+  rmSync(home, { recursive: true, force: true });
+}

@@ -115,6 +115,7 @@ test("the four sliders mix the voices", async () => {
   await page.click("#own-mix");
   await page.waitForSelector("text=Pause my mix");
   assert.deepEqual((await heard()).flat().sort(), ["Baritone", "Baritone", "Bass", "Lead", "Lead", "Tenor"]);
+  assert.deepEqual(await page.locator(".strip label").allInnerTexts(), ["Bass", "Bari", "Lead", "Tenor"], "from the left ear to the right");
   await slide("#mix-L", 0);
   await slide("#mix-B", 0);
   await slide("#mix-R", 0);

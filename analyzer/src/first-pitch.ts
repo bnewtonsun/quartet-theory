@@ -25,7 +25,7 @@ export interface Singer {
   noteId: string;
   /** Whether this singer begins with the first full chord. */
   enters: "with" | "before" | "after";
-  /** The nearer way first. A single way when the note is the key note. */
+  /** The way from the most comfortable key note first. A single way when that is the note itself. */
   routes: Route[];
 }
 
@@ -108,12 +108,23 @@ function routeFrom(from: Pitch, to: Pitch, key: Key): Route {
   return { ...leap(from, to), walk: walk({ ...from, octave: from.octave + octaves }, to, doOf(key)) };
 }
 
-/** The key note nearest below and above a note, and the way from each. */
-function routesTo(target: Pitch, key: Key): Route[] {
-  const tonic = parse(`${key.tonic}4`), doFifths = doOf(key);
-  const below = { ...tonic, octave: tonic.octave + Math.floor((midi(target) - midi(tonic)) / 12) };
-  const from = midi(below) === midi(target) ? [below] : [below, { ...below, octave: below.octave + 1 }];
-  return from.map((p) => ({ ...leap(p, target), walk: walk(p, target, doFifths) })).sort((a, b) => a.semitones - b.semitones);
+/**
+ * The middle of the range where a man in each part hums a note that he hears, whatever octave it sounds in: about C4 for a
+ * tenor, G#3 for a lead, F#3 for a baritone and D3 for a bass. Our own estimate, after a baritone who matches an F with F3.
+ */
+const COMFORT: Record<string, number> = { T: 60, L: 56, R: 54, B: 50 };
+const effort = (p: Pitch, voice: string): number => Math.abs(midi(p) - (COMFORT[voice] ?? 55));
+
+/**
+ * The ways to a note from the key note, at most an octave away. The first starts where this singer hums the key note most
+ * easily, and the second from the next best octave.
+ */
+function routesTo(target: Pitch, key: Key, voice: string): Route[] {
+  const tonic = parse(`${key.tonic}4`), doFifths = doOf(key), low = tonic.octave + Math.ceil((midi(target) - 12 - midi(tonic)) / 12);
+  const from = [low, low + 1, low + 2].map((octave) => ({ ...tonic, octave })).filter((p) => Math.abs(midi(p) - midi(target)) <= 12);
+  const far = (p: Pitch): number => Math.abs(midi(p) - midi(target));
+  return from.sort((a, b) => effort(a, voice) - effort(b, voice) || far(a) - far(b)).slice(0, 2).map((p) => ({ ...leap(p, target), walk: walk(p, target, doFifths) }))
+    .filter((r, i, all) => i === 0 || all[0].direction !== "same");
 }
 
 const RANK: Record<string, number> = { "1": 0, "5": 1, b5: 1, "#5": 1, "3": 2, b3: 2, "4": 2, "2": 2 };
@@ -122,7 +133,7 @@ const place = (l: Leap, of: string): string => (l.direction === "same" ? `the sa
 const pitchOf = (m: Member): Pitch => parse(m.spelled);
 
 function build(chord: ChordEntry, key: Key, nameOf: (voice: string) => string): Build {
-  const rank = (m: Member): number => (chord.root === null ? routesTo(pitchOf(m), key)[0].semitones : m.degree === "non-chord" ? 9 : RANK[m.degree] ?? 3);
+  const rank = (m: Member): number => (chord.root === null ? Math.min(...routesTo(pitchOf(m), key, m.voice).map((r) => r.semitones)) : m.degree === "non-chord" ? 9 : RANK[m.degree] ?? 3);
   const order = [...chord.members].sort((a, b) => rank(a) - rank(b) || midi(pitchOf(a)) - midi(pitchOf(b))), [leader] = order;
   // Everyone listens to the root, or to whoever goes first when nobody sings it.
   const anchors = order.filter((m) => m === leader || m.degree === "1" && leader.degree === "1");
@@ -130,11 +141,12 @@ function build(chord: ChordEntry, key: Key, nameOf: (voice: string) => string): 
     const what = m.degree === "non-chord" ? (chord.root === null ? "" : "A note outside the chord, ") : `${DEGREES[m.degree]?.replace(/^t/, "T") ?? m.degree}, `;
     let how: string, way: Route;
     if (m === leader) {
-      [way] = routesTo(pitchOf(m), key);
+      [way] = routesTo(pitchOf(m), key, m.voice);
       how = way.direction === "same" ? "the key note itself" : place(way, "the key note");
     } else {
       const ready = anchors.filter((a) => order.indexOf(a) < order.indexOf(m));
-      const from = ready.reduce((a, b) => (Math.abs(midi(pitchOf(b)) - midi(pitchOf(m))) < Math.abs(midi(pitchOf(a)) - midi(pitchOf(m))) ? b : a));
+      const far = (a: Member): number => Math.abs(midi(pitchOf(a)) - midi(pitchOf(m)));
+      const from = ready.reduce((a, b) => ((effort(pitchOf(b), m.voice) - effort(pitchOf(a), m.voice) || far(b) - far(a)) < 0 ? b : a));
       way = routeFrom(pitchOf(from), pitchOf(m), key);
       how = place(way, `the ${nameOf(from.voice).toLowerCase()}`);
     }
@@ -165,7 +177,7 @@ export function firstPitch(analysis: Analysis, voices: VoiceName[] = BARBERSHOP_
     const note = chords[i].members.find((m) => m.voice === v.id)!, inChord = first.members.find((m) => m.voice === v.id);
     const enters = i > at ? "after" : inChord?.noteId === note.noteId ? "with" : "before";
     const pitch = pitchOf(enters === "with" ? inChord! : note);
-    return [{ voice: v.id, first: pitchName(pitch), noteId: note.noteId, enters, routes: routesTo(pitch, used) }];
+    return [{ voice: v.id, first: pitchName(pitch), noteId: note.noteId, enters, routes: routesTo(pitch, used, v.id) }];
   });
 
   const plain = used.mode in DO ? "minor" : "major", tonic = pcOf(used.tonic);

@@ -79,6 +79,8 @@ export class LearningTab {
   private readonly clock = h("span", { class: "clock" });
   private readonly button = h("button", { class: "strong", id: "track-play", onclick: () => this.toggle() });
   private readonly where = h("input", { type: "range", id: "track-position", min: 0, step: 0.1, "aria-label": "Position in the track", oninput: () => { this.deck.seek(Number(this.where.value)); this.tick(); } });
+  private readonly board = h("div", { class: "strips" });
+  private readonly strips: Record<string, HTMLElement> = {};
   private readonly sides = [h("span", {}), h("span", {})];
   private readonly side = h("input", { type: "range", id: "track-balance", min: -100, max: 100, step: 5, value: 0, "aria-label": "Balance between the left and the right channel", oninput: () => this.lean(Number(this.side.value)), ondblclick: () => this.lean(0) });
   private readonly center = h("button", { class: "small", onclick: () => this.lean(0) }, "Center");
@@ -183,6 +185,15 @@ export class LearningTab {
     return singing.map((s) => ({ id: s.voice, bytes: s.bytes.slice().buffer as ArrayBuffer, from: s.songStart - first, place: s.pan }));
   }
 
+  /** Puts the sliders in the order in which the voices are heard, from the left ear to the right. */
+  private lineUp(): void {
+    const place = { ...PLACE };
+    if (!this.solos()) for (const s of this.host.singing() ?? []) place[s.voice] = s.pan;
+    const order = [...VOICES].sort((a, b) => place[a] - place[b] || PLACE[a] - PLACE[b]).map((v) => this.strips[v]);
+    // Moving a slider that is being dragged would let go of it.
+    if (order.some((strip, i) => this.board.children[i] !== strip)) this.board.replaceChildren(...order);
+  }
+
   private lean(to: number): void {
     this.side.value = String(to);
     this.side.setAttribute("aria-valuetext", to ? `${Math.abs(to)}% to the ${to < 0 ? "left" : "right"}` : "Center");
@@ -207,8 +218,9 @@ export class LearningTab {
       return h("div", { class: "strip" }, said, slider, h("label", { for: `mix-${v}` }, short(v)));
     };
     const strips = VOICES.map(strip);
+    VOICES.forEach((v, i) => { this.strips[v] = strips[i]; });
     return h("section", { class: "own-mix", "aria-labelledby": "own-mix-title" }, h("h3", { id: "own-mix-title" }, "Mix your own"), h("p", { class: "hint", id: "own-mix-hint" }, "This needs each voice by itself: a solo track for all four parts."),
-      h("div", { class: "strips" }, ...strips),
+      this.board,
       h("div", { class: "row" }, h("button", { class: "plain", id: "own-mix", onclick: () => void this.choose(MIX) }), h("button", { class: "small", onclick: () => { for (const s of strips) s.querySelector("input")!.dispatchEvent(new Event("usual")); this.keep(); } }, "Back to the full mix")));
   }
   private keep(): void { try { localStorage.setItem(KEPT, JSON.stringify(this.sliders)); } catch { /* It lasts for this visit only. */ } }
@@ -232,6 +244,7 @@ export class LearningTab {
     const mine = now?.voice ? short(now.voice) : "";
     [this.sides[0].textContent, this.sides[1].textContent] = now?.kind === "left" ? [`Left: ${mine}`, "Right: others"] : now?.kind === "right" ? ["Left: others", `Right: ${mine}`] : ["Left", "Right"];
     this.tick();
+    this.lineUp();
     const mix = this.mixer.querySelector<HTMLButtonElement>("#own-mix")!;
     mix.replaceChildren(icon(own && playing ? "pause" : "play"), own && playing ? "Pause my mix" : "Play my mix");
     mix.setAttribute("aria-pressed", String(own));

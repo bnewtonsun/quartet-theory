@@ -804,8 +804,8 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
     shownPlace = place;
   }
 
-  function drawPanel(): void {
-    if (!music) return;
+  /** The tabs that there are now. The open one changes when it is no longer among them. */
+  function tabStrip(): HTMLElement {
     const left = openTasks().length;
     /** The word under the picture, and the whole name. */
     const names: [typeof tab, string, string][] = [["chord", "Chord", "Chord: how it is built"], ["check", "Check", left ? `Check notes: ${left} to look at` : "Check notes"]];
@@ -813,10 +813,15 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
     if (singer?.shown) names.push(["sing", "Sing", "Sing with Synthesizer V"]);
     if (learning && singer?.available) names.push(["tracks", "Tracks", "Learning tracks"]);
     if (!names.some(([id]) => id === tab)) tab = "chord";
-    const tabs = h("div", { class: "tabs", role: "tablist" }, ...names.map(([id, words, whole]) =>
+    return h("div", { class: "tabs", role: "tablist" }, ...names.map(([id, words, whole]) =>
       h("button", { role: "tab", id: `tab-${id}`, title: whole, "aria-label": whole, "aria-selected": String(tab === id), "aria-controls": "panel-body", tabindex: tab === id ? 0 : -1,
         onclick: () => { tab = id; if (id === "check" && itemKey && !fromChord && chord) select(null); drawPanel(); }, onkeydown: ((e: KeyboardEvent) => { if (/Arrow(Left|Right)/.test(e.key)) { tab = names[(names.findIndex(([x]) => x === tab) + (e.key === "ArrowRight" ? 1 : names.length - 1)) % names.length][0]; drawPanel(); panel.querySelector<HTMLElement>("[aria-selected=true]")?.focus(); } }) as EventListener },
         h("span", { class: "tab-icon" }, icon(id), id === "check" && left > 0 && h("span", { class: "badge" }, left > 99 ? "99+" : `${left}`)), h("span", {}, words))));
+  }
+
+  function drawPanel(): void {
+    if (!music) return;
+    const tabs = tabStrip();
     const scroll = panel.querySelector(".body")?.scrollTop ?? 0, same = panel.dataset.tab === tab;
     const body = h("div", { class: "body", role: "tabpanel", id: "panel-body", "aria-labelledby": `tab-${tab}` });
     panel.dataset.tab = tab;
@@ -1493,9 +1498,26 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
       settingsButton.hidden = !singer!.available;
       learningButton.hidden = !project || !singer!.teaches;
       if (singer!.fault) welcomeChoice.replaceChildren(h("p", { class: "fault", role: "status" }, singer!.fault));
-      drawPanel();
+      news();
     },
   }) : null;
+
+  /**
+   * Shows news from the singing, which can come every second. The other tabs do not depend on it and stay as they are,
+   * because a new panel would close an open list or empty a field that somebody is using.
+   */
+  function news(): void {
+    if (!music) return;
+    let open = false;
+    try { open = panel.querySelector("select:open") !== null; } catch { /* This browser cannot tell. */ }
+    clearTimeout(newsLater);
+    if (open) { newsLater = window.setTimeout(news, 300); return; }
+    const before = tab, tabs = tabStrip();
+    if (panel.dataset.tab !== before || tab !== before || tab === "sing" || tab === "tracks") { drawPanel(); return; }
+    const ids = (strip: Element | null): string => [...strip?.children ?? []].map((x) => x.id).join(), old = panel.querySelector(".tabs");
+    if (ids(old) !== ids(tabs)) old?.replaceWith(tabs);
+  }
+  let newsLater = 0;
 
   // ---- Learning tracks
 

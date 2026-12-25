@@ -207,3 +207,25 @@ test("no dot or ring covers a note of another singer", async () => {
   assert.equal(covering, 0);
   await page.close();
 });
+
+test("every measure has a number that touches nothing, and a pickup has none", async () => {
+  // The second song begins with a pickup and has a breath mark at the end of its measures.
+  const plain = strFromU8(unzipSync(new Uint8Array(readFileSync(example)))["score.musicxml"]), split = plain.indexOf('<part id="P2"');
+  const pickup = plain.replace(/<measure number="(\d+)" id="(\w+)">/g, (_, n, id) => `<measure number="${Number(n) - 1}" id="${id}"${n === "1" ? ' implicit="yes"' : ""}>`);
+  const cut = pickup.indexOf('<part id="P2"');
+  assert.ok(split > 0 && cut > 0);
+  const breaths = pickup.slice(0, cut).replace(/<\/note>(?=\s*<backup>)/g, (end) => `<notations><articulations><breath-mark placement="above"/></articulations></notations>${end}`) + pickup.slice(cut);
+  for (const [xml, first, last] of [[plain, 1, 16], [breaths, 1, 15]] as const) {
+    const page = await opened(example);
+    await page.setInputFiles("input[type=file]", { name: "numbers.musicxml", mimeType: "text/xml", buffer: Buffer.from(xml) });
+    await page.waitForFunction((n) => { const all = document.querySelectorAll(".sheet g.mNum"); return all.length === n && all[0].querySelector("text")?.getAttribute("font-size") === "518px"; }, last - first + 1);
+    const [numbers, touching] = await page.evaluate(() => {
+      const box = (e: Element) => { const b = e.getBoundingClientRect(), trim = e.matches("text, g.syl, g.mNum") ? b.height * 0.2 : 0; return { left: b.left, right: b.right, top: b.top + trim, bottom: b.bottom - trim }; };
+      const all = [...document.querySelectorAll(".sheet g.mNum")], others = [...document.querySelectorAll(".sheet :is(text.chord-name, text.degree, g.notehead, g.stem, g.accid, g.clef, g.breath, g.syl, g.beam, g.flag, g.tie)")];
+      return [all.map((m) => m.textContent!.trim()), all.flatMap((m) => others.filter((o) => { const a = box(m), b = box(o); return b.right > b.left && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; }).map((o) => `${m.textContent!.trim()} ${o.getAttribute("class")}`))];
+    });
+    assert.deepEqual(numbers, Array.from({ length: last }, (_, i) => String(i + 1)));
+    assert.deepEqual(touching, []);
+    await page.close();
+  }
+});

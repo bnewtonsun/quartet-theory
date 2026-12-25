@@ -35,7 +35,7 @@ C would fit too. The app shows a name below 80% in orange with a question mark, 
 ## The first pitch
 
 `firstPitch(analysis, voices, key?)` says how each singer finds the first note from the key note: the interval and the scale from the
-nearest key note on either side, the first chord built up from its root, and the way back from the first plain chord on the key note.
+key note where a man in that part hums it (`COMFORT`, our estimate) and from the next octave, the first chord built up from its root, and the way back from the first plain chord on the key note.
 In minor keys the key note is "la". It reads only the finished analysis, so nothing is added to `analysis.json`.
 
 ## Names given by a person

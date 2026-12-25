@@ -348,7 +348,7 @@ export class FirstPitchTab {
     return [
       h("p", { class: "mine" }, `Your first note is ${bare(me.first)}, ${place(r)}.${when}`),
       ...(scale && r.walk.length > 1 ? [this.syllables(voice, r, "mine")] : []),
-      ...(other ? [h("button", { class: "link", onclick: () => { this.turn++; this.route = me.routes.indexOf(other); this.host.redraw(); } }, `Come from the ${name} ${other.direction === "up" ? "below" : "above"} instead`)] : []),
+      ...(other ? [h("button", { class: "link", onclick: () => { this.turn++; this.route = me.routes.indexOf(other); this.host.redraw(); } }, other.direction === "same" ? `Hum the ${name} at your own note instead` : `Come from the ${name} ${other.direction === "up" ? "below" : "above"} instead`)] : []),
       this.practiceRow(() => [
         this.hearKey(found.key, note),
         () => this.silence(`Now hear your note in your head. ${r.direction === "same" ? "It is the key note, in your own range." : scale ? `Go ${r.walk.map((w) => w.syllable).join(", ")}.` : `Go ${r.direction} ${r.interval}.${tune ? ` That is how ${tune} begins.` : ""}`}`, me.noteId, voice, r),
@@ -356,7 +356,7 @@ export class FirstPitchTab {
         this.atOnce(found.first),
       ]),
       h("ol", { class: "steps" },
-        h("li", {}, h("p", {}, "Hear the key note."), this.keyButton(found.key, note)),
+        h("li", {}, h("p", {}, `Hear the key note, and hum it where it is comfortable for you${r.direction === "same" ? "" : `, at ${pretty(r.from)}`}.`), this.keyButton(found.key, note)),
         h("li", {}, h("p", {}, think)),
         h("li", {}, h("p", {}, "Hum your note, then check it."), h("div", { class: "row" }, this.button("Hear my note", () => this.perform([{ length: 2.1, notes: [me.noteId], tones: [this.tone(voice, me.first, 2)] }])),
           r.direction !== "same" && this.listen(voice, r, "mine", me.noteId, triad))),

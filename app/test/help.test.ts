@@ -46,10 +46,11 @@ test("Help is there before and after a song is opened, and About says which copy
   await shot("menu");
   await page.click("#help-menu >> text=About");
   assert.match(await page.locator("dialog").innerText(), /Build: 9\.9 \(2026-12-24, 1a2b3c4d\)[^]*Synthesizer V[^]*Everything else works/);
+  assert.equal(await page.locator("dialog a[target=_blank]").getAttribute("href"), "https://github.com/bnewtonsun/quartet-theory");
   await shot("about");
   await page.click("dialog >> text=Licenses and credits");
   const text = await page.locator("dialog .licenses").innerText();
-  for (const part of ["GNU AFFERO GENERAL PUBLIC LICENSE", "GNU LESSER GENERAL PUBLIC LICENSE", "verovio 6", "pdfjs-dist 6", "@anthropic-ai/sdk 1", "FluidR3", "Kevin Atkinson", "Carnegie Mellon", "SIL OPEN FONT LICENSE", "homr model weights"]) assert.ok(text.includes(part), part);
+  for (const part of ["GNU AFFERO GENERAL PUBLIC LICENSE", "GNU LESSER GENERAL PUBLIC LICENSE", "verovio 6", "pdfjs-dist 6", "@anthropic-ai/sdk 1", "FluidR3", "Kevin Atkinson", "Carnegie Mellon", "SIL OPEN FONT LICENSE", "homr model weights", "https://github.com/bnewtonsun/quartet-theory"]) assert.ok(text.includes(part), part);
   assert.doesNotMatch(text, /see below|: undefined/);
   await shot("licenses");
   await page.keyboard.press("Escape");
