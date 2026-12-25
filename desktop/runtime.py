@@ -87,8 +87,6 @@ def build(target):
         with zipfile.ZipFile(io.BytesIO(fetch(f"{MODELS}{name}.zip", wanted))) as z: (packages / "homr" / folder / f"{name}.onnx").write_bytes(z.read(f"{name}.onnx"))
     for pattern in UNUSED:
         for found in list(target.glob(pattern)): shutil.rmtree(found) if found.is_dir() else found.unlink()
-    for file in [f for f in target.rglob("*") if f.is_file() and not f.stat().st_size]:  # a Store package must not hold empty files
-        file.write_bytes(b"\n") if file.suffix == ".py" else file.unlink()
     # The Store version cannot write beside its files, so what Python would keep there after the first start is made now.
     if sys.version_info[:2] == (3, 13): compileall.compile_dir(target / "Lib", quiet=2, workers=0, stripdir=str(target), invalidation_mode=compileall.py_compile.PycInvalidationMode.UNCHECKED_HASH)
     else: raise SystemExit("This needs Python 3.13, the version that goes into the app.")
