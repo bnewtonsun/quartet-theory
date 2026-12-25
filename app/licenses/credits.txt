@@ -17,8 +17,7 @@ In the app
 - The other libraries listed at the end of this page.
 - Sounds of the voices, piano and organ: FluidR3 GM by Frank Wen, as MP3 files by Benjamin Gleitzman, CC BY 3.0
   (https://creativecommons.org/licenses/by/3.0/), made louder and shorter. https://github.com/gleitz/midi-js-soundfonts
-- Sound of the pitch pipe: "Guitar Pitch Pipe" by InspectorJ (www.jshaw.co.uk) of Freesound.org, CC BY 4.0
-  (https://creativecommons.org/licenses/by/4.0/), shortened, tuned and made equally loud. https://freesound.org/people/InspectorJ/packs/20395/
+- Sound of the pitch pipe: recorded for this project.
 - Spoken explanations: recorded with Kokoro-82M and its voice "Heart". Apache-2.0. https://huggingface.co/hexgrad/Kokoro-82M
 - Label font: a renamed part of Andika by SIL International. SIL Open Font License 1.1. https://software.sil.org/andika/
 - Shapes of the segno and coda signs, as drawn by the fonts Bravura, Finale Broadway, Finale Maestro, Gonville, Leipzig, Leland
