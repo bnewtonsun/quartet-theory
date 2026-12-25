@@ -47,9 +47,9 @@ Ask "/vocals/handoffs/$($sent.id)/sing" Post | Out-Null
 function Singing { @(Get-CimInstance Win32_Process | Where-Object { $_.Name -like "python*" -and $_.CommandLine -like "*sing_with_plugin.py*" }) }
 for ($i = 0; $i -lt 60 -and -not (Singing); $i++) { Start-Sleep -Milliseconds 500 }
 if (-not (Singing)) { throw "The plugin did not start again." }
-$app = Get-Process Barbershop
-$app.CloseMainWindow() | Out-Null
-if (-not $app.WaitForExit(30000)) { throw "The app did not close while the plugin was singing." }
+$window = Get-Process Barbershop
+$window.CloseMainWindow() | Out-Null
+if (-not $window.WaitForExit(30000)) { throw "The app did not close while the plugin was singing." }
 Start-Sleep 2
 if ($left = Singing) { throw "The plugin goes on after the app was closed: $($left.CommandLine)" }
 "Closing the app ended the singing."

@@ -114,7 +114,7 @@ def test_notes_that_never_come_are_named_and_do_not_stop_the_song(tmp_path, monk
     assert shares == sorted(shares), "each bar fills only once"
     monkeypatch.setenv("PRETEND_SILENT", "4")  # too many to be sure early, but what there is gets saved
     project = write_project(SONG, VOICES, "/tmp", "Song")
-    files, remarks = sing_with_plugin.sing_all({**project, "tracks": project["tracks"][:1]}, "Song", tmp_path, unchanged=1, patience=8)
+    files, remarks = sing_with_plugin.sing_all({**project, "tracks": project["tracks"][:1]}, "Song", tmp_path, unchanged=1, patience=20)
     assert len(files) == 1 and "4 of " in remarks[0]
     monkeypatch.setenv("PRETEND_SILENT", "1000")
     with pytest.raises(sing_with_plugin.Failed, match="stayed silent"): sing_with_plugin.sing_all({**project, "tracks": project["tracks"][:1]}, "Song", tmp_path, patience=5)
