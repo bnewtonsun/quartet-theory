@@ -3,13 +3,13 @@ name: Store
 on:
   workflow_dispatch:
   push:
-    paths: ["desktop/store/**", "desktop/src/**", "desktop/test/plugin.ps1", "vocals/host/**", "reader/windows/start.ps1", "reader/service.py", ".github/workflows/store.yml"]
+    paths: ["desktop/store/**", "desktop/src/**", "desktop/*.py", "desktop/test/plugin.ps1", "vocals/host/**", "reader/windows/requirements.lock", "reader/service.py", ".github/workflows/store.yml"]
 permissions:
   contents: read
 jobs:
   use:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -110,8 +110,9 @@ jobs:
             }
           }
           Measure-Places "Installed"
-          if (-not (Test-Path "$own/LocalCache/Data/tools/env/Scripts/python.exe")) { throw "The app's parts are not in its own folder." }
-          $longest = (Get-ChildItem $places[0] -Recurse -File -Force).FullName | Sort-Object Length | Select-Object -Last 1
+          if (Test-Path "$own/LocalCache/Data/tools") { throw "The app still installed parts of its own." }
+          if (-not (Test-Path "$own/LocalCache/Data/desktop")) { throw "The app's settings are not in its own folder." }
+          $longest = (Get-ChildItem $places[0], (Get-AppxPackage $env:APP).InstallLocation -Recurse -File -Force).FullName | Sort-Object Length | Select-Object -Last 1
           "The longest path has $($longest.Length) characters: $longest"
           Get-Content "$own/LocalCache/Data/desktop-log.txt" -Tail 30 -ErrorAction SilentlyContinue
           Get-AppxPackage $env:APP | Remove-AppxPackage

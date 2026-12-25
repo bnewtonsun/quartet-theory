@@ -32,15 +32,14 @@ async function connect() {
     try { return await chromium.connectOverCDP("http://127.0.0.1:9333", { noDefaults: true }); } catch (e) { if (i === 60) throw e; await pause(1000); }
   }
 }
-/** The app's page, once the first start has set everything up. */
+/** The app's page, once it has started. */
 async function theApp(browser, minutes) {
-  let last = "", shot = false;
+  let last = "";
   for (const until = Date.now() + minutes * 60000; Date.now() < until; await pause(500)) {
     const page = browser.contexts()[0].pages()[0];
     if (page?.url().startsWith("http://127.0.0.1:")) { page.setDefaultTimeout(15000); return page; }
     const words = await page?.locator("#words").textContent({ timeout: 1000 }).catch(() => null);
     if (words && words !== last) { step(`it says: ${words}`); last = words; }
-    if (/2 of 3/.test(last) && !shot) { shot = true; picture("setting up"); }
     if (await page?.locator("#again").isVisible().catch(() => false)) throw new Error(`Starting failed: ${await page.locator("main").innerText()}`);
   }
   throw new Error("The app did not open.");
@@ -74,7 +73,7 @@ async function ended() {
 
 try {
   start();
-  let browser = await connect(), page = await theApp(browser, 15);
+  let browser = await connect(), page = await theApp(browser, 5);
   await page.waitForSelector(".welcome");
   step("the app is open");
   assert.deepEqual(black(), []);
@@ -151,7 +150,7 @@ try {
   if (!process.argv.includes("--packaged")) {
     // A copy that runs already, such as the ZIP version.
     const app = join(program, "..", "app");
-    spawn(join(process.env.LOCALAPPDATA, "BarbershopReader/tools/env/Scripts/python.exe"), [join(app, "serve.py"), "--pages", join(app, "dist")], { stdio: "ignore" });
+    spawn(join(program, "../python/python.exe"), [join(app, "serve.py"), "--pages", join(app, "dist")], { stdio: "ignore" });
     for (let i = 0; i < 60 && !(await fetch("http://127.0.0.1:8765/api/app").catch(() => null)); i++) await pause(500);
     start();
     browser = await connect();

@@ -30,7 +30,7 @@ VIAddVersionKey LegalCopyright "AGPL-3.0-or-later"
 !define MUI_ICON "${ICON}"
 !define MUI_UNICON "${ICON}"
 !define MUI_WELCOMEPAGE_TITLE "${APP} ${VERSION}"
-!define MUI_WELCOMEPAGE_TEXT "This installs ${APP} for you, without changing anything for other people who use this PC.$\r$\n$\r$\nThe first time the app starts, it downloads its music reading parts. That needs the internet, takes several minutes and uses about 1 GB of disk space."
+!define MUI_WELCOMEPAGE_TEXT "This installs ${APP} for you, without changing anything for other people who use this PC.$\r$\n$\r$\nEverything the app needs is in this installer. It uses about 600 MB of disk space."
 !define MUI_FINISHPAGE_RUN
 !define MUI_FINISHPAGE_RUN_FUNCTION StartApp
 !define MUI_FINISHPAGE_RUN_TEXT "Start ${APP}"
@@ -57,6 +57,20 @@ VIAddVersionKey LegalCopyright "AGPL-3.0-or-later"
 
 ; Only what the installer put there. The folder is the app's own, but a person may have saved a song in it.
 !macro RemoveFiles
+  ; The app's own Python needs a moment to end after the window has closed. Until then, Windows keeps its file.
+  ${For} $1 1 20
+    ${IfNot} ${FileExists} "$INSTDIR\python\python.exe"
+      ${Break}
+    ${EndIf}
+    ClearErrors
+    FileOpen $0 "$INSTDIR\python\python.exe" a
+    ${IfNot} ${Errors}
+      FileClose $0
+      ${Break}
+    ${EndIf}
+    Sleep 500
+  ${Next}
+  RMDir /r "$INSTDIR\python"
   RMDir /r "$INSTDIR\app"
   RMDir /r "$INSTDIR\reader"
   RMDir /r "$INSTDIR\vocals"
@@ -102,10 +116,14 @@ Section
   ${If} ${Errors}
   ${OrIf} $3 != "${BUILD}$\n"
   ${OrIfNot} ${FileExists} "$INSTDIR\Barbershop.exe"
+  ${OrIfNot} ${FileExists} "$INSTDIR\python\python.exe"
     MessageBox MB_OK|MB_ICONSTOP "${APP} ${VERSION} was not installed completely. A virus scanner may have stopped it. Restart the PC, then run this installer again." /SD IDOK
     SetErrorLevel 4
     Quit
   ${EndIf}
+  ; What versions up to 0.12 downloaded, about 1 GB, is no longer used. Without installed.txt, the ZIP version would download it again.
+  Delete "$LOCALAPPDATA\BarbershopReader\tools\installed.txt"
+  RMDir /r "$LOCALAPPDATA\BarbershopReader\tools"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   Delete "$SMPROGRAMS\${OLD}.lnk"
   Delete "$DESKTOP\${OLD}.lnk"
@@ -141,7 +159,7 @@ Section Uninstall
     DeleteRegKey HKCU "Software\Classes\.barbershop"
   ${EndIf}
   DeleteRegKey HKCU "${KEY}"
-  MessageBox MB_YESNO|MB_ICONQUESTION "Also remove the music reading parts (about 1 GB) and the app's settings? Your songs stay.$\r$\n$\r$\nChoose No if you also use the ZIP version, or plan to install the app again." /SD IDNO IDNO keep
+  MessageBox MB_YESNO|MB_ICONQUESTION "Also remove the app's settings? Your songs stay.$\r$\n$\r$\nChoose No if you plan to install the app again." /SD IDNO IDNO keep
   RMDir /r "$LOCALAPPDATA\BarbershopReader"
   keep:
 SectionEnd

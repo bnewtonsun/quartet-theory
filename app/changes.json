@@ -2,10 +2,12 @@
   {
     "version": "0.13",
     "date": null,
-    "title": "Updates that go through",
+    "title": "Everything in one installer",
     "changes": [
+      "The installer now holds everything the app needs. The first start no longer downloads about 1 GB, and the app reads music without the internet from the beginning. The parts that older versions downloaded are removed.",
+      "The app now uses the official Python, signed by its makers, and no longer runs a setup script. Both may help with virus scanners that distrusted it.",
       "The installer no longer refuses to update because another program looks at one of the old files. If a file really cannot be replaced, it names that file.",
-      "If a virus scanner has removed a part of the app, the app says which one, and puts it back when you choose Try again. Before, it showed a confusing message about a log file."
+      "If a virus scanner has removed a part of the app, the app says which one. Before, it could show a confusing message about a log file."
     ]
   },
   {

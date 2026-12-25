@@ -17,20 +17,19 @@ The app is four subsystems, plus an optional AI check, that share only what is i
 
 ## Use the app on Windows
 
-The desktop version comes as a ZIP with an installer. It needs 64-bit Windows 10 or 11, but no administrator rights. The first
-start downloads the parts that read music, about 1 GB, and takes several minutes. After that it works without the internet.
+The desktop version comes as a ZIP with an installer. It needs 64-bit Windows 10 or 11, but no administrator rights. Everything
+the app needs is in it, about 600 MB once installed, so it works without the internet.
 
 - **Windows or a virus scanner may warn about it.** The installer is not signed yet, so Windows calls it unrecognized. Only go on
   with a copy that came from this project.
 - **Nothing else is needed.** The Claude check needs a person's own Anthropic key, and singing needs Synthesizer V Studio 2 Pro.
   Both are optional.
-- **To remove it,** use Settings > Apps in Windows. It asks whether to remove the downloaded parts too. Songs stay.
+- **To remove it,** use Settings > Apps in Windows. It asks whether to remove the settings too. Songs stay.
 
 ## Privacy
 
-The app has no accounts and collects nothing. Music is read on the PC itself. Two things use the internet:
+The app has no accounts and collects nothing. Music is read on the PC itself. Only one thing uses the internet:
 
-- The first start, and an update that needs new parts, download them from GitHub and the Python Package Index.
 - The optional Claude check, only when a person starts one, sends pictures of the music and its notes to Anthropic with that
   person's own key.
 

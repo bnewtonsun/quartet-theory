@@ -90,7 +90,7 @@ class MainWindow : Form
         try
         {
             Tell("Starting…");
-            await server.Prepare((words) => Later(() => Tell(words)));
+            await server.Prepare((words) => MessageBox.Show(this, words, Program.Name, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) == DialogResult.OK);
             Tell("Starting…");
             await server.Start((words) => Tell(words));
             if (!leaving && !done) view.CoreWebView2.Navigate(server.Address!.ToString());

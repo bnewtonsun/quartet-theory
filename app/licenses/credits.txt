@@ -29,11 +29,17 @@ In the app
   GNU General Public License 3.
 - The example "Aura Lee": George R. Poulton, 1861, public domain, in a setting written for this project.
 
-Downloaded from their own makers the first time the app starts on a PC
+Used on this PC to read music and mix singing. The desktop version brings these parts along, each with its license beside it in the
+folder "python". The browser version downloads them from their own makers the first time it starts
 - homr, which reads the notes. AGPL-3.0. Its models: "homr model weights by the homr contributors,
-  https://github.com/liebharc/homr, licensed under CC BY-SA 4.0" (https://creativecommons.org/licenses/by-sa/4.0/).
+  https://github.com/liebharc/homr, licensed under CC BY-SA 4.0" (https://creativecommons.org/licenses/by-sa/4.0/), unchanged.
 - RapidOCR and its PP-OCR models by Baidu, which read the words. Apache-2.0. https://github.com/RapidAI/RapidOCR
-- Python, uv, FFmpeg and the libraries in reader/windows/requirements.lock, each with its license beside it.
+- Python, by the Python Software Foundation. PSF License. https://www.python.org
+- FFmpeg 9.0.2, which makes sound files, as built by Gyan Doshi. GPL-3.0. https://www.gyan.dev/ffmpeg/builds/ and, for its source
+  code, https://ffmpeg.org/releases/ (version 9.0.2)
+- Microsoft Visual C++ Runtime.
+- The libraries in reader/windows/requirements.lock. Their source code is at https://pypi.org under the names in that list.
+- uv, only for the browser version. Apache-2.0 or MIT. https://github.com/astral-sh/uv
 
 Synthesizer V Studio is a product of Dreamtonics and Claude is a product of Anthropic. Both are optional and neither comes with this
 app. This project is not connected with either company.
