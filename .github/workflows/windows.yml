@@ -47,7 +47,7 @@ jobs:
         with: { python-version: "3.13" }
       - run: |
           pip install --quiet -r vocals/requirements.txt -r contract/requirements.txt
-          python -m pytest -q vocals/test_service.py vocals/test_learning_tracks.py
+          python -m pytest -q vocals/test_service.py vocals/test_learning_tracks.py vocals/test_find_studio.py
   app:
     runs-on: windows-latest
     timeout-minutes: 25

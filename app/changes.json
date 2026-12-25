@@ -1,14 +1,16 @@
 [
   {
     "version": "0.15",
-    "date": null,
-    "title": "First pitch from a comfortable key note, and sliders where you hear the voices",
+    "date": "2026-12-25",
+    "title": "A comfortable key note, no false breaths, and a number on every measure",
     "changes": [
       "First pitch now starts from the key note where a man in that part would hum it, not from the nearest one. If the key note is F and the baritone begins on middle C, the way is a fifth up from the F in the middle of the bass clef. You can still choose the other octave.",
       "While the app was singing a song, a list you opened in another tab could close by itself, and a word you were typing could disappear. That no longer happens.",
       "In Mix your own, the sliders stand in the order in which you hear the voices, from the left ear to the right: bass, bari, lead, tenor.",
       "Every measure has its number, and the numbers are half as large again, on screen and in the clean PDF. A pickup has no number, as in printed music.",
-      "Help, About has a link to the app's source code."
+      "Help, About has a link to the app's source code.",
+      "The scanner sometimes saw a breath mark that isn't printed, and the singers then stopped in the middle of a phrase. It now looks on the page itself for the mark. The singers also never breathe inside a word, unless you ask for it. To remove such a gap from a song you already have, sing it again.",
+      "The Sing tab finds more of your voices by itself, from the projects you opened last in Synthesizer V. It also says when Synthesizer V has more voices installed than the app knows by name, and how to add them."
     ]
   },
   {

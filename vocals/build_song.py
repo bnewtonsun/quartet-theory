@@ -314,11 +314,15 @@ def tail_lengths(after, hold, vowel=""):
     return out
 
 
-def set_gaps(parts, touch, short, adjustments, breath, seconds):
-    """Mark where phrases end, and cut staccato notes short. What is printed for one singer is done by all who end a syllable there."""
+def set_gaps(parts, touch, lyrics, short, adjustments, breath, seconds):
+    """Mark where phrases end, and cut staccato notes short. What is printed for one singer is done by all who end a syllable there.
+
+    A breath mark inside a word of any verse is not followed: it holds for all verses, so it was misread. A person can still ask for a breath there."""
     ends, cut = defaultdict(list), {}
     for sung in parts.values():
+        kinds = set()  # of the printed syllable in each verse, which can go on over several notes
         for n, after in zip(sung, sung[1:] + [None]):
+            kinds = {kind for k in n["noteIds"] for _, kind in lyrics.get(k, {}).values()} or kinds
             wish = [a["phraseEnd"] for a in adjustments if "phraseEnd" in a and fits(a["where"], n)][-1:]
             finishes, joined = not after or "extends" not in after, after and after["start"] == n["stop"]
             if not after: n["phraseEnd"] = "end"
@@ -328,11 +332,11 @@ def set_gaps(parts, touch, short, adjustments, breath, seconds):
             elif finishes and any("fermata" in touch[k] for k in n["noteIds"]): n["phraseEnd"] = "fermata"
             share = min((short[x] for x in touch[n["noteIds"][-1]] if x in short), default=1)
             if share < 1 and finishes: cut[n["start"], n["stop"]] = min(share, cut.get((n["start"], n["stop"]), 1))
-            if joined and finishes and wish != [False]: ends[n["stop"]].append((n, bool(wish) or any(touch[k] & {"breath-mark", "caesura"} for k in n["noteIds"])))
+            if joined and finishes and wish != [False]: ends[n["stop"]].append((n, bool(wish), any(touch[k] & {"breath-mark", "caesura"} for k in n["noteIds"]), bool(kinds & {"begin", "middle"})))
     for stop, notes in ends.items():
-        if not any(marked for _, marked in notes): continue
-        gap = round(min([breath] + [MOST_GAP * (seconds(stop) - seconds(n["start"])) for n, _ in notes]), 3)
-        for n, _ in notes: n.update(phraseEnd="breath", gap=gap)
+        if not any(asked for _, asked, *_ in notes) and (not any(marked for _, _, marked, _ in notes) or any(within for *_, within in notes)): continue
+        gap = round(min([breath] + [MOST_GAP * (seconds(stop) - seconds(n["start"])) for n, *_ in notes]), 3)
+        for n, *_ in notes: n.update(phraseEnd="breath", gap=gap)
     for sung in parts.values():
         for n, after in zip(sung, sung[1:] + [None]):
             share = cut.get((n["start"], n["stop"]), 1)
@@ -472,7 +476,7 @@ def make(folder):
     chords = json.loads((fixed / "analysis.json").read_text(encoding="utf-8"))["chords"] if (fixed / "analysis.json").exists() else []
     printed = printed_loudness(bars, touch if follow else defaultdict(set), {v: part for (part, _), v in voices.items()})
     tune(parts, chords, settings.get("followLevels", 1), printed)
-    set_gaps(parts, touch, performance.RULES["short"] if follow else {}, adjustments, settings.get("breath", BREATH), seconds)
+    set_gaps(parts, touch, found["lyrics"], performance.RULES["short"] if follow else {}, adjustments, settings.get("breath", BREATH), seconds)
     place_sounds(parts, adjustments, seconds)
     everything = [n for sung in parts.values() for n in sung]
     for a in adjustments:

@@ -1,4 +1,6 @@
 """Which installations of Synthesizer V the app accepts."""
+import os
+
 import pytest
 
 from find_studio import PROGRAM, find_studio, look_on_windows
@@ -49,13 +51,21 @@ def test_the_newest_program_opens_a_project(tmp_path):
     assert find_program(listed[:1], [], None) is None
 
 
-def test_installed_voices_that_sing_english_are_found(tmp_path):
-    import json
-    from find_studio import find_voices
-    assert find_voices(tmp_path) == []
-    (tmp_path / "databases/meta").mkdir(parents=True)
-    for key, about, there in (("a", dict(name="Danny", languages=["english"]), True), ("b", dict(name="Not bought", languages=["english"]), False), ("c", dict(name="Only Japanese", languages=["japanese"]), True), ("d", ["odd"], True)):
-        (tmp_path / f"databases/meta/{key}.json").write_text(json.dumps(about))
-        if there: (tmp_path / f"databases/{key}/201").mkdir(parents=True)
-    (tmp_path / "databases/meta/e.json").write_text("{")
-    assert [v["name"] for v in find_voices(tmp_path)] == ["Danny"]
+def test_installed_voices_are_counted_and_remembered_projects_are_found(tmp_path):
+    from find_studio import installed_voices, remembered_projects
+    assert installed_voices(tmp_path) == remembered_projects(tmp_path) == []
+    for version in ("a/200", "a/201", "b/112", "meta/1", "c/201"): (tmp_path / "databases" / version).mkdir(parents=True)
+    for file in ("a/200/x.dnni", "a/201/x.dnni", "b/112/y.dnni", "meta/shop.json"): (tmp_path / "databases" / file).write_bytes(b"")
+    assert sorted(map(sorted, installed_voices(tmp_path))) == [["112"], ["200", "201"]]
+    copies = tmp_path / "recovery/1"
+    copies.mkdir(parents=True)
+    song, copy = tmp_path / "Café & Song.svp", copies / "copy.svp"
+    for k, path in enumerate((song, copy)):
+        path.write_text("{}")
+        os.utime(path, (1000 + k, 1000 + k))
+    (tmp_path / "settings").mkdir()
+    settings = tmp_path / "settings/settings.xml"
+    settings.write_text(f'<S><RecentlyOpenedFiles><FileItem path="{str(song).replace("&", "&amp;")}"/><FileItem path="{tmp_path / "gone.svp"}"/></RecentlyOpenedFiles></S>', encoding="utf-8")
+    assert remembered_projects(tmp_path) == [copy, song]
+    settings.write_text("<S>")
+    assert remembered_projects(tmp_path) == [copy]

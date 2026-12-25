@@ -306,6 +306,30 @@ def step_slide(ink, staff, a, b, x0, x1, space):
     return bool(there >= .92 and there > printed(b.y, a.y))
 
 
+def breaths(image, bars, staves):
+    """Keep a breath mark or caesura only where the page shows one. homr sees them where nothing is printed, even in both of its readings."""
+    ink = (cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) < 150).astype(np.uint8)
+    onsets = sorted({(b.page, n.x) for b in bars for n in b.notes if n.pitch and n.located})
+    for bar in bars:
+        for n in bar.notes:
+            if not (n.breath and n.pitch and n.located): continue  # what cannot be looked up stays
+            staff = min(staves, key=lambda s: abs(sum(edges(s, n.x)) / 2 - n.y))
+            top, bottom = edges(staff, n.x)
+            space = (bottom - top) / 4
+            after = min((x for page, x in onsets if page == bar.page and x > n.x + space and any(abs(o.x - x) < 1 and abs(o.y - n.y) < 12 * space for o in bar.notes if o.located)), default=n.x + 7 * space)
+            x0, x1, y0 = round(n.x + .7 * space), round(after - .7 * space), max(0, round(top - 3.5 * space))
+            part = ink[y0:round(top + 2.5 * space), x0:x1].copy()
+            if not part.size:
+                n.breath = None
+                continue
+            level = cv2.morphologyEx(part, cv2.MORPH_OPEN, np.ones((1, max(3, round(1.5 * space))), np.uint8))
+            part = cv2.morphologyEx(part & ~level, cv2.MORPH_CLOSE, np.ones((max(2, round(.25 * space)), 1), np.uint8))  # without the staff lines
+            tall = 3.6 if n.breath == "caesura" else 1.9
+            shapes = [(w, h, y) for x, y, w, h, _ in cv2.connectedComponentsWithStats(part, connectivity=8)[2][1:]
+                      if .6 * space <= h <= tall * space and .2 * space <= w <= 1.8 * space and y0 + y < top + .2 * space]
+            if not shapes: n.breath = None
+
+
 def slides(image, bars, staves=()):
     """Mark the notes from which a straight or wavy line leads to the singer's next note. homr does not know this sign either."""
     ink = (cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) < 150).astype(np.uint8)

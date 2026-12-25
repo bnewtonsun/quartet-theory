@@ -1,12 +1,14 @@
 """Looks for Synthesizer V Studio 2 on this computer, and says whether it can work with the app."""
-import json
 import os
 import re
 from pathlib import Path
+from xml.etree import ElementTree
 
 NEEDED = (2, 1, 1)  # the first version whose scripts can write pitch lines
 NAME = re.compile(r"Synthesizer V Studio\b(?: (\d+))?", re.I)
 PROGRAM = "synthv-studio.exe"
+MOST_PROJECTS, MOST_BYTES = 60, 30_000_000
+ONLY_IN_CLOUD = 0x1000 | 0x400000  # Windows marks such files as offline, or as fetched when they are read
 UNINSTALL = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"
 
 
@@ -85,20 +87,30 @@ def user_folder():
     return base / "Dreamtonics/Synthesizer V Studio 2"
 
 
-def find_voices(home=None):
-    """The installed voices that sing English, as a project names them. Empty when the folder looks different than expected.
-
-    The program keeps a folder for each installed voice, and a small text file with its name and languages."""
-    out, folder = [], (home or user_folder()) / "databases"
-    for file in sorted(folder.glob("meta/*.json")):
-        try:
-            about = json.loads(file.read_text(encoding="utf-8-sig"))
-            name, languages = about["name"], about.get("languages") or ["english"]
-            if not any(f.is_dir() for f in (folder / file.stem).iterdir()): continue  # known to the shop, but not installed
-            if isinstance(name, str) and name and "english" in str(languages).lower():
-                out.append(dict(name=name, language="english", languageOverride="", backendType="SVR3", version="201"))
-        except (OSError, ValueError, KeyError, TypeError, AttributeError): continue
+def installed_voices(home=None):
+    """The versions of each installed voice, as [{"200", "201"}, ...]. Their names are not in any file that other programs can read."""
+    out = []
+    try: folders = [f for f in ((home or user_folder()) / "databases").iterdir() if f.is_dir()]
+    except OSError: return out
+    for folder in folders:
+        try: versions = {v.name for v in folder.iterdir() if v.name.isdigit() and any(v.glob("*.dnni"))}
+        except OSError: continue
+        if versions: out.append(versions)
     return out
+
+
+def remembered_projects(home=None):
+    """The projects that the program lists as recently opened, and its own safety copies, newest first. They name the voices they use."""
+    home, paths = home or user_folder(), []
+    try: paths += [Path(item.get("path")) for item in ElementTree.parse(home / "settings/settings.xml").iter("FileItem") if item.get("path")]
+    except (OSError, ElementTree.ParseError): pass
+    found = {}
+    for path in [*paths, *(home / "recovery").glob("**/*.svp")]:
+        try: facts = path.stat()
+        except (OSError, ValueError): continue
+        # Reading a file that is only in the cloud would download it.
+        if path.suffix.lower() == ".svp" and facts.st_size < MOST_BYTES and not getattr(facts, "st_file_attributes", 0) & ONLY_IN_CLOUD: found[path] = facts.st_mtime
+    return sorted(found, key=found.get, reverse=True)[:MOST_PROJECTS]
 
 
 def find_studio(look=None, home=None):

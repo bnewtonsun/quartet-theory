@@ -13,7 +13,7 @@ export interface SingAbout {
   synthesizer: { found: boolean; version?: string; problem?: { code: string; message: string }; script: "missing" | "installed" | "ready"; scriptsFolder?: string; plugin?: boolean };
   folders: { exports: string; learning: string; starter: string }; hasStarter: boolean; handoff?: Handoff;
   /** The voices that the app can put into a project by itself, and the one chosen for each singer. */
-  voices: { known: string[]; chosen: Record<string, string> };
+  voices: { known: string[]; chosen: Record<string, string>; installed: number; others: string[] };
   /** Of the song that was asked about. */
   learning?: Learning;
 }
@@ -367,6 +367,19 @@ export class Singer {
     return h("label", { class: "field", for: id }, h("span", {}, this.host.nameOf(singer)), select);
   }
 
+  /** Which voices are not offered, and how to add them. Synthesizer V keeps the names of its voices to itself, so the app only sees how many there are. */
+  private missing(): Node[] {
+    const { known, installed, others } = this.about!.voices, hint = (text: string) => h("p", { class: "hint" }, text);
+    const how = "choose it for a track in Synthesizer V, save the project and add it here.";
+    return [
+      hint(installed > known.length + others.length
+        ? `Synthesizer V has ${installed} ${installed === 1 ? "voice" : "voices"} installed, and the app knows ${known.length + others.length || "none"} of them by name. To add one, ${how}`
+        : `Is a voice missing here? To add it, ${how}`),
+      ...(others.length ? [hint(`Left out, because your projects use ${others.length === 1 ? "it" : "them"} in another language: ${others.join(", ")}.`)] : []),
+      this.addVoices("Add a voice from a project"),
+    ];
+  }
+
   private follows(script: boolean): void {
     this.byScript = script;
     write("singByScript", script ? "yes" : "");
@@ -394,7 +407,7 @@ export class Singer {
       h("div", { class: "row" }, this.opener("exports", "Open the folder"), h("button", { class: "small", onclick: () => files.click() }, "I saved them elsewhere"), files)];
     const withProject = (): HTMLElement[] => [
       step(ready, "Choose the voices", say("The app remembers them for the next songs."), h("div", { class: "voices" }, ...s.voices.map((x) => this.chooser(x))),
-        say("Is a voice missing here? Add a project you saved in Synthesizer V that uses it."), this.addVoices("Add a voice from a project")),
+        ...this.missing()),
       step(s.received, "Open the song in Synthesizer V", say("The app writes the project with your voices and all the notes. If you change it by hand, save it there."),
         h("button", { class: s.received ? "small" : "strong", disabled: !ready, onclick: () => void this.host.attempt(() => this.service.open("song")) }, "Open in Synthesizer V")),
       step(all, "Export the four tracks", say("The Render panel should already be filled in. Check that Master is unticked, that the four tracks are ticked, and that it says WAV, mono and this folder. Then export."), this.path(folders.exports), ...arrived),
@@ -402,7 +415,7 @@ export class Singer {
     const act = (work: () => Promise<Handoff>) => () => void this.host.attempt(async () => { this.mine = await work(); this.host.changed(); });
     const withPlugin = (): HTMLElement[] => [
       step(ready, "Choose the voices", say("The app remembers them for the next songs."), h("div", { class: "voices" }, ...s.voices.map((x) => this.chooser(x))),
-        say(voices.known.length ? "Is a voice missing here? Add a project you saved in Synthesizer V that uses it." : "The app did not find your voices by itself. Add a project you saved in Synthesizer V that uses them."), this.addVoices("Add a voice from a project")),
+        ...this.missing()),
       step(all && sung?.state !== "singing", "Let the plugin sing", ...(sung?.state === "singing" ? [
         say(`Singing the ${this.host.nameOf(sung.singer)}, part ${sung.done + 1} of ${s.voices.length}. You can go on using the app.`),
         h("div", { class: "singers" }, ...s.voices.map((x, i) => h("label", {}, h("span", {}, this.host.nameOf(x)), h("progress", { max: 100, value: i < sung.done ? 100 : i > sung.done ? 0 : sung.share })))), h("button", { class: "small", onclick: act(() => this.service.stop(s.id)) }, "Stop")] : [

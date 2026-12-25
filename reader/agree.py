@@ -50,7 +50,7 @@ def pair(a, b, staff):
 
 
 def confirm_small_signs(x, y, staff):
-    """homr often sees loudness signs, accents and grace notes that are not there. Keep those of `x` that `y` has too."""
+    """homr often sees loudness signs, accents, breath marks and grace notes that are not there. Keep those of `x` that `y` has too."""
     part = "P1" if staff == "TL" else "P2"
     x.marks = [m for m in x.marks if m[1] != part or y and any(o[1:] == m[1:] and abs(o[0] - m[0]) <= 1 for o in y.marks)]
     for v in staff:
@@ -58,6 +58,7 @@ def confirm_small_signs(x, y, staff):
         for n in x.line(v):
             o = other.get(n.start)
             n.signs = n.signs & o.signs if o else set()
+            if not o or o.breath != n.breath: n.breath = None
             if not o or o.grace != n.grace: n.grace = []
 
 

@@ -6,7 +6,7 @@
   "properties": {
     "contractVersion": {
       "enum": [
-        "0.18"
+        "0.19"
       ]
     },
     "synthesizer": {
@@ -101,7 +101,7 @@
             "minLength": 1
           },
           "uniqueItems": true,
-          "description": "Every voice found in a project of the person so far."
+          "description": "Every voice that the app can offer, found in projects of the person."
         },
         "chosen": {
           "type": "object",
@@ -110,11 +110,27 @@
             "type": "string",
             "minLength": 1
           }
+        },
+        "installed": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many voices the synthesizer has on this computer. Their names cannot be read, so it can be more than `known` holds."
+        },
+        "others": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true,
+          "description": "Voices found in a project that do not sing in English there, so the app does not offer them."
         }
       },
       "required": [
         "known",
-        "chosen"
+        "chosen",
+        "installed",
+        "others"
       ],
       "additionalProperties": false
     },

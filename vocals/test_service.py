@@ -29,7 +29,7 @@ def studio(tmp_path):
     program = tmp_path / "Studio/scripts"
     program.mkdir(parents=True)
     opened = []
-    v = vocals_service.Vocals(tmp_path / "Barbershop", lambda: dict(found=True, version="2.3.1", scripts=program, problem=None), opened.append, pause=3600, installed_voices=lambda: [])
+    v = vocals_service.Vocals(tmp_path / "Barbershop", lambda: dict(found=True, version="2.3.1", scripts=program, problem=None), opened.append, pause=3600, installed_voices=lambda: [], remembered=lambda: [])
     v.program, v.opened = program, opened
     return v
 
@@ -255,12 +255,12 @@ SAVED = dict(tracks=[dict(name=t, mainRef=dict(database=VOICE(v)), groups=[dict(
 
 def test_the_app_writes_the_project_with_the_chosen_voices(studio):
     sent = send(studio)
-    assert ask(studio, "GET", "")["voices"] == dict(known=[], chosen={})
+    assert ask(studio, "GET", "")["voices"] == dict(known=[], chosen={}, installed=0, others=[])
     with pytest.raises(vocals_service.Problem, match="Choose a voice for Tenor"): ask(studio, "POST", "/open/song")
     with pytest.raises(vocals_service.Problem, match="not a Synthesizer V project"): ask(studio, "POST", "/voices/project", b"RIFF")
     with pytest.raises(vocals_service.Problem, match="No track"): ask(studio, "POST", "/voices/project", b'{"tracks": []}')
     about = ask(studio, "POST", "/voices/project", json.dumps(SAVED).encode())
-    assert about["voices"] == dict(known=["Kevin 2", "Liam"], chosen=dict(T="Kevin 2", L="Kevin 2", B="Liam")) and validate.schema_problems("vocals-service", about) == []
+    assert about["voices"] == dict(known=["Kevin 2", "Liam"], chosen=dict(T="Kevin 2", L="Kevin 2", B="Liam"), installed=0, others=[]) and validate.schema_problems("vocals-service", about) == []
     with pytest.raises(vocals_service.Problem, match="for Baritone first"): ask(studio, "POST", "/open/song")
     with pytest.raises(vocals_service.Problem, match="not known"): ask(studio, "POST", "/voices", b'{"R": "Nobody"}')
     ask(studio, "POST", "/voices", b'{"R": "Liam"}')
@@ -273,7 +273,7 @@ def test_the_app_writes_the_project_with_the_chosen_voices(studio):
     export(studio)
     assert settle(studio) and ask(studio, "GET", f"/handoffs/{sent['id']}")["state"] == "done"
     # Another start of the app remembers the voices, and opening the song again leaves changes by hand alone.
-    again = vocals_service.Vocals(studio.home, studio.find_studio, studio.opened.append, pause=3600, installed_voices=lambda: [])
+    again = vocals_service.Vocals(studio.home, studio.find_studio, studio.opened.append, pause=3600, installed_voices=lambda: [], remembered=lambda: [])
     path.write_text(json.dumps({**project, "loopEnd": 7}))
     ask(again, "POST", "/open/song")
     assert json.loads(path.read_text())["loopEnd"] == 7
@@ -293,11 +293,24 @@ def test_voices_are_found_in_projects_that_are_there_already(studio):
     assert ask(studio, "GET", "")["voices"]["chosen"] == dict(T="Kevin 2", L="Kevin 2", B="Liam")
 
 
-def test_installed_voices_are_offered_by_themselves(studio):
-    studio.installed_voices, studio.voices_seen = lambda: [VOICE("Danny"), VOICE("Liam")], float("-inf")
-    assert ask(studio, "GET", "")["voices"] == dict(known=["Danny", "Liam"], chosen={})
-    newer = json.loads(json.dumps(SAVED))
-    newer["tracks"][2]["mainRef"]["database"]["version"] = "202"
-    ask(studio, "POST", "/voices/project", json.dumps(newer).encode())
-    studio.voices_seen = float("-inf")
-    assert ask(studio, "GET", "")["voices"]["known"] == ["Danny", "Kevin 2", "Liam"] and studio.voices["known"]["Liam"]["version"] == "202"
+def test_voices_are_learned_from_the_projects_that_the_synthesizer_remembers(studio, tmp_path):
+    def again():
+        studio.voices_seen = float("-inf")
+        return ask(studio, "GET", "")["voices"]
+    path, project = tmp_path / "Mine.svp", json.loads(json.dumps(SAVED))
+    path.write_text(json.dumps(project))
+    studio.remembered, studio.installed_voices = lambda: [path, tmp_path / "gone.svp"], lambda: [{"199"}]
+    assert again() == dict(known=[], chosen={}, installed=1, others=[]), "a voice that is not installed any more is not offered"
+    versions = {v["version"] for v in vocals_service.voices_in(project).values()}
+    studio.installed_voices = lambda: [versions, {"300"}, {"112"}]
+    assert again() == dict(known=["Kevin 2", "Liam"], chosen={}, installed=3, others=[])
+    for version in ("300", "112"):  # the newest installed version is used, whichever project is read last
+        project["tracks"][2]["mainRef"]["database"]["version"] = version
+        path.write_text(json.dumps(project) + " " * int(version))
+        again()
+    assert studio.voices["known"]["Liam"]["version"] == "300"
+    project["tracks"][2]["mainRef"]["database"].update(name="Mai", language="japanese")
+    path.write_text(json.dumps(project))
+    assert again()["others"] == ["Mai"]
+    path.write_text("[]")
+    assert again()["known"] == ["Kevin 2", "Liam"]

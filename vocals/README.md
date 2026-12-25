@@ -11,7 +11,7 @@ The app looks for Synthesizer V Studio 2 Pro, version 2.1.1 or newer (`find_stud
 - watches `Barbershop/Exports` in your user folder, checks the four recordings against the song, mixes them and adds them to the open song,
 - makes the 17 learning tracks when you ask for them, from the singing in the open song. They go into a folder for each song in `Barbershop/Learning tracks`, or in another folder that you choose under Settings.
 
-There are two ways to get the song into Synthesizer V. Once the app knows your voices, it writes the whole project itself (`write_project.py`) and opens it, so you only export. It finds the installed voices that sing English in the folder where Synthesizer V keeps them (`find_voices`), and learns others from projects you saved. It keeps a project that you changed by hand before it writes a new one.
+There are two ways to get the song into Synthesizer V. Once the app knows your voices, it writes the whole project itself (`write_project.py`) and opens it, so you only export. It learns the voices from projects: those that Synthesizer V lists as recently opened and its safety copies (`remembered_projects`), and those you save or add. The names of the installed voices are not in any file that other programs can read, so the app only counts them (`installed_voices`) and says when some are missing. It keeps a project that you changed by hand before it writes a new one.
 
 The other way is the script: you run it from the Scripts menu, choose the voices and export. A project saved once as `Barbershop/Starter.svp` keeps the voices: each new song opens a copy of it from `Barbershop/Songs`. When it is not found or switched off, no step for Synthesizer V is shown, and nothing is written.
 

@@ -1,5 +1,5 @@
 {
- "contractVersion": "0.18",
+ "contractVersion": "0.19",
  "synthesizer": {
   "found": true,
   "version": "2.3.1",
@@ -23,7 +23,9 @@
    "L": "Kevin 2",
    "R": "Liam",
    "B": "Liam"
-  }
+  },
+  "installed": 4,
+  "others": []
  },
  "learning": {
   "state": "done",
@@ -31,7 +33,7 @@
   "count": 17
  },
  "handoff": {
-  "contractVersion": "0.18",
+  "contractVersion": "0.19",
   "id": "b3Jh7Qw1xYk2ZtN5vRs8Lg",
   "title": "Ring that chord",
   "scoreSha256": "a7fce87db14958bf87964078afd8c9036df722b68e774cf85ca053e3de13e08a",

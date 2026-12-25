@@ -21,13 +21,13 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from add_tracks import FOLDER, NAMES, SOUNDS, Refused, add  # noqa: E402
 from build_song import build  # noqa: E402
-from find_studio import find_program, find_studio, find_voices  # noqa: E402
+from find_studio import find_program, find_studio, installed_voices, remembered_projects  # noqa: E402
 from learning_tracks import PARTS, file_name as safe, make_tracks, recipes  # noqa: E402
 from library import SOUNDS as PLAYABLE, Library, Refusal  # noqa: E402
 from sing_with_plugin import Failed, song_length, ready as plugin_ready, sing_all  # noqa: E402
 from write_project import write_project  # noqa: E402
 
-CONTRACT = "0.18"
+CONTRACT = "0.19"
 PIPE = "vocals/pitch-pipe.mp3"  # in the project that the app sends for the learning tracks
 LOOK_AGAIN = 20  # seconds, since someone may install Synthesizer V while the app is open
 SCRIPT = HERE / "synthv/barbershop-sing.lua"
@@ -120,18 +120,18 @@ def read_json(path):
 class Vocals:
     """One song at a time is with Synthesizer V, because the script reads one song file."""
 
-    def __init__(self, home=None, find=find_studio, opener=show, pause=1.0, project_opener=None, installed_voices=find_voices):
+    def __init__(self, home=None, find=find_studio, opener=show, pause=1.0, project_opener=None, installed_voices=installed_voices, remembered=remembered_projects):
         self.home = Path(home or Path.home() / "Barbershop")
         self.exports, self.starter = self.home / "Exports", self.home / "Starter.svp"
         self.private = self.home / "App data"  # the song that was sent, and its finished tracks
         self.library = Library(self.private, self.home / "Learning tracks")
         self.find_studio, self.opener, self.pause = find, opener, pause
-        self.installed_voices, self.voices_seen = installed_voices, float("-inf")
+        self.installed_voices, self.remembered, self.voices_seen, self.there = installed_voices, remembered, float("-inf"), []
         self.project_opener = project_opener or (open_project if opener is show else opener)
         self.known = (None, 0.0)
         self.lock, self.seen = threading.RLock(), (None, 0.0)
         kept = read_json(self.private / "handoff.json")
-        self.handoff = kept if isinstance(kept, dict) and kept.get("contractVersion") in ("0.9", "0.13", "0.14", "0.17", CONTRACT) and (self.private / "song.json").exists() else None
+        self.handoff = kept if isinstance(kept, dict) and kept.get("contractVersion") in ("0.9", "0.13", "0.14", "0.17", "0.18", CONTRACT) and (self.private / "song.json").exists() else None
         if self.handoff:  # the app was closed while it was mixing
             self.handoff["contractVersion"] = CONTRACT
             if self.handoff["state"] == "mixing": self.handoff.update(state="waiting", tried=None)
@@ -139,7 +139,7 @@ class Vocals:
         self.making = None  # the learning tracks that were asked for last
         kept = read_json(self.private / "voices.json")
         self.voices = kept if isinstance(kept, dict) else {}
-        for field in ("known", "chosen", "read"): self.voices.setdefault(field, {})
+        for field in ("known", "chosen", "read", "others"): self.voices.setdefault(field, {})
         for left in [*self.private.glob("learning-*"), *self.private.glob("singing-*")]: shutil.rmtree(left, ignore_errors=True)
         threading.Thread(target=self.watch, daemon=True).start()
 
@@ -199,14 +199,13 @@ class Vocals:
         return len(found)
 
     def look_for_voices(self):
-        """The installed voices, and those in the projects in the app's own folder that are new or have changed. A project knows
-        a voice better, since the program wrote it there."""
+        """Learns the voices in the projects in the app's own folder, and in those that the synthesizer remembers, when they are new or have changed."""
         news = False
         with self.lock:
             if time.monotonic() - self.voices_seen > LOOK_AGAIN:
                 self.voices_seen = time.monotonic()
-                for voice in self.installed_voices():
-                    if voice["name"] not in self.voices["known"]: self.voices["known"][voice["name"]], news = voice, True
+                self.there = self.installed_voices()
+                news = self.look_in_remembered()
             for path in [*([self.starter] if self.starter.exists() else []), *sorted(self.home.glob("Songs/*.svp"))]:
                 try: facts = path.stat()
                 except OSError: continue
@@ -216,6 +215,23 @@ class Vocals:
                 try: self.learn_voices(read_json(path))
                 except (AttributeError, KeyError, TypeError): pass  # not a project, or one of a kind that this does not know
             if news: self.keep_voices()
+
+    def look_in_remembered(self):
+        """The person may have used voices there that are gone, so only versions that are installed count. Returns whether anything is new."""
+        news, versions = False, set().union(*self.there)
+        for path in self.remembered():
+            try:
+                facts = path.stat()
+                stamp = [facts.st_size, facts.st_mtime_ns, sorted(versions)]
+                if self.voices["read"].get(f"remembered {path}") == stamp: continue
+                self.voices["read"][f"remembered {path}"], news = stamp, True
+                found = voices_in(read_json(path)).values()
+            except (OSError, AttributeError, KeyError, TypeError): continue
+            for voice in found:
+                if str(voice.get("version")) not in versions: continue
+                if voice.get("language") != "english": self.voices["others"][voice["name"]] = voice.get("language", "")
+                elif int(voice["version"]) > int(self.voices["known"].get(voice["name"], {}).get("version") or 0): self.voices["known"][voice["name"]] = voice
+        return news
 
     def choose_voices(self, wanted):
         """`wanted` holds the name of a known voice for some singers."""
@@ -272,7 +288,8 @@ class Vocals:
         more = {"version": studio["version"], "problem": studio["problem"], "scriptsFolder": studio["scripts"] and str(studio["scripts"]), "plugin": not studio["problem"] and plugin_ready()}
         return dict(contractVersion=CONTRACT, synthesizer=dict(found=studio["found"], script=script, **{k: v for k, v in more.items() if v}),
                     folders=dict(exports=str(self.exports), learning=str(self.learning), starter=str(self.starter)), hasStarter=self.starter.exists(),
-                    voices=dict(known=sorted(self.voices["known"], key=str.casefold), chosen={k: v for k, v in self.voices["chosen"].items() if v in self.voices["known"]}),
+                    voices=dict(known=sorted(self.voices["known"], key=str.casefold), chosen={k: v for k, v in self.voices["chosen"].items() if v in self.voices["known"]},
+                                installed=len(self.there), others=sorted(set(self.voices["others"]) - set(self.voices["known"]), key=str.casefold)),
                     **({"learning": learned} if learned else {}), **({"handoff": self.public()} if self.handoff else {}))
 
     def set_up(self):
