@@ -1,5 +1,6 @@
 /**
  * Takes the pictures for the Store page. The song has to be in the public domain, and arranged by a person.
+ * Those of 0.21 show "Soldier's Farewell" by Johanna Kinkel from "College Songs", compiled by Henry Randall Waite, Boston 1887.
  * Usage, after `npx vite build` in app/: node ../desktop/store/pictures.mjs <new folder> <the song, a .barbershop file> [a folder with its learning tracks]
  */
 import { spawn } from "node:child_process";
@@ -28,7 +29,7 @@ try {
   for (let i = 0; ; i++) try { await page.goto(`http://localhost:${port}`); break; } catch (e) { if (i > 50) throw e; await new Promise((r) => setTimeout(r, 200)); }
   await page.setInputFiles("input[type=file]", song);
   await page.waitForSelector("g.note .degree");
-  await page.locator("g.note").nth(8).click();
+  await page.locator("g.note .notehead").nth(8).click();
   await picture("chord", "Every chord named, with each singer's place in it.");
   await page.click("text=Original page");
   await picture("original page", "Your score beside the page it came from.");
