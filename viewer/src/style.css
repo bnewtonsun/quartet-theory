@@ -75,6 +75,8 @@
 .facsimile { overflow: auto; background: var(--porcelain); padding: 16px; border-left: 1px solid var(--line); }
 .leaf { position: relative; }
 .leaf canvas { display: block; width: 100%; height: auto; background: #fff; }
+.moment { position: absolute; border-radius: 6px; background: #c4dcf7; mix-blend-mode: multiply; }
+.sheet .sung { fill: var(--red); color: var(--red); stroke: var(--red); stroke-width: 7; }
 .spot { position: absolute; border: 2px solid var(--red); border-radius: 50%; }
 .pager { padding-top: 12px; justify-content: center; }
 

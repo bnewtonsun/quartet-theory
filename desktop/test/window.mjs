@@ -107,6 +107,21 @@ async function claude(page, pdf) {
   } finally { extension.kill(); }
 }
 
+/** A sound file in which these notes are heard as plain tones with overtones, after some seconds of silence. */
+function sung(notes, before) {
+  const rate = 11025, sound = new Float32Array(Math.ceil((before + Math.max(...notes.map((n) => n.start + n.length)) + 1) * rate));
+  for (const { midi, start, length } of notes) {
+    const turn = 2 * Math.PI * 440 * 2 ** ((midi - 69) / 12) / rate, first = Math.round((before + start) * rate), count = Math.round(length * 0.95 * rate);
+    for (let i = 0; i < count; i++) for (const k of [1, 2, 3]) sound[first + i] += Math.sin(turn * k * i) / k * 0.1 * Math.min(1, i / 200, (count - i) / 200);
+  }
+  const file = Buffer.alloc(44 + sound.length * 2);
+  file.write("RIFF", 0); file.writeUInt32LE(36 + sound.length * 2, 4); file.write("WAVEfmt ", 8);
+  file.writeUInt32LE(16, 16); file.writeUInt16LE(1, 20); file.writeUInt16LE(1, 22); file.writeUInt32LE(rate, 24); file.writeUInt32LE(rate * 2, 28);
+  file.writeUInt16LE(2, 32); file.writeUInt16LE(16, 34); file.write("data", 36); file.writeUInt32LE(sound.length * 2, 40);
+  sound.forEach((x, i) => file.writeInt16LE(Math.round(x * 32767), 44 + i * 2));
+  return file;
+}
+
 try {
   start();
   let browser = await connect(), page = await theApp(browser, 5);
@@ -135,9 +150,24 @@ try {
   for (const folder of [join(usual, "Aura Lee"), other]) mkdirSync(folder, { recursive: true });
   copyFileSync("../viewer/assets/pipe/69.mp3", join(usual, "Aura Lee", "Aura Lee - Bari-Left.mp3"));
   await page.click("#tab-tracks");
+  const looked = () => page.waitForResponse((r) => r.url().endsWith("/timing"));
+  let timing = looked();
   await page.click(".cell[aria-label='Bari left']");
   await page.waitForSelector("[aria-label='Pause the track']");
+  const asked = await timing;
+  assert.equal((await asked.json()).follows, false);  // a pitch pipe is not the song
+  writeFileSync(join(usual, "Aura Lee", "Aura Lee - Full-Mix.wav"), sung(JSON.parse(asked.request().postData()).notes, 3));
+  await page.evaluate(() => { window.dispatchEvent(new Event("focus")); });
+  timing = looked();
+  await page.click(".whole");
+  assert.equal((await (await timing).json()).follows, true);
+  await page.click("text=Original page");
+  await page.waitForSelector(".sheet .sung", { state: "attached" });
+  await page.waitForSelector(".leaf .moment", { state: "attached" });
   picture("a learning track plays");
+  await page.click("#track-play");
+  await page.click("text=Original page");
+  step("the music lights up while a learning track plays");
   await page.click("text=Settings");
   await page.click("#track-folders >> text=Change");
   await page.waitForSelector(".browse .folders button");

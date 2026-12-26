@@ -262,6 +262,13 @@ def test_the_is_sung_by_what_follows(song):
     assert [n["phonemes"][1]["symbol"] for n in parts["L"] if n.get("word", "").lower() == "the"] == ["iy", "ax", "iy", "ax", "iy", "iy", "ax"]
 
 
+def test_a_letter_alone_is_a_beat_unless_it_spells_something(song):
+    _, parts, report = song({"L": ["1:dm 1:d 1:dmm 1:D", "1:T 1:is 1:b 1:t", "1:sing 1:L 1:O 1:V", "1:mm 1:m 1:hmm 1:sh", "1:bm 1:dn 1:n 1:nnn", "4:mmm"]})
+    assert "unknown words" not in report
+    assert ["".join(p["symbol"] for p in n["phonemes"]) for n in parts["L"]] == ["dahm", "dah", "dahm", "dah", "tiy", "ihz", "bah", "tah", "sihng", "ehll", "aouh", "viy", "m", "m", "hhm", "sh", "bahm", "dahn", "n", "n", "m"]
+    assert [[p["start"] for p in parts["L"][i]["phonemes"]][1:] for i in (0, 2, 16)] == [[0, .08]] * 3, "a tiny vowel, and the hum lasts to the end"
+
+
 def test_a_latin_refrain_is_smooth(song):
     """Every sound is timed, so that Synthesizer V leaves no long gaps of its own between the syllables."""
     _, parts, report = song({"L": ["1:in 1:ex/begin 1:cel/middle 1:sis/end", "2:De/begin 2:o/end"]})

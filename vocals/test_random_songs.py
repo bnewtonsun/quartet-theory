@@ -15,7 +15,7 @@ import validate
 
 UNIT, FULL = 12, 48  # parts of a quarter note, and of a measure
 LENGTHS = (48, 36, 24, 24, 18, 16, 12, 12, 12, 12, 9, 8, 8, 6, 6, 6, 4, 3)
-WORDS = ("love", "peace", "oh", "I", "the", "stand ing", "un der stand ing", "har mo ny", "strengths", "ev er", "cry", "a", "our", "xqzt", "glo ry", "night", "and", "what's", "'bout", "sing", "Oo", "try", "fire", "no", "her", "wan na")
+WORDS = ("love", "peace", "oh", "I", "the", "stand ing", "un der stand ing", "har mo ny", "strengths", "ev er", "cry", "a", "our", "xqzt", "glo ry", "night", "and", "what's", "'bout", "sing", "Oo", "try", "fire", "no", "her", "wan na", "d", "dm", "m", "hmm", "sh")
 MARKS = ("breath", "staccato", "fermata", "accent", "slide")
 
 

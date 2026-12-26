@@ -26,6 +26,7 @@ from add_tracks import FOLDER, NAMES, SOUNDS, Refused, add  # noqa: E402
 from build_song import build  # noqa: E402
 from find_studio import find_program, find_studio, installed_voices, own_voices, remembered_projects  # noqa: E402
 from learning_tracks import PARTS, file_name as safe, make_tracks, recipes  # noqa: E402
+from follow import follow_track, read_notes  # noqa: E402
 from library import SOUNDS as PLAYABLE, Library, Refusal  # noqa: E402
 from sing_with_plugin import Failed, song_length, ready as plugin_ready, sing_all  # noqa: E402
 from write_project import write_project  # noqa: E402
@@ -142,6 +143,7 @@ class Vocals:
         self.exports, self.starter = self.home / "Exports", self.home / "Starter.svp"
         self.private = self.home / "App data"  # the song that was sent, and its finished tracks
         self.library = Library(self.private, self.home / "Learning tracks")
+        self.timings = {}
         self.find_studio, self.opener, self.pause = find, opener, pause
         self.installed_voices, self.remembered, self.own_voices, self.voices_seen, self.there = installed_voices, remembered, own_voices, float("-inf"), []
         self.project_opener = project_opener or (open_project if opener is show else opener)
@@ -677,6 +679,12 @@ class Vocals:
             case "GET", ["files", given]:
                 path = self.library.path(given)
                 return 200, path.read_bytes(), PLAYABLE[path.suffix.lower()]
+            case "POST", ["files", given, "timing"]:
+                path = self.library.path(given)
+                upload = self.receive(stream, size)
+                try: body = upload.read_bytes()
+                finally: upload.unlink(missing_ok=True)
+                return 200, self.timing(path, body), None
             case "POST", ["folders"]:
                 upload = self.receive(stream, size)
                 try: self.library.settle(read_json(upload))
@@ -691,6 +699,18 @@ class Vocals:
                 finally: upload.unlink(missing_ok=True)
                 return 204, None, None
         raise Problem(404, "not-found", "There is nothing here.")
+
+    def timing(self, path, body):
+        """Where the notes of a song are in a learning track. The answers are kept until the app is closed."""
+        key = path, path.stat().st_mtime_ns, hashlib.sha256(body).digest()
+        if key not in self.timings:
+            try: notes = read_notes(body)
+            except ValueError as why: raise Problem(422, "not-possible", str(why))
+            track = self.library.track(path, path.parent)
+            try: pairs = follow_track(path, notes, track["singer"], track["kind"])
+            except RuntimeError: pairs = None  # a damaged file, which the player will say
+            self.timings[key] = dict(follows=pairs is not None, points=[[round(x, 3) for x in p] for p in pairs or []])
+        return self.timings[key]
 
     def tracks(self, given):
         h = self.find(given)

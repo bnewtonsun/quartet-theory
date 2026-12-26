@@ -23,6 +23,21 @@ out.mkdir()
 files = {p: out / f"{p}.wav" for p in tones}
 for p, hz in tones.items(): ffmpeg("-f", "lavfi", "-i", f"sine={hz}:duration=20", files[p])
 make_tracks("Aura Lee", files, out / "tracks", need_voices=False, song=song)`;
+/** Has the song sung by plain tones, behind a pitch pipe. Says at which second each word of the lead is in the middle. */
+const SING = `
+import sys, json, pathlib
+from fractions import Fraction as F
+sys.path.insert(0, sys.argv[1])
+import test_follow, build_song
+from align import semitone
+from song import clock
+out = pathlib.Path(sys.argv[3])
+assert not build_song.build(sys.argv[2], out / "song.json")[0]
+song = json.loads((out / "song.json").read_text())
+seconds = clock(song["tempo"])
+notes = [dict(voice=p["voice"], midi=semitone(n["pitch"]) + 12, start=float(seconds(F(n["at"]))), length=float(seconds(F(n["at"]) + F(n["duration"])) - seconds(F(n["at"]))), id=n["noteIds"][0]) for p in song["parts"] for n in p["notes"]]
+test_follow.record(out / "Aura Lee - Full-Mix.wav", notes, before=4.5, pipe=True)
+print(json.dumps([[n["start"] + n["length"] / 2 + 4.5, n["id"]] for n in notes if n["voice"] == "L"]))`;
 let server: ChildProcess, browser: Browser, page: Page;
 const problems: string[] = [];
 
@@ -162,6 +177,40 @@ test("the folder can be changed, and nothing is moved", async () => {
   renameSync(join(library, "Somewhere else"), join(home, "Music/Chorus/Moved"));
   await page.evaluate(() => { window.dispatchEvent(new Event("focus")); });
   await page.waitForFunction(() => [...document.querySelectorAll("#track-set option")].some((o) => /Moved/.test(o.textContent!)));
+});
+
+test("the chord and the words light up while a track plays, in the music and on the original page", async () => {
+  const sung = JSON.parse(execFileSync(python, ["-c", SING, join(root, "vocals"), example, made]).toString()) as [number, string][];
+  await page.click(".cell[aria-label='Bari left']");
+  await page.waitForSelector("#track-lost"); // plain tones are not the song
+  mkdirSync(join(library, "Aura Lee"), { recursive: true });
+  copyFileSync(join(made, "Aura Lee - Full-Mix.wav"), join(library, "Aura Lee/Aura Lee - Full-Mix.wav"));
+  await page.evaluate(() => { window.dispatchEvent(new Event("focus")); });
+  await page.waitForFunction(() => document.querySelectorAll("#track-set option").length === 3);
+  await page.selectOption("#track-set", { index: await page.locator("#track-set option").evaluateAll((all) => all.findIndex((o) => /^Aura Lee \(1\)/.test(o.textContent!))) });
+  const heardIn = page.waitForResponse((r) => r.url().endsWith("/timing"));
+  await page.click(".whole");
+  await page.waitForSelector("[aria-label='Pause the track']");
+  await heardIn;
+  await page.click("#track-play");
+  await page.waitForSelector("[aria-label='Play the track']");
+  assert.ok(await page.locator("#track-lost").isHidden());
+  await page.click("text=Original page");
+  await page.waitForSelector(".leaf canvas");
+  const places = new Set<string>();
+  for (const [at, id] of sung) {
+    await slide("#track-position", at);
+    const lit = await page.evaluate((note) => ({ on: document.getElementById(note)!.classList.contains("on"), words: [...document.querySelectorAll(".sheet .sung")].map((el) => el.closest("g.note")!.id), has: Boolean(document.getElementById(note)!.querySelector("g.verse")), band: document.querySelector(".moment")?.getAttribute("style") }), id);
+    assert.ok(lit.on, `${id} is lit`);
+    if (lit.has) assert.ok(lit.words.includes(id), `the word of ${id} is lit`);
+    places.add(lit.band!);
+  }
+  assert.ok(!places.has(undefined!) && places.size > sung.length * 0.9, "the mark on the page moves along");
+  await slide("#track-position", 1);
+  assert.equal(await page.locator(".sheet .band").count(), 1, "it waits at the first chord while the pitch pipe sounds");
+  await slide("#track-position", sung[9][0]);
+  await keep("follows");
+  await page.click("text=Original page");
 });
 
 test("all five tabs fit in the narrowest panel", async () => {

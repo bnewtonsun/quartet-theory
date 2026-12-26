@@ -1,9 +1,13 @@
 [
   {
-    "version": "0.19",
+    "version": "0.20",
     "date": "2026-12-26",
-    "title": "More singers at the same time",
+    "title": "Follow the music while a track plays, and fill syllables sung like singers do",
     "changes": [
+      "While a track plays in the Tracks tab, the chord and the words being sung light up in the music. With Original page open, a blue band moves along there too, across all the parts and their words, and the pages turn by themselves. Songs and tracks that you already have work as they are.",
+      "The app finds the place by listening for the notes of the song in the track. So this also works after a pitch pipe, and it can work for tracks that others made, at another speed or in another key. If the app cannot follow a track, it says so and still plays it.",
+      "The words light up too when you play the song with the button at the bottom, or click a chord.",
+      "Words like \"dm dm d dm\": a \"d\" that stands alone is now sung \"duh\", where it was \"dee\". The same goes for b, g, j, k, p, t, v and z. An \"m\" is hummed, \"mmm\", and so are n and l. Letters that spell a word, as in \"L O V E\", keep their names. A \"dm\" is now \"duhmmm\", a tiny \"uh\" and then the hum, where it was \"doom\"; so are \"dmm\", \"bm\" and \"dn\". The app also times the sounds of \"mm\", \"hm\" and \"sh\", which Synthesizer V had to guess, and of \"oo\", \"aah\", \"lah\", \"doot\" and a few more.",
       "Singing with the Synthesizer V plugin: more parts are sung at the same time. The app used to plan with too much memory, so it could sing one part after another on a PC that had room for two. Now it goes by the length of the song.",
       "The next part begins as soon as the one before it is recorded, without a wait of about 7 seconds."
     ]

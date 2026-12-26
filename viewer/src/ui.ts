@@ -17,6 +17,7 @@ import { annotate, draw, type Label, type Marks, printedChords } from "./engrave
 import { writeMidi } from "./midi.ts";
 import { around, Pages } from "./pages.ts";
 import { isKnown, playOrder } from "./signs.ts";
+import { type Place as Moment, placeAt, placesOnPages, type Stretch, timeAt, wordsAt } from "./moment.ts";
 import { type Performance, perform, printedTempo } from "./performance.ts";
 import { COMMON_LENGTHS, degreeName, lengthName, midiOf, parsePitch, pitchName, pretty, quarters, spokenPitch, stepBy } from "./pitch.ts";
 import { type Instrument, INSTRUMENTS, Player, type Tone } from "./player.ts";
@@ -155,6 +156,8 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   const seen = new Set<number>();
   let readingWords = "";
   let playing = false;
+  /** The place that is lit: where the chosen chord begins, or what sounds now. */
+  let moment: Moment | null = null, onPage: ((place: Moment) => Stretch | null) | null = null;
   let position = 0;
   let unsaved = false;
   let showPages = false;
@@ -285,6 +288,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
       paintSounds();
       const built = await build(next);
       [project, music, chord, noteId, run, itemKey, adding, position, unsaved, tab, zoom, showPages] = [next, built, null, null, null, null, null, 0, loose, "chord", 1, false];
+      [moment, onPage] = [null, null];
       seen.clear();
       muted.clear();
       for (const v of next.voices) player.setLevel(v.id, 1);
@@ -397,10 +401,12 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     const before = project;
     project = next;
     try { music = await build(next); } catch (e) { project = before; throw e; }
+    onPage = null;
     unsaved = true;
     adding = null;
     run = null;
     chord = chord && music.analysis.chords[chordAt(tick)];
+    moment = chord && placeAt(music.performance, timeOf(chord));
     if (next.notes.length) tell(next.notes.join(" "), true);
     else await tellIfOld();
     void singer?.corrected();
@@ -480,6 +486,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   function highlight(scroll: boolean): void {
     sheet.querySelectorAll(".on, .picked").forEach((el) => el.classList.remove("on", "picked"));
     sheet.querySelector(".band")?.remove();
+    lightWords();
     if (lit) {
       const find = (id?: string): Element | null => (id ? sheet.querySelector(`[id="${id}"]`) : null), on = lit.on.map(find);
       on.forEach((g) => g?.classList.add("on"));
@@ -508,12 +515,19 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     }
   }
 
+  /** Lights the words that are sung at the moment. */
+  function lightWords(): void {
+    sheet.querySelectorAll(".sung").forEach((el) => el.classList.remove("sung"));
+    if (moment && chord && !lit) for (const w of wordsAt(music!.score, moment)) sheet.querySelector(`[id="${w.noteId}"]`)?.querySelectorAll("g.verse")[w.line]?.classList.add("sung");
+  }
+
   function select(next: Chord | null, note: string | null = null, scroll = true): void {
     if (next === chord && note === noteId) return;
     if (next?.measureId !== chord?.measureId) signing = null;
     wording = null;
     chord = next;
     noteId = note;
+    moment = next && placeAt(music!.performance, timeOf(next));
     highlight(scroll);
     if (tab === "chord") drawPanel();
     if (showPages) void drawPages();
@@ -655,12 +669,11 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   function follow(seconds: number): void {
     const { performance, analysis } = music!;
     position = seconds;
-    const i = performance.spans.findLastIndex((s) => s.start <= seconds + 0.001), span = performance.spans[Math.max(0, i)];
-    let lo = span.startTick, hi = span.endTick;
-    for (let n = 0; n < 20; n++) { const mid = (lo + hi) / 2; if (performance.timeIn(Math.max(0, i), mid) <= seconds + 0.02) lo = mid; else hi = mid; }
-    const at = chordAt(lo);
-    const now = analysis.chords[at];
-    if (now && now !== chord && now.measureId === music!.score.measures[span.measure].id) select(now);
+    const at = placeAt(performance, seconds), now = analysis.chords[chordAt(at.tick)];
+    if (now && now !== chord && now.measureId === music!.score.measures[at.measure].id) select(now);
+    moment = at;
+    lightWords();
+    if (showPages && pages) markMoment();
     slider.value = String(seconds);
     clock.textContent = time(seconds);
   }
@@ -1478,7 +1491,8 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     if (facsimile.hidden === visible) { facsimile.hidden = !visible; shownPage = 0; void drawScore(); }
     if (!visible || !music || !pages) return;
     const boxes = (chord?.members ?? []).map((m) => project!.reading?.notes[m.noteId]).filter((n) => n?.box && n.page);
-    const page = boxes[0]?.page ?? (shownPage || 1);
+    onPage ??= project!.reading ? placesOnPages(music.score, project!.reading) : () => null;
+    const page = (chord && moment && onPage(moment)?.page) ?? boxes[0]?.page ?? (shownPage || 1);
     if (page !== shownPage) {
       shownPage = page;
       const canvas = await pages.page(page, 1700);
@@ -1495,6 +1509,19 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
       leaf.append(h("span", { class: "spot", style: `left:${(x - w * 0.35) * 100}%;top:${(y - hh * 0.45) * 100}%;width:${w * 170}%;height:${hh * 190}%` }));
     }
     leaf.querySelector(".spot")?.scrollIntoView({ block: "nearest" });
+    markMoment();
+  }
+  /** Colors the place on the original page that is sung at the moment, across all the parts with their words. */
+  function markMoment(): void {
+    const leaf = facsimile.querySelector(".leaf"), at = chord && moment ? onPage?.(moment) ?? null : null;
+    let mark = leaf?.querySelector<HTMLElement>(".moment") ?? null;
+    if (at && at.page !== shownPage) { void drawPages(); return; }
+    if (!leaf || !at) { mark?.remove(); return; }
+    if (!mark) leaf.append(mark = h("span", { class: "moment" }));
+    const style = `left:${at.left * 100}%;top:${at.top * 100}%;width:${at.width * 100}%;height:${at.height * 100}%`;
+    if (mark.getAttribute("style") === style) return;
+    mark.setAttribute("style", style);
+    mark.scrollIntoView({ block: "nearest" });
   }
   async function turnTo(page: number): Promise<void> {
     const canvas = await pages!.page(page, 1700);
@@ -1620,6 +1647,15 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     root, attempt,
     song: async () => (project ? { title: title.textContent || project.name, song: await sha256(project.xml) } : null),
     singing: () => tracks?.tracks ?? null,
+    course() {
+      if (!music) return null;
+      // The tracks were made from the singing, where the song has some, so its times fit best.
+      const course = tracks ? tracks.perform(music.score) : perform(music.score, bpm, followMarks);
+      return {
+        notes: course.notes.filter((n) => n.length > 0).map(({ voice, midi, start, length }) => ({ voice, midi, start, length })),
+        show(seconds) { const at = music && timeAt(music.performance, placeAt(course, Math.min(seconds, course.duration))); if (at !== null) follow(at); },
+      };
+    },
     quiet: stopSound,
     making: () => ({ possible: singer?.teaches ?? false, count: singer?.making ?? null }),
     make() { singer?.openTracks(); },

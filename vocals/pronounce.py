@@ -10,10 +10,15 @@ import unicodedata
 from functools import lru_cache
 from pathlib import Path
 
-VOWELS = set("aa ae ah ao aw ax ay eh er ey ih iy ow oy uh uw ae+iy".split())  # ae+iy: the end of "Saturday"
+HUMS = {"ah+" + x: x for x in ("m", "n", "ng")}  # the end of "dm": a tiny "uh", and then the consonant is held
+VOWELS = set("aa ae ah ao aw ax ay eh er ey ih iy ow oy uh uw ae+iy".split()) | HUMS.keys()  # ae+iy: the end of "Saturday"
 # A diphthong is written as two vowels, so that the turn between them can be placed.
 # "aa uh" sounded like "naw-ooh" for "now". Of four ways tried by ear, a bright "ae" that soon opens to "aa" was best.
-TURNS = {"aw": ("ae", "aa", "uh"), "ay": ("aa", "iy"), "ey": ("eh", "iy"), "ow": ("ao", "uh"), "oy": ("ao", "iy"), "ae+iy": ("ae", "iy")}
+TURNS = {"aw": ("ae", "aa", "uh"), "ay": ("aa", "iy"), "ey": ("eh", "iy"), "ow": ("ao", "uh"), "oy": ("ao", "iy"), "ae+iy": ("ae", "iy"), **{x: ("ah", held) for x, held in HUMS.items()}}
+BEATS = {letter: [sound, "ah"] for letter, sound in zip("bdgjkptvz", "b d g jh k p t v z".split())}  # one letter as a word, as in "dm dm d dm": "duh", and not its name
+FILLS = {start + end: [BEATS[start][0], "ah+" + end] for start in BEATS for end in ("m", "n", "ng")}  # "dm" is "duhmmm". Whoever wants "doom" writes that
+FILLS.update({w: p.split() for w, p in dict(oo="uw", aah="aa", lah="l aa", dooh="d uw", doot="d uw t", dit="d ih t", buh="b ah", tuh="t ah", guh="g ah", zum="z ah m", vum="v ah m").items()})
+BEATS.update({letter: [letter] for letter in "mnl"})  # hummed
 SINGABLE = {"m", "n", "ng", "l", "ll"}  # consonants that carry a pitch well enough to be held
 # Groups of consonants that can begin an English syllable. Any single one except ng can too.
 STARTS = {tuple(x.split()) for x in ("p l,p r,p y,b l,b r,b y,t r,t w,d r,d w,k l,k r,k w,k y,g l,g r,g w,f l,f r,f y,v y,th r,th w,sh r,hh y,m y,"
@@ -31,6 +36,7 @@ def dictionary():
         # Words like "and" are listed as they sound in fast speech. A sung one has its full vowel.
         if name not in ("a", "the") and not stressed(ways[0]): ways.sort(key=lambda sounds: not stressed(sounds))
         found[name] = [sung(name, sounds) for sounds in ways]
+    for name, sounds in (BEATS | FILLS).items(): found.setdefault(name, []).insert(0, sounds)
     for path in (Path(__file__).parent / "carols.json", Path(__file__).parent / "singing.json", Path.home() / "Barbershop/dictionary.json"):
         for entry in json.loads(path.read_text(encoding="utf-8"))["data"] if path.exists() else []:
             found.setdefault(entry["w"].lower(), []).insert(0, re.sub(r"\bae iy\b", "ae+iy", re.sub(r"\baa iy\b", "ay", entry["p"])).split())
@@ -95,6 +101,10 @@ def look_up(word):
     if word in SHORT: return shortened(word)
     for form in (word, word.strip("'"), "'" + word.strip("'"), word.replace("'", "")):
         if form in known: return known[form]
+    if held := re.fullmatch(r"([^aeiouy']*?)([mnl])\2+|(.+?)([a-z])\4\4+", word):  # "dmm" is a longer "dm", and "doooo" a longer "doo"
+        start, letter = held[1] or held[3] or "", held[2] or held[4]
+        for form in (start + letter * 2, start + letter):
+            if form in known: return known[form]
     if word.endswith("in'") and word[:-1] + "g" in known: return [s[:-1] + ["n"] for s in known[word[:-1] + "g"]]
     if word.endswith("'s") and look_up(word[:-2]):
         return [s + (["ax", "z"] if s[-1] in ("s", "z", "sh", "zh", "ch", "jh") else ["s"] if s[-1] in ("p", "t", "k", "f", "th") else ["z"]) for s in look_up(word[:-2])]
@@ -115,10 +125,22 @@ def divide(sounds):
 def syllables(word, count):
     """The sounds of each syllable of a word that is printed on `count` syllables. None when that is not known."""
     ways = look_up(word)
+    if count == 1 and ways and not set(ways[0]) & VOWELS: return [ways[0]]  # hummed
     for sounds in ways:
         parts = divide(sounds)
         if len(parts) == count and all(set(p) & VOWELS for p in parts): return parts
-    return [ways[0]] if ways and count == 1 and set(ways[0]) & VOWELS else None
+    return [ways[0]] if ways and count == 1 else None
+
+
+def spelled(words):
+    """Which of these words, in the order they are sung, are letters that spell something, as in "L O V E" or "T is for"."""
+    out, letters, i = [False] * len(words), [w.strip("'").lower() for w in words], 0
+    while i < len(letters):
+        end = i
+        while end < len(letters) and len(letters[end]) == 1: end += 1
+        for k in range(i, end): out[k] = len(set(letters[i:end])) > 2 or letters[k + 1:k + 2] in (["is"], ["stands"])
+        i = end + 1
+    return out
 
 
 def begins_with_vowel(word, sounds):
@@ -127,8 +149,8 @@ def begins_with_vowel(word, sounds):
 
 
 def shape(sounds):
-    """(sounds before the vowel, the vowel, what follows it) with a diphthong opened up into its two vowels."""
-    i = next(i for i, s in enumerate(sounds) if s in VOWELS)
+    """(sounds before the vowel, the vowel, what follows it) with a diphthong opened up into its two vowels. In "hm" and "sh", a consonant is held like a vowel."""
+    i = next((i for kind in (VOWELS, SINGABLE, sounds[-1:]) for i, s in enumerate(sounds) if s in kind))
     vowel, *turn = TURNS.get(sounds[i], (sounds[i],))
     after = [x for s in sounds[i + 1:] for x in TURNS.get(s, (s,))]
     return sounds[:i], vowel, turn + after

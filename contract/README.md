@@ -1,4 +1,4 @@
-# The contract, version 0.22
+# The contract, version 0.23
 
 These files are all that the subsystems share. `schemas/` gives the exact fields. This page gives the rules a schema cannot hold.
 
@@ -12,7 +12,7 @@ These files are all that the subsystems share. `schemas/` gives the exact fields
 | Song file | vocals | What each singer sings, in the order it is performed, `song.schema.json` |
 | `vocals/tracks/` | vocals | The exported voices, so that the viewer can play them, `tracks.schema.json` |
 
-Version 0.22 lets an assistant such as the Claude app work on songs: `through` in corrections, rewritten versions, and the assistant service at the end of this page. Version 0.21 says how far each singer is (`shares`), since the plugin can sing several parts at the same time. Version 0.20 lets the voices be more than the installed ones, since the synthesizer's own list names all that a person has. Version 0.19 let the vocals service say how many voices are installed, and which ones it leaves out. Version 0.18 added the library of learning tracks to the vocals service. Version 0.17 makes `share` an estimate from the time that earlier parts took. Version 0.16 made `share` say how far a whole part is, where it was one pass over it. Version 0.15 lets the synthesizer's plugin sing without its window. Version 0.14 let the app write the synthesizer's project itself, with the voices. Version 0.13 made the learning tracks a step of their own in the vocals service. Version 0.12 added signs and marks to corrections, so `corrections.json` says 0.12, and the slides and the main speed to the song file and the vocal settings. Version 0.11 lets the vocals service say which synthesizer it found, or why the app cannot work with it. Version 0.10 added `verse` to corrections. Version 0.9 added the vocals service at the end of this page. The other files have not changed since and say 0.8 or less.
+Version 0.23 lets the vocals service say where the notes of a song are in a learning track. No file changes. Version 0.22 lets an assistant such as the Claude app work on songs: `through` in corrections, rewritten versions, and the assistant service at the end of this page. Version 0.21 says how far each singer is (`shares`), since the plugin can sing several parts at the same time. Version 0.20 lets the voices be more than the installed ones, since the synthesizer's own list names all that a person has. Version 0.19 let the vocals service say how many voices are installed, and which ones it leaves out. Version 0.18 added the library of learning tracks to the vocals service. Version 0.17 makes `share` an estimate from the time that earlier parts took. Version 0.16 made `share` say how far a whole part is, where it was one pass over it. Version 0.15 lets the synthesizer's plugin sing without its window. Version 0.14 let the app write the synthesizer's project itself, with the voices. Version 0.13 made the learning tracks a step of their own in the vocals service. Version 0.12 added signs and marks to corrections, so `corrections.json` says 0.12, and the slides and the main speed to the song file and the vocal settings. Version 0.11 lets the vocals service say which synthesizer it found, or why the app cannot work with it. Version 0.10 added `verse` to corrections. Version 0.9 added the vocals service at the end of this page. The other files have not changed since and say 0.8 or less.
 
 Each JSON file except the vocal settings names the score it describes by its SHA-256.
 
@@ -217,6 +217,7 @@ The same service finds the learning tracks of a song, whether the app made them 
 | `POST /api/vocals/library/sets/<id>/yes` or `/no` | 200 and the first answer. The person says that these tracks belong to the song, or don't |
 | `POST /api/vocals/library/tracks?title=<title>&song=<song>&fileName=<name>` with a sound file as the body | 204. Copies it into the song's folder. 422 when it is not a sound file |
 | `GET /api/vocals/library/files/<id>` | 200 and the sound of a track |
+| `POST /api/vocals/library/files/<id>/timing` with `{"notes": [{"voice": "T", "midi": 65, "start": 0, "length": 0.75}, ...]}` as the body, in seconds | 200 with `{"follows": true, "points": [[<second in the song>, <second in the track>], ...]}`. In between, time runs evenly. `follows` is false, without points, when these notes are not heard in the track |
 | `POST /api/vocals/open/tracks?set=<id>` | 204. Opens the folder of a set on the person's computer |
 
 - Each track that the app makes holds `song` in its tags, as an ID3 `TXXX` field with the name `QUARTET_THEORY_SONG`. It is found by that under any name and in any of the folders.
@@ -224,6 +225,7 @@ The same service finds the learning tracks of a song, whether the app made them 
 - The app asks when a title is only alike, or when the tags name another song with the same title. The answer is kept and comes before everything else.
 - When new tracks get another folder, the old one is still looked in as long as it holds tracks. The service never moves, renames or deletes a track. It replaces only those that it made for the same song before.
 - Two songs with the same title get folders of their own.
+- The timing comes from listening for the notes, so it works for any track, also one with a pitch pipe before the song, in another tempo or in another key. The answer can take a few seconds. The app plays the track meanwhile.
 
 ## Assistant service
 

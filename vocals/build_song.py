@@ -22,7 +22,7 @@ import validate  # noqa: E402
 from edits import apply_edits, read_voices, semis  # noqa: E402
 from song import Slight, clock, fits, placed  # noqa: E402
 
-from pronounce import SINGABLE, VOWELS, begins_with_vowel, clean, shape, syllables  # noqa: E402
+from pronounce import BEATS, HUMS, SINGABLE, VOWELS, begins_with_vowel, clean, look_up, shape, spelled, syllables  # noqa: E402
 
 VERSION, SLIDING = "0.7", "0.12"  # only a song with slides needs the newer script
 BPM = 80  # when neither the score nor the settings give a tempo
@@ -47,6 +47,7 @@ ALONE = {"r": .12, "w": .1, "l": .1, "y": .1, "m": .09, "n": .09}  # sung conson
 CLUSTER = .05  # for each consonant of a group, except those listed above
 TAIL = {**STOPS, "cl": .03, "dx": .03, "s": .1, "z": .09, "sh": .1, "zh": .09, "f": .08, "v": .07, "th": .08, "dh": .07, "ch": .08, "jh": .08}  # after the vowel
 OPENING, OPENING_SHARE = .4, .3  # when the "ae" of "now" becomes "aa": seconds after the beat, or this share of a short note
+HUM, HUM_SHARE = .08, .2  # when the "uh" of "dm" gives way to the hum, like the opening of "now"
 LAST_SINGABLE, INNER, OTHER, TURN = .12, .08, .06, .15
 QUICK_TURN = .05  # the "ee" of "shine", set by hand in Synthesizer V: in "aa iy" with a consonant after it
 HELD, HELD_AT_END, LONG = .35, .6, 1.5  # a singable last consonant where a phrase ends, on a syllable of at least LONG seconds
@@ -236,6 +237,8 @@ def give_words(parts, lyrics, report):
                 last = None
             before = n
         spoken = [n for n in sung if "word" in n]
+        for n, name in zip(spoken, spelled([n["word"] for n in spoken])):
+            if name and n["word"].lower() in BEATS: n["sounds"] = look_up(n["word"])[-1]
         for n, after in zip(spoken, spoken[1:]):  # "thee" air, but "thuh" blackbird
             if n["word"].lower() == "the" and n["sounds"] == ["dh", "ax"] and begins_with_vowel(after["word"], after["sounds"]): n["sounds"] = ["dh", "iy"]
 
@@ -424,6 +427,9 @@ def place_sounds(parts, adjustments, seconds):
         if opens:
             for s in mine: s["times"].append(("aa", None if untimed else min(OPENING, OPENING_SHARE * s["seconds"])))
             after = after[1:]
+        if mine[0]["first"]["sounds"][-1] in HUMS:
+            for s in mine: s["times"].append((after[0], None if untimed else min(HUM, HUM_SHARE * s["seconds"])))
+            continue
         lengths = tail_lengths(after, hold, mine[0]["times"][-1][0])
         share = min(1, max(MOST_TAIL * length, .01) / sum(lengths))
         for s in mine:

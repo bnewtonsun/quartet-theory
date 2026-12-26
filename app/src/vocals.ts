@@ -54,6 +54,10 @@ export const learningTracks: LearningTracks = {
   belongs: (song, set, yes) => json(about(`/sets/${encodeURIComponent(set)}/${yes ? "yes" : "no"}`, song), post),
   async add(song, file) { await ask(about("/tracks", song, { fileName: file.name }), { method: "POST", body: file }); },
   sound: async (track) => (await ask(`/library/files/${encodeURIComponent(track)}`)).arrayBuffer(),
+  async timing(track, notes) {
+    const found = await json<{ follows: boolean; points: [number, number][] }>(`/library/files/${encodeURIComponent(track)}/timing`, { method: "POST", body: JSON.stringify({ notes }), headers: { "Content-Type": "application/json" } });
+    return found.follows ? found.points : null;
+  },
   settle: (song, wanted) => json(about("/folders", song), { method: "POST", body: JSON.stringify(wanted), headers: { "Content-Type": "application/json" } }),
   folders: (path) => json(`/library/folders${path ? `?${new URLSearchParams({ path })}` : ""}`),
   async openFolder(set) { await ask(`/open/tracks?${new URLSearchParams({ set })}`, post); },

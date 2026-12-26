@@ -23,7 +23,7 @@ export class Deck {
   length = 0;
   playing = false;
 
-  /** `onTime` runs a few times a second while it plays, and `onStop` when it comes to the end. */
+  /** `onTime` runs many times a second while it plays, and `onStop` when it comes to the end. */
   constructor(onTime: () => void, onStop: () => void) { this.onTime = onTime; this.onStop = onStop; }
 
   /** Browsers allow sound only after a click, so this runs on the first one. */
@@ -91,7 +91,7 @@ export class Deck {
     this.playing = true;
     this.timer = window.setInterval(() => {
       if (this.position >= this.length) { this.pause(); this.at = 0; this.onStop(); } else this.onTime();
-    }, 100);
+    }, 50);
   }
 
   pause(): void {
