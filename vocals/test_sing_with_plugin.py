@@ -162,10 +162,10 @@ def test_only_the_stretch_with_the_missing_note_is_replaced():
 
 def test_parts_run_side_by_side_as_the_computer_allows(tmp_path, monkeypatch):
     s = sing_with_plugin
-    for cores, free, at_once in ((8, 20, 4), (8, 5.5, 2), (8, 1, 1), (4, 20, 2), (1, 20, 1)):
+    for cores, free, seconds, at_once in ((8, 20, 189, 4), (8, 4.8, 189, 2), (8, 4.8, 82, 3), (8, 7, 82, 4), (8, 1, 82, 1), (4, 20, 82, 2), (1, 20, 82, 1)):
         monkeypatch.setattr(s.os, "cpu_count", lambda: cores)
         monkeypatch.setattr(s, "free_memory", lambda: free)
-        assert s.side_by_side(4) == at_once
+        assert s.side_by_side(4, seconds) == at_once
     monkeypatch.setattr(s, "find_plugin", lambda: "plugin")
     project, running, most, tries = write_project(SONG, VOICES, "/tmp", "Song"), [], [], []
 

@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.19",
+    "date": "2026-12-26",
+    "title": "More singers at the same time",
+    "changes": [
+      "Singing with the Synthesizer V plugin: more parts are sung at the same time. The app used to plan with too much memory, so it could sing one part after another on a PC that had room for two. Now it goes by the length of the song.",
+      "The next part begins as soon as the one before it is recorded, without a wait of about 7 seconds."
+    ]
+  },
+  {
     "version": "0.18",
     "date": "2026-12-26",
     "title": "Ask Claude to work on your songs",

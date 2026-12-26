@@ -3,7 +3,7 @@ name: Store
 on:
   workflow_dispatch:
   push:
-    paths: ["desktop/store/**", "desktop/src/**", "desktop/*.py", "app/changes.json", "desktop/test/plugin.ps1", "vocals/host/**", "reader/windows/requirements.lock", "reader/service.py", ".github/workflows/store.yml"]
+    paths: ["desktop/store/**", "desktop/src/**", "desktop/*.py", "app/changes.json", "desktop/test/**", "assistant/**", "vocals/host/**", "reader/windows/requirements.lock", "reader/service.py", ".github/workflows/store.yml"]
 permissions:
   contents: read
 jobs:

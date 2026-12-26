@@ -19,7 +19,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 STALLED = 120  # seconds without any news from the plugin before it is ended
 PATIENCE = 600  # seconds that the plugin may work on one track before it is recorded
-MEMORY, SPARE = 2.0, 1.2  # gigabytes: for each plugin (1.4 were measured with a song of 80 seconds, 2.0 with one of 3 minutes), and what stays free for the rest of the computer
+MEMORY, LONG, SPARE = .8, .006, .8  # gigabytes: for each plugin, more for each second of the song (1.3 were measured with 82 seconds, 1.9 with 189), and what stays free for the rest of the computer
 TAIL = 2  # seconds of sound after the last note
 
 
@@ -121,7 +121,11 @@ def main():
         print(f"FAILED {type(why).__name__}: {why}", flush=True)
         code = 1
     sys.stdout.flush()
-    os._exit(code)  # a plugin can hang while it closes, and everything is saved by now
+    # Everything is saved by now, and a plugin can hang while it closes. On Windows, a plain exit still lets it clean up, and 7 seconds passed before the next part began.
+    if os.name == "nt":
+        import ctypes
+        ctypes.windll.kernel32.TerminateProcess(ctypes.c_void_p(-1), code)
+    os._exit(code)
 
 
 # ---- In the app
@@ -197,9 +201,9 @@ def free_memory():
     return now.free / 2 ** 30 if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(now)) else 0
 
 
-def side_by_side(tracks):
-    """How many plugins this computer can run at the same time. Each uses several processor cores."""
-    return max(1, min(tracks, (os.cpu_count() or 1) // 2, int((free_memory() - SPARE) / MEMORY)))
+def side_by_side(tracks, seconds):
+    """How many plugins this computer can run at the same time for a song of this length. Each uses several processor cores."""
+    return max(1, min(tracks, (os.cpu_count() or 1) // 2, int((free_memory() - SPARE) / (MEMORY + LONG * seconds))))
 
 
 def sing_all(project, prefix, work, stopped=lambda: False, tell=lambda name, done: None, at_once=None, **more):
@@ -207,7 +211,7 @@ def sing_all(project, prefix, work, stopped=lambda: False, tell=lambda name, don
     and the notes that could not be heard, {track name: [(seconds, id, word)]}. `tell` hears when a track starts and when it is done. Raises Failed."""
     plugin, tracks = find_plugin(), project["tracks"]
     if not plugin: raise Failed("The plugin of Synthesizer V Studio 2 was not found on this computer.")
-    out, missing, failed, at_once = {}, {}, {}, at_once or side_by_side(len(tracks))
+    out, missing, failed, at_once = {}, {}, {}, at_once or side_by_side(len(tracks), song_length(project))
     print(f"{time.strftime('%H:%M:%S')} {at_once} at a time, {free_memory():.1f} GB free, {os.cpu_count()} cores", file=sys.stderr, flush=True)
 
     def one(i):
