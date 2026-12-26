@@ -1,5 +1,5 @@
 /** Lets the Claude app work on the open song. Its requests come through the app's own program, assistant/service.py. */
-import type { ConnectClaude, SongFiles, Viewer } from "@barbershop-chords/viewer";
+import { after, type ConnectClaude, type SongFiles, type Viewer } from "@barbershop-chords/viewer";
 
 interface Request { id: string; tool: string; arguments: Record<string, unknown> }
 
@@ -59,7 +59,7 @@ export async function answerClaude(viewer: Viewer): Promise<void> {
       await fetch(`/api/assistant/requests/${request.id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(answer) });
     } catch (e) {
       console.warn(e); // the app's program is starting again, or ending
-      await new Promise((r) => setTimeout(r, 3000));
+      await new Promise<void>((r) => { after(3000, r); });
     }
   }
 }

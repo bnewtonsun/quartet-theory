@@ -91,7 +91,7 @@ export function helpButton(host: HelpHost): { button: HTMLElement; whatsNew(): v
       catch (e) { console.error(e); said.textContent = "The Claude app could not be opened from here. Use the steps by hand."; byHand.open = true; }
     };
     show("help-title", "Connect Claude", h("p", {}, "Ask Claude for what you want done, in your own words. You see it happen here."),
-      h("ul", {}, h("li", {}, "Small changes you can undo: “Swap the lead and the baritone in measure 12.”"),
+      h("ul", { class: "asks" }, h("li", {}, "Small changes you can undo: “Swap the lead and the baritone in measure 12.”"),
         h("li", {}, "Bigger ones, saved as a new version: “Remove the key change.” “End the tag an octave lower.”"),
         h("li", {}, "A whole folder of sheet music: “Make song files and learning tracks from everything in Documents, Sheet music.”")),
       h("p", {}, "It uses your normal Claude plan and no key. ", found === "missing" ? "The Claude app was not found on this PC. Install it first, from " : found === "unknown" ? "It needs the Claude app on this PC, from " : "The Claude app is on this PC.",

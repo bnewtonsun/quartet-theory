@@ -1,4 +1,5 @@
 /** The viewer's screen. It holds the open project and keeps the score, the panel and the sound in step. */
+import { after } from "./clock.ts";
 import "./style.css";
 import GUIDE from "../../contract/barbershop-guide.json" with { type: "json" };
 import { aboutSong, afterwards, type Arguments, AssistantProblem, type Change, changesBy, explainChord, type Finding, inWords as wordsFor, listChanges, listDoubts, type OpenSong, placesOf, planChanges, planConfirm, planRewrite, planUndo, rangeIn, readMeasures, takeBack, type Version as MadeVersion, voicingInWords } from "./assistant.ts";
@@ -1652,7 +1653,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   async function waited(): Promise<AssistantAnswer> {
     const mine = job;
     if (!mine) return { text: "The app is not working on anything now." };
-    await Promise.race([mine.done, new Promise((r) => setTimeout(r, HOLD))]);
+    await Promise.race([mine.done, new Promise<void>((r) => { after(HOLD, r); })]);
     if (mine.outcome) { if (job === mine) job = null; return mine.outcome; }
     const how = mine.what === "reading" ? readingWords || "The reader is starting." : `So far: ${singer?.progress ?? ""}.`;
     return { text: `Still ${{ reading: "reading", singing: "singing", tracks: "making the learning tracks of" }[mine.what]} ${mine.name}. ${how} Call wait_for_app to go on waiting.` };

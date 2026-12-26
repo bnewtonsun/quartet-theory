@@ -51,6 +51,12 @@ before(async () => {
     if (pathname.endsWith("reading.json")) return r.fulfill({ body: Buffer.from(inside["reading.json"]) });
     return r.fulfill({ json: ++asked < 3 ? { id: "j", state: "reading", page: 1, pageCount: 1 } : { id: "j", state: "done" } });
   });
+  // The window is behind the Claude app all the time, where browsers let timers run only once a minute.
+  await page.addInitScript(() => {
+    const [once, often] = [window.setTimeout, window.setInterval];
+    window.setTimeout = ((act: () => void, ms = 0) => once(act, ms < 200 ? ms : Math.max(ms, 60000))) as typeof window.setTimeout;
+    window.setInterval = ((act: () => void, ms = 0) => often(act, Math.max(ms, 60000))) as typeof window.setInterval;
+  });
   await page.goto(address);
 });
 after(async () => { await browser?.close(); extension?.kill(); server?.kill(); rmSync(home, { recursive: true, force: true }); });

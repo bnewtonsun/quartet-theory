@@ -203,7 +203,7 @@
 .help-body { overflow: auto; min-height: 0; margin-top: 12px; padding-right: 8px; }
 .help-body h3 { margin-top: 20px; }
 .help-body .version:first-child h3 { margin-top: 0; }
-.viewer .help-body .version ul { margin: 6px 0; padding-left: 22px; list-style: disc; }
+.viewer .help-body .version ul, .viewer .help-body .asks { margin: 6px 0; padding-left: 22px; list-style: disc; }
 .help-body .licenses { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.5 ui-monospace, Consolas, monospace; }
 .help-body li + li { margin-top: 4px; }
 .viewer dialog::backdrop { background: #1c212680; }

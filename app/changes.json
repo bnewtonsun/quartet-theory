@@ -1,7 +1,7 @@
 [
   {
     "version": "0.18",
-    "date": null,
+    "date": "2026-12-26",
     "title": "Ask Claude to work on your songs",
     "changes": [
       "The Claude app on your PC can now work with Quartet Theory. To set it up, choose Connect Claude in the Help menu. If the Claude app is on your PC, one button opens the extension there, and you confirm it in Claude. It uses your normal Claude plan and no key.",

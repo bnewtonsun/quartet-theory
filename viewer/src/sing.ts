@@ -1,4 +1,5 @@
 /** The optional steps for singing a song with Synthesizer V: the choice to use it, and the panel that leads through them. */
+import { after, cancel } from "./clock.ts";
 import { h } from "./dom.ts";
 
 export interface Handoff {
@@ -215,8 +216,8 @@ export class Singer {
 
   private follow(): void {
     const song = this.song;
-    clearTimeout(this.watching);
-    this.watching = window.setTimeout(async () => {
+    cancel(this.watching);
+    this.watching = after(700, async () => {
       const about = await this.service.about(song ?? undefined).catch(() => null);
       if (song !== this.song && song?.id !== this.song?.id) return;
       const now = about ? about.learning ?? null : this.made, news = JSON.stringify(now) !== JSON.stringify(this.made);
@@ -226,16 +227,16 @@ export class Singer {
       if (now?.state === "making") { this.follow(); return; }
       if (now?.state === "done") this.host.tracksMade();
       if (!this.dialog) this.host.announce(now?.state === "done" ? "The learning tracks of this song are ready." : now?.problem ?? "The learning tracks could not be made.", now?.state === "done" ? "Listen to them" : "Show", () => (now?.state === "done" ? this.host.showTracks() : this.openTracks()));
-    }, 700);
+    });
   }
 
   /** A song was opened, or the switch was turned. Finds out whether this song is already with Synthesizer V. */
   async opened(): Promise<void> {
     const mine = ++this.turn;
-    clearTimeout(this.timer);
+    cancel(this.timer);
     [this.mine, this.added, this.offered, this.stale, this.lost, this.busy] = [null, 0, false, false, false, ""];
     [this.song, this.made, this.older] = [null, null, false];
-    clearTimeout(this.watching);
+    cancel(this.watching);
     this.dialog?.close();
     this.host.changed();
     if (!this.about) return;
@@ -270,8 +271,8 @@ export class Singer {
   }
 
   private later(turn: number): void {
-    clearTimeout(this.timer);
-    this.timer = window.setTimeout(() => void this.poll(turn), PAUSE);
+    cancel(this.timer);
+    this.timer = after(PAUSE, () => void this.poll(turn));
   }
 
   private async poll(turn: number): Promise<void> {
@@ -307,7 +308,7 @@ export class Singer {
   private async send(bpm: number): Promise<void> {
     if (this.busy) return;
     const turn = ++this.turn;
-    clearTimeout(this.timer);
+    cancel(this.timer);
     this.busy = "Preparing the song.";
     this.host.changed();
     await this.host.attempt(async () => {
@@ -332,8 +333,9 @@ export class Singer {
   private until<T>(done: () => T | null): Promise<T> {
     return new Promise((resolve, reject) => {
       const look = (): void => { try { const got = done(); if (got !== null) { stop(); resolve(got); } } catch (e) { stop(); reject(e as Error); } };
-      const stop = (): void => { this.watchers.delete(look); clearInterval(timer); };
-      const timer = window.setInterval(look, 1000);
+      const stop = (): void => { this.watchers.delete(look); cancel(timer); };
+      const again = (): void => { look(); if (this.watchers.has(look)) timer = after(1000, again); };
+      let timer = after(1000, again);
       this.watchers.add(look);
       look();
     });
@@ -360,7 +362,7 @@ export class Singer {
     if (silent.length) throw problem(`No voice is chosen yet for ${silent.map((v) => this.host.nameOf(v)).join(", ")}. ${known.length ? `The app knows these voices: ${known.join(", ")}. Ask the person which to use.` : "The person can add voices in the Sing tab."}`);
     if (!this.mine || this.mine.scoreSha256 !== song.scoreSha256) {
       const turn = ++this.turn, project = await this.host.pack(song.bpm);
-      clearTimeout(this.timer);
+      cancel(this.timer);
       const sent = await this.service.send(project, { title: song.title });
       if (turn !== this.turn) throw problem("Another song was opened, so this one was not sung.");
       [this.song, this.mine, this.added, this.offered, this.stale, this.lost] = [song, sent, 0, false, false, false];
@@ -493,7 +495,7 @@ export class Singer {
       const chosen = [...(files.files ?? [])];
       void this.host.attempt(async () => { for (const f of chosen) await this.service.addRecording(s.id, f); });
     } });
-    const again = h("button", { class: this.stale ? "strong" : "plain", onclick: () => { this.turn++; clearTimeout(this.timer); this.mine = null; this.host.changed(); } }, "Send the song again");
+    const again = h("button", { class: this.stale ? "strong" : "plain", onclick: () => { this.turn++; cancel(this.timer); this.mine = null; this.host.changed(); } }, "Send the song again");
     const writes = voices.known.length > 0 && !this.byScript, ready = s.voices.every((x) => voices.chosen[x]);
     const arrived = [h("p", { class: "arrived" }, ...s.voices.map((x) => h("span", { class: s.found.includes(x) ? "in" : undefined }, `${this.host.nameOf(x)}${s.found.includes(x) ? " ✓" : ""}`))),
       h("div", { class: "row" }, this.opener("exports", "Open the folder"), h("button", { class: "small", onclick: () => files.click() }, "I saved them elsewhere"), files)];
