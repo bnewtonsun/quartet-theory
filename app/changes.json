@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.18",
+    "date": null,
+    "title": "Ask Claude to work on your songs",
+    "changes": [
+      "The Claude app on your PC can now work with Quartet Theory. To set it up, choose Connect Claude in the Help menu. If the Claude app is on your PC, one button opens the extension there, and you confirm it in Claude. It uses your normal Claude plan and no key.",
+      "Small changes: ask \"why is this chord a seventh?\" or \"swap the lead and the baritone in measure 12\". Every change shows up in the music at once, with an Undo button, and Check lists them all.",
+      "A whole folder: name a folder of sheet music, and Claude opens one song after another, compares it with the printed page, corrects what was misread, and saves a song file beside it. It can also have the Synthesizer V plugin sing each song and make its learning tracks. At the end it tells you which measures are still doubtful.",
+      "Bigger changes: ask it to \"remove the key change\" or to \"rewrite the tag so it ends an octave lower\". That makes a new version, and your song stays as it was. The app checks the new notes for voices out of range, crossed parts and incomplete chords. Check shows how the version was made, and you can undo each step until you open another song."
+    ]
+  },
+  {
     "version": "0.17",
     "date": "2026-12-26",
     "title": "Faster singing, and triplets that look like triplets",

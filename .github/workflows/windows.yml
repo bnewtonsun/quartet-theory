@@ -2,7 +2,7 @@
 name: Windows
 on:
   push:
-    paths: ["vocals/host/**", "vocals/*", "app/serve.py", "reader/service.py", "reader/windows/**", ".github/workflows/windows.yml"]
+    paths: ["vocals/host/**", "vocals/*", "assistant/*.py", "app/serve.py", "reader/service.py", "reader/windows/**", ".github/workflows/windows.yml"]
 permissions:
   contents: read
 jobs:
@@ -48,6 +48,8 @@ jobs:
       - run: |
           pip install --quiet -r vocals/requirements.txt -r contract/requirements.txt
           python -m pytest -q vocals/test_service.py vocals/test_learning_tracks.py vocals/test_find_studio.py
+          if ($LASTEXITCODE -ne 0) { throw "The tests of the singing failed." }
+          python -m pytest -q assistant
   app:
     runs-on: windows-latest
     timeout-minutes: 25

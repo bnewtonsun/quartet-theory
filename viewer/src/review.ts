@@ -1,5 +1,5 @@
 /** Lists the notes worth checking against the page, and turns a person's answers into corrections. */
-import type { Analysis, Edit, Reading } from "./contract.ts";
+import type { Analysis, Chord, Edit, Reading } from "./contract.ts";
 import { decisions, isApplied, isPerson, nameOf, openProposals, type Proposal } from "./edits.ts";
 import { lengthName, type Pitch, pitchName, pretty, quarters } from "./pitch.ts";
 import { type Note, type Score, tiedWith } from "./score.ts";
@@ -37,6 +37,15 @@ export const inQuarters = (score: Score, ticks: number): string => {
   return score.ticksPerQuarter === d ? String(ticks / d) : `${ticks / d}/${score.ticksPerQuarter / d}`;
 };
 export const lengthOf = (score: Score, n: Note): string => inQuarters(score, n.length);
+
+/** The moments around chord `at` that share its name, since the name is printed once for all of them. */
+export function chordSpan(score: Score, analysis: Analysis, at: number): { first: Chord; duration: string } {
+  const all = analysis.chords, tick = (c: Chord): number => (score.measures.find((m) => m.id === c.measureId)?.start ?? 0) + Math.round(quarters(c.offset) * score.ticksPerQuarter);
+  let from = at, to = at;
+  while (all[from - 1]?.name === all[at].name) from--;
+  while (all[to + 1]?.name === all[at].name) to++;
+  return { first: all[from], duration: inQuarters(score, tick(all[to]) + Math.round(quarters(all[to].duration) * score.ticksPerQuarter) - tick(all[from])) };
+}
 
 /** `score` is the score with every applied correction. */
 export function findItems(score: Score, reading: Reading | null, analysis: Analysis, edits: Edit[]): Item[] {

@@ -131,6 +131,23 @@ export class Relay {
     return "";
   }
 
+  /** Writes a singer's part of a measure anew. A rest has no pitch, and the caller sets the pitches of the other notes. */
+  replace(measureId: string, singer: string, notes: { id: string; start: number; length: number }[]): Element[] {
+    const to = this.target(this.bars.get(measureId) ?? [], singer);
+    if (!to) throw new Error("The score does not have that measure or singer.");
+    const { bar, line } = to;
+    bar.items = bar.items.filter((i) => i.line !== line);
+    bar.loose = bar.loose.filter((l) => !(l.el.tagName === "note" && this.lineOf(bar.part, l.el) === line)); // small notes before a note
+    bar.changed.add(line);
+    return notes.map(({ id, start, length }) => {
+      const el = make(this.doc, "note", "", { id });
+      el.appendChild(make(this.doc, "rest"));
+      this.dress(el, length, to);
+      bar.items.push({ el, start, length, line, strike: id });
+      return el;
+    });
+  }
+
   /** Everything after the note in its line moves by the difference. */
   setLength(noteId: string, length: number): string {
     if (!(length > 0)) return "The new length is not a length.";

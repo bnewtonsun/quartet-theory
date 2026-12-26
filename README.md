@@ -13,6 +13,7 @@ The app is four subsystems, plus an optional AI check, that share only what is i
 | `viewer/` | Interactive score, playback, circle of fifths, corrections, PDF export | First version, see [its README](viewer/README.md) |
 | `app/` | The web page that puts the other parts together, and `serve.py`, which runs it on a PC | First version |
 | `vocals/` | Optional. Sung tracks for all four parts through a local Synthesizer V, and learning tracks from them | First version, see [its README](vocals/README.md) |
+| `assistant/` | Optional. Lets the Claude app on the same PC read and correct the open song | First version, see [its README](assistant/README.md) |
 | `desktop/` | Optional. The app in a window of its own on Windows, with an installer | First version, see [its README](desktop/README.md) |
 
 ## Use the app on Windows
@@ -38,7 +39,11 @@ nothing from it.
 - **The optional Claude check.** Only when you start one, the app sends pictures of the music, with any names or notes printed or
   written on them, and the notes it read to Anthropic, with your own Anthropic key. The connection is encrypted. What Anthropic
   does with them is in [its privacy policy](https://www.anthropic.com/legal/privacy) and your agreement with Anthropic. Without a
-  check, nothing is sent.
+  check, it sends nothing.
+- **The Claude app, if you connect it.** Only when you ask Claude about your songs there, the app hands it the notes, words and
+  chords it needs, and pictures of the printed page. When you ask it to work in a folder, the app also gives it the names of the
+  folders, sheet music and song files in there, opens the music, and saves song files beside it. It names no other files. All of this
+  goes to Anthropic as part of your chat, under your own Claude account. The app itself talks only to programs on your PC.
 - **Your Anthropic key.** If you enter one, the app keeps it in its settings on your PC, where your Windows account protects it. It
   is not encrypted beyond that. It is sent only to Anthropic, and "Forget the key" removes it.
 - **Microsoft.** The window is drawn by Microsoft Edge WebView2, a part of Windows. If a PC lacks it, the app asks before it

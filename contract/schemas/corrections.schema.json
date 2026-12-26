@@ -15,7 +15,8 @@
         "0.7",
         "0.8",
         "0.10",
-        "0.12"
+        "0.12",
+        "0.22"
       ]
     },
     "scoreSha256": {
@@ -115,6 +116,11 @@
               "name": {
                 "type": "string",
                 "description": "For an AI, the exact model name."
+              },
+              "through": {
+                "type": "string",
+                "minLength": 1,
+                "description": "On a person's edit: the assistant that made it because the person asked for it, such as Claude."
               }
             },
             "required": [
@@ -137,7 +143,7 @@
           },
           "reason": {
             "type": "string",
-            "description": "What was seen on the page. Required from an AI."
+            "description": "What was seen on the page. Required from an AI. With through, what the person asked for."
           },
           "group": {
             "type": "string",
@@ -184,6 +190,35 @@
                     "kind",
                     "name"
                   ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "by": {
+                  "required": [
+                    "through"
+                  ]
+                }
+              },
+              "required": [
+                "by"
+              ]
+            },
+            "then": {
+              "required": [
+                "reason",
+                "group"
+              ],
+              "properties": {
+                "by": {
+                  "properties": {
+                    "kind": {
+                      "const": "person"
+                    }
+                  }
                 }
               }
             }

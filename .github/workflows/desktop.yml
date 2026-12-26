@@ -2,7 +2,7 @@
 name: Desktop
 on:
   push:
-    paths: ["desktop/**", "app/**", "viewer/**", "reader/**", "vocals/*.py", "vocals/host/**", ".github/workflows/desktop.yml"]
+    paths: ["desktop/**", "app/**", "viewer/**", "assistant/**", "reader/**", "vocals/*.py", "vocals/host/**", ".github/workflows/desktop.yml"]
 permissions:
   contents: read
 concurrency:

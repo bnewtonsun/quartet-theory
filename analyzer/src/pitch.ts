@@ -49,3 +49,10 @@ export function spokenName(name: string): string {
   const sign: Record<string, string> = { "": "", b: "-flat", bb: "-double-flat", "#": "-sharp", "##": "-double-sharp" };
   return name[0] + sign[name.slice(1)];
 }
+
+/** Reads a name such as "Bb3", as `pitchName` writes it. */
+export function parsePitch(name: string): Pitch {
+  const m = /^([A-G])(#*|b*)(\d+)$/.exec(name);
+  if (!m) throw new Error(`"${name}" is not a pitch.`);
+  return { step: m[1], alter: m[2].startsWith("b") ? -m[2].length : m[2].length, octave: Number(m[3]) };
+}

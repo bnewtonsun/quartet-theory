@@ -1,4 +1,4 @@
-# The contract, version 0.21
+# The contract, version 0.22
 
 These files are all that the subsystems share. `schemas/` gives the exact fields. This page gives the rules a schema cannot hold.
 
@@ -12,7 +12,7 @@ These files are all that the subsystems share. `schemas/` gives the exact fields
 | Song file | vocals | What each singer sings, in the order it is performed, `song.schema.json` |
 | `vocals/tracks/` | vocals | The exported voices, so that the viewer can play them, `tracks.schema.json` |
 
-Version 0.21 says how far each singer is (`shares`), since the plugin can sing several parts at the same time. Version 0.20 lets the voices be more than the installed ones, since the synthesizer's own list names all that a person has. Version 0.19 let the vocals service say how many voices are installed, and which ones it leaves out. Version 0.18 added the library of learning tracks to the vocals service. Version 0.17 makes `share` an estimate from the time that earlier parts took. Version 0.16 made `share` say how far a whole part is, where it was one pass over it. Version 0.15 lets the synthesizer's plugin sing without its window. Version 0.14 let the app write the synthesizer's project itself, with the voices. Version 0.13 made the learning tracks a step of their own in the vocals service. Version 0.12 added signs and marks to corrections, so `corrections.json` says 0.12, and the slides and the main speed to the song file and the vocal settings. Version 0.11 lets the vocals service say which synthesizer it found, or why the app cannot work with it. Version 0.10 added `verse` to corrections. Version 0.9 added the vocals service at the end of this page. The other files have not changed since and say 0.8 or less.
+Version 0.22 lets an assistant such as the Claude app work on songs: `through` in corrections, rewritten versions, and the assistant service at the end of this page. Version 0.21 says how far each singer is (`shares`), since the plugin can sing several parts at the same time. Version 0.20 lets the voices be more than the installed ones, since the synthesizer's own list names all that a person has. Version 0.19 let the vocals service say how many voices are installed, and which ones it leaves out. Version 0.18 added the library of learning tracks to the vocals service. Version 0.17 makes `share` an estimate from the time that earlier parts took. Version 0.16 made `share` say how far a whole part is, where it was one pass over it. Version 0.15 lets the synthesizer's plugin sing without its window. Version 0.14 let the app write the synthesizer's project itself, with the voices. Version 0.13 made the learning tracks a step of their own in the vocals service. Version 0.12 added signs and marks to corrections, so `corrections.json` says 0.12, and the slides and the main speed to the song file and the vocal settings. Version 0.11 lets the vocals service say which synthesizer it found, or why the app cannot work with it. Version 0.10 added `verse` to corrections. Version 0.9 added the vocals service at the end of this page. The other files have not changed since and say 0.8 or less.
 
 Each JSON file except the vocal settings names the score it describes by its SHA-256.
 
@@ -73,6 +73,10 @@ What the page prints about these stays in `score.musicxml` in MusicXML's own way
 - Loudness is in decibels compared with `mf`, and adds to the balance of the chord. A mark at one staff counts for all singers, unless the other staff has a mark of its own in that measure.
 - A hairpin is two marks, `crescendo hairpin` or `diminuendo hairpin` and `hairpin ends`, written as `<wedge>`. The loudness changes from one to the other and then stays, or goes to the level that is printed within one quarter note after the end. It never leaves the range from `ppp` to `fff`.
 - An accent adds to one note. `staccato` shortens its sound and not its place.
+
+### Edits through an assistant
+
+A person can ask an assistant, such as Claude, to change the open song. Such an edit is the person's decision and not a proposal of an AI, so it counts like any other edit by the person, and a later check can't override it. It says `"by": {"kind": "person", "through": "Claude"}`, `reason` says what the person asked for, and all edits of one request share a `group`, so that they are undone together. An assistant that looks for mistakes by itself, as the check does, is an AI and never uses `through`. The app writes the version 0.22 only when a project holds such an edit, and 0.12 otherwise.
 
 ### Proposals, answers and groups
 
@@ -220,3 +224,37 @@ The same service finds the learning tracks of a song, whether the app made them 
 - The app asks when a title is only alike, or when the tags name another song with the same title. The answer is kept and comes before everything else.
 - When new tracks get another folder, the old one is still looked in as long as it holds tracks. The service never moves, renames or deletes a track. It replaces only those that it made for the same song before.
 - Two songs with the same title get folders of their own.
+
+## Assistant service
+
+An assistant such as the Claude app reads and changes the open song through the same address. It is optional, and `GET /api/app` says `"assistant": true` when it is there. The page does the work, because it holds the song and its unsaved corrections. The service only passes requests on. `assistant-tools.json` describes the tools, their arguments and what an assistant should know, in the form of the Model Context Protocol.
+
+| Request | Answer |
+| --- | --- |
+| `GET /api/assistant/tools` | 200 and `assistant-tools.json` |
+| `GET /api/assistant/claude` | 200 and `{"claude"}`: `opens` when Windows opens extensions with the Claude app, `installed` when only the app was found, `missing`, or `unknown` |
+| `POST /api/assistant/claude` with `{}` | 204 after opening the extension in the Claude app, which asks the person before it installs anything. 409 when that is not possible here |
+| `GET /api/assistant/folder?path=<folder>` | For the page: 200 with `path`, `folders`, and `files` with `name` and, where sheet music has a song file of the same name beside it, `song`. Without a path, or with one that doesn't begin at a drive, it starts at the person's own folder. Only music, song files and folders are named |
+| `GET /api/assistant/file?path=<file>` | For the page: 200 and a PDF, picture, MusicXML or song file, with `X-Folder`, `X-Name` and `X-Sha256`. 422 for any other file |
+| `POST /api/assistant/file?folder=<folder>&name=<name>&replaces=<SHA-256>` with a song file | For the page: 200 with `path`, `folder`, `name` and `sha256`. A file of that name is replaced only when it still has the SHA-256 in `replaces`. Otherwise the new one gets a number |
+| `POST /api/assistant/requests` with `{"tool", "arguments"}` | 200 and the page's answer: `text`, `pictures` as data URLs, and `failed` when the tool could not do it, with the reason in `text`. 503 when no page is open, and 504 when the page took too long |
+| `GET /api/assistant/requests?page=<name>` | For the page: 200 with `id`, `tool` and `arguments`, or 204 when nobody asked for a while, and the page asks again. 410 when a newer page answers now |
+| `POST /api/assistant/requests/<id>` with the answer | 204, or 404 when nobody waits for it any more |
+
+- All changes of one request are made, or none. The page checks them against the score first: every measure that was full stays full, no singer has two notes at once, and no earlier correction stops fitting.
+- `change_song`, `confirm_notes`, `rewrite_song` and `undo_change` name the song that the assistant has read, so that a request never changes another one that was opened meanwhile.
+- An assistant can undo only what was changed through one.
+- What stays doubtful is listed as doubtful. `confirm_notes` settles a doubt only after `show_page` has shown that measure of the open song. It is recorded as an AI's answer, `"by": {"kind": "ai"}`, so a person can change it, and it never settles a measure that doesn't add up.
+- Reading, singing and making learning tracks take minutes. Such a tool answers within 40 seconds, and `wait_for_app` goes on waiting.
+- Files are read and written only on drives of this PC, never through a network path. No file is deleted, and only a song file is ever written.
+- A song with unsaved changes is never replaced by another one unless the request says so.
+- A request that no page has taken in time is dropped and never carried out later.
+- The rules for `127.0.0.1`, `Host`, `Origin` and refusals are those of the reader service.
+
+### Rewritten versions
+
+`rewrite_song` goes beyond corrections: another key, new notes, more or fewer measures. It never touches the song it starts from. It makes a new song from the corrected score, with a new `score.musicxml`, so its corrections start empty apart from names of chords and keys that still fit.
+
+- Notes that were not rewritten keep their id. The song has no original page. Its `reading.json` names every sung note, without places on a page, and says again which of them were doubtful in the first song.
+- `assistant/version.json` in the song file tells how it was made: `name`, `madeFrom` (the `title`, `scoreSha256` and number of `doubtful` places of the first song, and the `ranges` of its singers) and `changes`, each with a `reason` and its `steps` in words. Other programs can leave it out.
+- `barbershop-guide.json` holds what an assistant should know about barbershop before it rewrites anything. The analyzer then lists notes out of range, crossed parts and incomplete chords.

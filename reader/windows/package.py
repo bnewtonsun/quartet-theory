@@ -26,7 +26,7 @@ def contents(pages):
     files |= {f"reader/{f.name}": f for f in READER.glob("*.py") if not f.name.startswith("test_")}
     files |= {f"reader/{folder}/{f.name}": f for folder in ("shapes", "wordlist") for f in (READER / folder).iterdir()}
     files |= {f"reader/windows/{name}": HERE / name for name in ("start.ps1", "requirements.lock")}
-    files |= {"app/serve.py": ROOT / "app/serve.py"}
+    files |= {name: ROOT / name for name in ("app/serve.py", "assistant/service.py", "assistant/claude_app.py", "assistant/files.py", "contract/assistant-tools.json")}
     for folder, kinds in (("vocals", ("*.py", "*.json", "*.gz", "*.LICENSE", "synthv/barbershop-sing.lua", "host/singing_host.dll")), ("contract", ("validate.py", "edits.py", "song.py", "performance.py", "performance.json", "schemas/*.json"))):
         files |= {f.relative_to(ROOT).as_posix(): f for kind in kinds for f in (ROOT / folder).glob(kind) if not f.name.startswith(("test_", "pretend_"))}
     files |= {f"app/dist/{f.relative_to(pages).as_posix()}": f for f in pages.rglob("*") if f.is_file()}

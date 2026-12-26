@@ -1,12 +1,14 @@
 /** The viewer's screen. It holds the open project and keeps the score, the panel and the sound in step. */
 import "./style.css";
+import GUIDE from "../../contract/barbershop-guide.json" with { type: "json" };
+import { aboutSong, afterwards, type Arguments, AssistantProblem, type Change, changesBy, explainChord, type Finding, inWords as wordsFor, listChanges, listDoubts, type OpenSong, placesOf, planChanges, planConfirm, planRewrite, planUndo, rangeIn, readMeasures, takeBack, type Version as MadeVersion, voicingInWords } from "./assistant.ts";
 import { askToCheck, type CheckPages, type CheckReport, dollars, REPORT, runCheck } from "./check.ts";
 import { circleSvg, nextAt } from "./circle.ts";
 import { type Analysis, type Box, type Chord, type Edit, type PageText, type Progression, type Reading, sha256, type VoiceName } from "./contract.ts";
 import { h, icon } from "./dom.ts";
 import { applyEdits, decisions, openProposals, type Proposal } from "./edits.ts";
 import { type FirstKey, type FirstPitch, FirstPitchTab } from "./first.ts";
-import { helpButton, type Version, versionLine } from "./help.ts";
+import { type ConnectClaude, helpButton, type Version, versionLine } from "./help.ts";
 import { type LearningTracks, LearningTab } from "./learning.ts";
 import { GAP } from "./relay.ts";
 import { type Balanced, balance, hasLevels, levelName, levelsOf, shade, shaped, strength } from "./balance.ts";
@@ -18,7 +20,7 @@ import { type Performance, perform, printedTempo } from "./performance.ts";
 import { COMMON_LENGTHS, degreeName, lengthName, midiOf, parsePitch, pitchName, pretty, quarters, spokenPitch, stepBy } from "./pitch.ts";
 import { type Instrument, INSTRUMENTS, Player, type Tone } from "./player.ts";
 import { EXTENSION, NeedsReader, openFiles, type Project, saveProject } from "./project.ts";
-import { accept, addNote, aiChanges, alike, type Candidate, CHORD_DOUBT, confirmAll, decide, decideMark, decideSigns, describe, findItems, giveTo, inQuarters, type Item, lengthOf, lineIn, misfit, type Missing, nextId, orderInWords, reopen, type Task, tasks, turnDown, undo } from "./review.ts";
+import { accept, addNote, aiChanges, alike, type Candidate, CHORD_DOUBT, chordSpan, confirmAll, decide, decideMark, decideSigns, describe, findItems, giveTo, inQuarters, type Item, lengthOf, lineIn, misfit, type Missing, nextId, orderInWords, reopen, type Task, tasks, turnDown, undo } from "./review.ts";
 import { excerpt, readScore, type Score } from "./score.ts";
 import { openTracks, type Clip, type Tracks } from "./tracks.ts";
 import { Singer, type SingSongs } from "./sing.ts";
@@ -65,6 +67,28 @@ export interface Services {
   version?(): Promise<string | null>;
   /** The licenses and credits, for "About". */
   licenses?(): Promise<string>;
+  /** Finds what an arranger would look at twice, for songs that an assistant rewrote, and how far each voice goes. Left out, nothing is checked. */
+  voicing?: { check(analysis: Analysis, voices: VoiceName[], usual: Record<string, [string, string]>): Finding[]; ranges(analysis: Analysis): Record<string, [string, string]> };
+  /** Songs in folders on this computer, for an assistant that a person asks to work through them. Left out, it only gets the open song. */
+  songFiles?: SongFiles;
+  /** Lets the Claude app work on the open song through `assist`. Left out, the viewer does not mention it. */
+  connectClaude?: ConnectClaude;
+}
+
+/** Errors that are meant for the person or the assistant are named "FileProblem". */
+export interface SongFiles {
+  /** The music and the folders in a folder. Without one, places to start from. */
+  list(folder?: string): Promise<{ path: string; folders: string[]; files: { name: string; song?: string }[] }>;
+  read(path: string): Promise<{ folder: string; name: string; bytes: Uint8Array<ArrayBuffer>; sha256: string }>;
+  /** Writes a song file. It replaces only a file with the hash `replaces`, and otherwise takes a free name. */
+  write(folder: string, name: string, data: Uint8Array<ArrayBuffer>, replaces?: string): Promise<{ folder: string; name: string; path: string; sha256: string }>;
+}
+/** What an assistant gets to see: words, and pictures of the page as data URLs. */
+export interface AssistantAnswer { text: string; pictures?: string[]; failed?: boolean }
+export interface Viewer {
+  open(files: File[]): Promise<void>;
+  /** Uses one of the tools in contract/assistant-tools.json on the open song. `name` is the assistant's, such as "Claude". */
+  assist(tool: string, args: Arguments, name: string): Promise<AssistantAnswer>;
 }
 
 /** Everything that follows from the project and its corrections. Rebuilt after every change. */
@@ -91,10 +115,12 @@ const ROOTS = ["C", "C#", "Db", "D", "D#", "Eb", "E", "F", "F#", "Gb", "G", "G#"
 const kept = (name: string): boolean => { try { return localStorage.getItem(`barbershop.${name}`) !== "off"; } catch { return true; } };
 const keep = (name: string, on: boolean): void => { try { localStorage.setItem(`barbershop.${name}`, on ? "on" : "off"); } catch { /* It lasts for this visit only. */ } };
 
+interface Place { folder: string; name?: string; sha256?: string }
+
 /** The narrowest panel in pixels, as in the style sheet. */
 const PANEL_LEAST = 320;
 
-export function mountViewer(root: HTMLElement, services: Services): { open(files: File[]): Promise<void> } {
+export function mountViewer(root: HTMLElement, services: Services): Viewer {
   const player = new Player();
   let project: Project | null = null;
   let music: Music | null = null;
@@ -120,6 +146,13 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
   /** The folded parts of the to-do list that are open. */
   const unfolded = new Set<string>();
   let tracks: Tracks | null = null, singing = false;
+  /** Where an assistant opened or saved the song. Without `sha256` there is no song file yet. */
+  let place = null as Place | null;
+  /** The versions before each rewriting, the newest last. */
+  let past: { project: Project; place: Place | null; unsaved: boolean; made: Project }[] = [];
+  /** The measures whose printed page an assistant has seen, and how far the reader is. */
+  const seen = new Set<number>();
+  let readingWords = "";
   let playing = false;
   let position = 0;
   let unsaved = false;
@@ -146,7 +179,7 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
   const settingsButton = h("button", { class: "bar-button", hidden: true, onclick: () => singer?.settings() }, "Settings");
   const learningButton = h("button", { class: "bar-button", hidden: true, onclick: () => singer?.openTracks() }, "Make learning tracks");
   const help = services.versions?.length ? helpButton({ root, versions: services.versions, build: async () => await services.version?.() ?? null, licenses: services.licenses,
-    singingStatus: () => singer?.status ?? "" }) : null;
+    singingStatus: () => singer?.status ?? "", connect: services.connectClaude, save: async (name, data) => { if (services.save) return services.save(name, data); return put(name, new Uint8Array(await data.arrayBuffer()), data.type); } }) : null;
   const header = h("header", { class: "top" }, h("div", { class: "names" }, title, subtitle), h("div", { class: "actions" }, pagesButton, h("button", { class: "bar-button", onclick: () => picker.click() }, "Open"), saveButton, learningButton, settingsButton, help?.button));
 
   const sheet = h("div", { class: "sheet", tabindex: 0, role: "group", "aria-label": "Score. Use the left and right arrow keys to move from chord to chord, and Enter to hear one." });
@@ -220,7 +253,11 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
 
   async function open(files: File[]): Promise<void> {
     if (!files.length || unsaved && project && !(await confirmLoss())) return;
-    await attempt(async () => {
+    await attempt(async () => { if (await openNow(files)) place = null; });
+  }
+
+  /** Opens files whatever is open now. Gives false when the person cancels the reading. */
+  async function openNow(files: File[]): Promise<boolean> {
       let wasRead = false;
       const loaded = await Promise.all(files.map(async (f) => ({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) })));
       const next = await openFiles(loaded).catch(async (error: unknown) => {
@@ -231,7 +268,14 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
         const found = await readInto(new File([pagesFile.bytes], error.file, { type: error.type }), error.type, services.readPages);
         return found && openFiles([pagesFile, { name: "score.musicxml", bytes: found.score }, { name: "reading.json", bytes: found.reading }]);
       });
-      if (!next) return;
+      if (!next) return false;
+      past = [];
+      await show(next, wasRead);
+      return true;
+  }
+
+  /** Puts a project on the screen. `loose` says that no file holds it yet. */
+  async function show(next: Project, loose: boolean): Promise<void> {
       stopSound();
       [near, lit] = [null, null];
       [tracks, singing] = [null, false];
@@ -239,7 +283,8 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
       await player.loadTracks([]);
       paintSounds();
       const built = await build(next);
-      [project, music, chord, noteId, run, itemKey, adding, position, unsaved, tab, zoom, showPages] = [next, built, null, null, null, null, null, 0, wasRead, "chord", 1, false];
+      [project, music, chord, noteId, run, itemKey, adding, position, unsaved, tab, zoom, showPages] = [next, built, null, null, null, null, null, 0, loose, "chord", 1, false];
+      seen.clear();
       muted.clear();
       for (const v of next.voices) player.setLevel(v.id, 1);
       pages = null;
@@ -251,7 +296,6 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
       learning?.opened();
       void singer?.opened();
       await drawScore();
-    });
   }
 
   /** Shows how far the reader is. Gives null when the person cancels. */
@@ -265,7 +309,7 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
     try {
       return await read(file, type, ({ page, pageCount, secondsLeft }) => {
         const left = secondsLeft === undefined ? "" : secondsLeft < 50 ? " Less than a minute left." : ` About ${Math.round(secondsLeft / 60) || 1} ${secondsLeft < 90 ? "minute" : "minutes"} left.`;
-        const words = (page && pageCount ? `Page ${page} of ${pageCount}.` : "Waiting for the reader to start.") + left;
+        const words = readingWords = (page && pageCount ? `Page ${page} of ${pageCount}.` : "Waiting for the reader to start.") + left;
         if (how.textContent !== words) how.textContent = words;
         if (page && pageCount) { bar.max = pageCount; bar.value = page - 0.5; }
       }, stop.signal);
@@ -335,8 +379,16 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
     }
   }
 
+  /** Settles when the last change is through, so that an assistant never works on a song that is half up to date. */
+  let changing: Promise<unknown> = Promise.resolve();
+  function change(edits: Project["edits"]): Promise<void> {
+    const work = bringUpToDate(edits);
+    changing = work.catch(() => {});
+    return work;
+  }
+
   /** Applies new corrections and brings everything up to date. The chords are analyzed again. */
-  async function change(edits: Project["edits"]): Promise<void> {
+  async function bringUpToDate(edits: Project["edits"]): Promise<void> {
     if (!project || !music) return;
     stopSound();
     const next = { ...project, edits, notes: [] };
@@ -978,12 +1030,7 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
 
   /** The moments around this one that share its name, since the name is printed once for all of them. */
   function heldAs(c: Chord): { first: Chord; duration: string; edit: Edit | undefined } {
-    const { analysis, chordTicks, score } = music!, all = analysis.chords;
-    let from = all.indexOf(c), to = from;
-    while (all[from - 1]?.name === c.name) from--;
-    while (all[to + 1]?.name === c.name) to++;
-    const stop = chordTicks[to] + Math.round(quarters(all[to].duration) * score.ticksPerQuarter);
-    return { first: all[from], duration: inQuarters(score, stop - chordTicks[from]), edit: project!.edits.find((e) => e.id === c.fromCorrection) };
+    return { ...chordSpan(music!.score, music!.analysis, music!.analysis.chords.indexOf(c)), edit: project!.edits.find((e) => e.id === c.fromCorrection) };
   }
 
   function nameEditor(c: Chord, names: ChordNames): Node[] {
@@ -1183,6 +1230,15 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
       }))];
       out.push(fold("changed", `Changed by Claude (${byAi.length})`, h("p", { class: "hint" }, "You don't have to do anything here. Claude was sure of these. Changed notes have a dashed blue ring in the music, and changed words are blue."), ...list("Notes", notes), ...list("Words", words)));
     }
+    const version = versionOf(project!);
+    if (version) out.push(fold("version", `How this version was made (${version.changes.length})`, h("p", { class: "hint" }, `Made from “${version.madeFrom.title}”, which is unchanged in its own file.`), h("ul", { class: "items" }, ...version.changes.map((c, i) => h("li", { class: "ai" }, h("div", {}, h("strong", {}, c.reason), h("p", {}, c.steps.join("; "))),
+      i === version.changes.length - 1 && past.length > 0 && h("div", { class: "acts" }, h("button", { class: "small", onclick: () => void attempt(stepBack) }, "Undo")))))));
+    const onRequest = changesBy(project!.edits).filter((c) => c.standing);
+    if (onRequest.length) out.push(fold("requested", `Changed because you asked Claude (${onRequest.length})`, h("ul", { class: "items" }, ...onRequest.toReversed().map((c) => {
+      const ids = c.edits.flatMap((e) => (e.noteId ? [e.noteId] : []));
+      return h("li", { class: "ai" }, h("div", {}, h("strong", {}, whereIs(c.edits)), h("p", {}, pretty2(wordsFor(music!.score, project!.voices, c.edits).map((w) => w.replace(`${whereIs(c.edits).toLowerCase()}, `, "")).join("; "))), c.edits[0].reason && h("small", {}, c.edits[0].reason)),
+        h("div", { class: "acts" }, h("button", { class: "small", onclick: () => showPlace(ids, measureWith(c.edits), true) }, "Show"), h("button", { class: "small", onclick: () => takeBackNow(c) }, "Undo")));
+    }))));
     if (notices.length || remarks.length) out.push(fold("remarks", `Good to know (${notices.length + remarks.length})`, h("ul", { class: "items" }, ...notices.map(line), ...remarks.map((r) => {
       const m = r.measureId ? measureOf(r.measureId) : -1;
       return h("li", { class: "remark" }, h("strong", {}, m < 0 ? "From Claude" : `Measure ${music!.score.measures[m].number}, from Claude`), h("p", {}, r.message));
@@ -1511,6 +1567,7 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
   const welcomeChoice = h("div", { class: "sing-choice" });
   const singer: Singer | null = services.singSongs ? new Singer(services.singSongs, {
     root, attempt, nameOf,
+    singers: () => project!.voices.map((v) => v.id),
     song: async () => (project && music ? { title: title.textContent || project.name, id: await sha256(project.xml), bpm: vocalSettings().tempo?.[0].bpm ?? vocalSettings().speed ?? bpm, doubtful: openTasks().length, scoreSha256: await sha256(music.xml) } : null),
     async pack(speed) {
       singAt(speed);
@@ -1567,6 +1624,238 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
     make() { singer?.openTracks(); },
   }) : null;
 
+  // ---- Changes that a person asks an assistant for
+
+  async function openSong(): Promise<OpenSong> {
+    for (let last; last !== changing;) { last = changing; await last; }
+    if (!project || !music) throw new AssistantProblem("No song is open in Quartet Theory. Ask the person to open one there.");
+    const p = project, hash = await sha256(p.xml);
+    if (p !== project) return openSong();
+    return { code: hash.slice(0, 10), title: title.textContent || p.name, xml: p.xml, voices: p.voices, edits: p.edits, reading: p.reading, score: music.score, analysis: music.analysis, items: music.items, tasks: openTasks(),
+      credits: credits(), hasPages: Boolean(pages && p.reading), selected: chord ? { chord, noteId } : null, version: versionOf(p) };
+  }
+
+  const VERSION = "assistant/version.json";
+  function versionOf(p: Project): MadeVersion | null {
+    try { return p.extras[VERSION] ? JSON.parse(new TextDecoder().decode(p.extras[VERSION])) as MadeVersion : null; } catch { return null; }
+  }
+
+  /** Something that takes longer than one answer may. The assistant asks again until it is done. */
+  let job: { what: "reading" | "singing" | "tracks"; name: string; outcome?: AssistantAnswer; done: Promise<void> } | null = null;
+  const HOLD = 40_000;
+  function start(what: NonNullable<typeof job>["what"], name: string, work: () => Promise<string>): Promise<AssistantAnswer> {
+    const mine: NonNullable<typeof job> = { what, name, done: Promise.resolve() };
+    mine.done = work().then((text) => { mine.outcome = { text }; }, (e: unknown) => { mine.outcome = failure(e); });
+    job = mine;
+    return waited();
+  }
+  async function waited(): Promise<AssistantAnswer> {
+    const mine = job;
+    if (!mine) return { text: "The app is not working on anything now." };
+    await Promise.race([mine.done, new Promise((r) => setTimeout(r, HOLD))]);
+    if (mine.outcome) { if (job === mine) job = null; return mine.outcome; }
+    const how = mine.what === "reading" ? readingWords || "The reader is starting." : `So far: ${singer?.progress ?? ""}.`;
+    return { text: `Still ${{ reading: "reading", singing: "singing", tracks: "making the learning tracks of" }[mine.what]} ${mine.name}. ${how} Call wait_for_app to go on waiting.` };
+  }
+  /** Refuses what would get in the way of the person or of work that is still going on. */
+  function free(): void {
+    if (job && !job.outcome) throw new AssistantProblem(`Nothing was done, because the app is still busy with ${job.name}. Call wait_for_app first.`);
+    if (root.querySelector("dialog[open]:not(.help)")) throw new AssistantProblem("Nothing was done. A window is open in Quartet Theory. Ask the person to finish or close it first.");
+  }
+  function failure(e: unknown): AssistantAnswer {
+    const meant = e instanceof AssistantProblem || e instanceof ReaderProblem || ["SingProblem", "FileProblem"].includes((e as Error).name);
+    if (!meant) console.error(e);
+    return { failed: true, text: meant ? (e as Error).message : "Something went wrong in Quartet Theory. Read the song again before you try anything else." };
+  }
+
+  const wanted = (args: Arguments, name: string): string | undefined => { const v = args[name]; if (v === undefined || v === "") return undefined; if (typeof v !== "string") throw new AssistantProblem(`"${name}" has to be text.`); return v; };
+  function files(): SongFiles {
+    if (!services.songFiles) throw new AssistantProblem("This copy of Quartet Theory can't open files by itself. Ask the person to open the song.");
+    return services.songFiles;
+  }
+
+  async function listFolder(args: Arguments): Promise<AssistantAnswer> {
+    const { path, folders, files: found } = await files().list(wanted(args, "folder"));
+    return { text: [`Folder: ${path}`, `Music (${found.length}):`, ...found.map((f) => `- ${JSON.stringify(f.name)}${f.song ? `, has the song file ${JSON.stringify(f.song)}` : ""}`), `Folders in it: ${folders.map((f) => JSON.stringify(f)).join(", ") || "none"}`].join("\n") };
+  }
+
+  async function openFor(args: Arguments): Promise<AssistantAnswer> {
+    const path = wanted(args, "path");
+    if (!path) throw new AssistantProblem(`"path" is missing.`);
+    free();
+    if (unsaved && project && args.without_saving !== true) throw new AssistantProblem("Nothing was opened, because the open song has changes that are not saved. Use save_song first. Only when the person says that they may be lost, repeat this with without_saving.");
+    const found = await files().read(path), mine = found.name.replace(/\.\w+$/, "") + EXTENSION;
+    if (!found.name.toLowerCase().endsWith(EXTENSION) && args.read_again !== true) {
+      const { files: beside } = await files().list(found.folder), song = beside.find((f) => f.name === mine);
+      if (song) throw new AssistantProblem(`Nothing was opened, because this music was read before and has a song file with its corrections: ${song.name} in the same folder. Open that one, or repeat this with read_again to read the page anew.`);
+    }
+    readingWords = "";
+    return start("reading", found.name, async () => {
+      if (!(await openNow([new File([found.bytes], found.name)]))) throw new AssistantProblem("The person canceled the reading.");
+      place = found.name.toLowerCase().endsWith(EXTENSION) ? { folder: found.folder, name: found.name, sha256: found.sha256 } : { folder: found.folder };
+      return `Opened.${unsaved ? " It was read from the page now and is not saved yet." : ""}\n${aboutSong(await openSong())}`;
+    });
+  }
+
+  async function saveFor(args: Arguments): Promise<AssistantAnswer> {
+    const song = await openSong(), folder = wanted(args, "folder") ?? place?.folder, saving = project!, at = place;
+    free();
+    if (!folder) throw new AssistantProblem("Nothing was saved. The person opened this song in the app, which doesn't know its folder. Ask in which folder the song file should go, or ask the person to press Save.");
+    const same = at?.name && at.sha256 && folder === at.folder ? at : null, data = await saveProject(saving, music!.xml, music!.analysis);
+    const saved = await files().write(folder, same?.name ?? saving.name + EXTENSION, data, same?.sha256);
+    if (project === saving) { unsaved = false; place = { folder: saved.folder, name: saved.name, sha256: saved.sha256 }; }
+    return { text: `Saved as ${saved.path}${same && saved.name !== same.name ? ". The file it was opened from has changed since then, so it was left alone" : ""}.\nStill open in this song: ${listDoubts(song)}` };
+  }
+
+  /** What was sung or not sung yet. */
+  const sungAsItIs = async (): Promise<boolean> => tracks !== null && tracks.scoreSha256 === await sha256(music!.xml);
+  async function singFor(args: Arguments): Promise<AssistantAnswer> {
+    const song = await openSong(), voices: Record<string, string> = {};
+    free();
+    if (!singer) throw new AssistantProblem("This copy of Quartet Theory can't sing.");
+    if (args.voices && typeof args.voices === "object") for (const [who, voice] of Object.entries(args.voices as Record<string, unknown>)) {
+      const id = song.voices.find((v) => v.name.toLowerCase() === who.toLowerCase())?.id;
+      if (!id || typeof voice !== "string") throw new AssistantProblem(`"voices" gives the name of a voice for tenor, lead, baritone or bass.`);
+      voices[id] = voice;
+    }
+    if (args.again !== true && !Object.keys(voices).length && await sungAsItIs()) return { text: "This song has singing already, and nothing has changed since. Repeat this with again to have it sung anew." };
+    const wrong = wrongLengths();
+    if (wrong.length) throw new AssistantProblem(`This song can't be sung yet, because lines don't fill their measure: ${wrong.map((i) => `Measure ${music!.score.measures[i.measure!].number}: ${i.reasons[0]}`).join(" ")} Correct them first.`);
+    return start("singing", song.title, async () => { const remarks = await singer.singAll(voices); return ["The singing is in the open song. Save it with save_song to keep it.", ...remarks].join("\n"); });
+  }
+  async function learnFor(): Promise<AssistantAnswer> {
+    const song = await openSong();
+    free();
+    if (!singer || !tracks) throw new AssistantProblem("This song has no singing yet. Use sing_song first.");
+    if (!(await sungAsItIs())) throw new AssistantProblem("The singing is older than the last changes, so the learning tracks would be wrong. Use sing_song first.");
+    return start("tracks", song.title, async () => { const { folder, count } = await singer.learnAll(); return `${count} learning tracks are ready in ${folder}.`; });
+  }
+
+  // ---- Rewritten versions
+
+  const findings = (from: Record<string, [string, string]>): Finding[] => services.voicing?.check(music!.analysis, project!.voices, from) ?? [];
+
+  async function rewriteFor(args: Arguments, name: string): Promise<AssistantAnswer> {
+    const song = await openSong();
+    free();
+    if (!song.version && unsaved) throw new AssistantProblem("Nothing was changed. The new version takes the place of the open song in the window, and that has changes that are not saved. Use save_song first.");
+    const plan = await planRewrite(song, args, services.voicing?.ranges(song.analysis) ?? {}), old = project!, settings = old.extras[SETTINGS];
+    const kept: Project["extras"] = settings && plan.score.measures.length === song.score.measures.length ? { [SETTINGS]: settings } : {};
+    const next: Project = { name: song.version ? old.name : `${old.name} (${plan.version.name})`, xml: plan.xml, reading: plan.reading, voices: old.voices, edits: plan.edits, original: null, notes: [],
+      extras: { ...kept, [VERSION]: new TextEncoder().encode(`${JSON.stringify(plan.version, null, 1)}\n`) } };
+    const before = { project: old, place, unsaved, made: next };
+    await show(next, true);
+    past.push(before);
+    if (!song.version) place = place && { folder: place.folder };
+    const now = await openSong(), first = now.score.measures.findIndex((m) => plan.touched.has(m.id));
+    if (first >= 0) showPlace([], first, true);
+    tell(`${name} ${song.version ? "changed this version" : `made a new version, “${plan.version.name}”`}: ${plan.reason}${song.version ? "" : " The song it was made from is unchanged."}`, false, h("button", { onclick: () => void attempt(async () => { await stepBack(); }) }, "Undo"));
+    const near = new Set(now.score.measures.filter((_, i, all) => [i - 1, i, i + 1].some((k) => all[k] && plan.touched.has(all[k].id))).map((m) => m.id));
+    return { text: [`${song.version ? "Changed" : `Made a new version called ${now.title}. The song it was made from is unchanged`}. The new song code is ${now.code}. The code of this change is v${plan.version.changes.length}. It is not saved yet.`, ...plan.said.map((x) => `- ${x}`),
+      `Order of singing: measures ${orderInWords(now.score)}`, services.voicing && voicingInWords(now.score, findings(plan.version.madeFrom.ranges), near), "Read the passage once more with read_measures, because measure numbers and note ids can be new."].filter(Boolean).join("\n") };
+  }
+
+  /** Goes back to before the last rewriting. */
+  async function stepBack(): Promise<void> {
+    const last = past.at(-1);
+    if (!last || !project || project.xml !== last.made.xml) throw new ReaderProblem("There is no rewriting to undo here. The song that this version was made from is still in its own file.");
+    if (JSON.stringify(project.edits) !== JSON.stringify(last.made.edits)) throw new ReaderProblem("Corrections were made after the rewriting. Undo those first.");
+    const rest = past.slice(0, -1);
+    await show(last.project, last.unsaved);
+    [past, place] = [rest, last.place];
+    tell("The rewriting is undone.");
+  }
+
+  /** Changes the song for an assistant, unless the person is in the middle of something that would lose or undo it. */
+  async function changeFor(edits: Edit[]): Promise<OpenSong> {
+    free();
+    await change(edits);
+    drawPanel();
+    return openSong();
+  }
+
+  function takeBackNow(c: Change): void {
+    void attempt(async () => {
+      let edits;
+      try { edits = takeBack(await openSong(), c); } catch (e) { if (e instanceof AssistantProblem) throw new ReaderProblem(e.message); throw e; }
+      await change(edits);
+      tell("The change is undone.");
+    });
+  }
+
+  async function assist(tool: string, args: Arguments, name: string): Promise<AssistantAnswer> {
+    try {
+      switch (tool) {
+        case "list_folder": return await listFolder(args);
+        case "open_song": return await openFor(args);
+        case "wait_for_app": return await waited();
+        case "barbershop_guide": return { text: GUIDE.guide.join("\n\n") };
+      }
+      if (job?.what === "reading" && !job.outcome) throw new AssistantProblem(`The app is still reading ${job.name}. Call wait_for_app first.`);
+      const song = await openSong();
+      switch (tool) {
+        case "save_song": return await saveFor(args);
+        case "sing_song": return await singFor(args);
+        case "make_learning_tracks": return await learnFor();
+        case "rewrite_song": return await rewriteFor(args, name);
+        case "check_voicing": {
+          if (!services.voicing) throw new AssistantProblem("This copy of Quartet Theory can't check that.");
+          const range = args.from === undefined ? null : new Set(rangeIn(song.score, args, 1000).map((i) => song.score.measures[i].id));
+          return { text: voicingInWords(song.score, findings(song.version?.madeFrom.ranges ?? {}), range) };
+        }
+        case "confirm_notes": {
+          const edits = planConfirm(song, args, name, (m) => seen.has(m)), now = await changeFor(edits);
+          return { text: `Recorded. ${now.tasks.length ? `${now.tasks.length} doubtful places are left.` : "No doubtful place is left."}` };
+        }
+        case "get_song": return { text: aboutSong(song) };
+        case "read_measures": return { text: readMeasures(song, rangeIn(song.score, args, 16)) };
+        case "explain_chord": return { text: explainChord(song, args) };
+        case "list_doubts": return { text: listDoubts(song) };
+        case "list_changes": return { text: listChanges(song) };
+        case "show_page": return await showPage(song, rangeIn(song.score, args, 8));
+        case "change_song": {
+          const plan = planChanges(song, args, name, services.chordNames?.known ?? (() => false)), now = await changeFor(plan.edits), made = changesBy(now.edits).find((c) => c.name === plan.name)!;
+          const measure = measureWith(made.edits), ids = made.edits.flatMap((e) => (e.noteId ? [e.noteId] : []));
+          showPlace(ids, measure, true);
+          tell(`${name} changed ${measure < 0 ? "the song" : `measure ${now.score.measures[measure].number}${new Set(made.edits.map((e) => whereIs([e]))).size > 1 ? " and others" : ""}`}: ${made.edits[0].reason}`, false, h("button", { onclick: () => takeBackNow(made) }, "Undo"));
+          return { text: `Changed. The code of this change is ${plan.name}. The person can see it in the app and still has to save the file.\n${afterwards(now, made.edits)}` };
+        }
+        case "undo_change": {
+          if (typeof args.change === "string" && /^v\d+$/.test(args.change)) {
+            free();
+            if (args.song !== song.code) throw new AssistantProblem("Another song is open now. Call get_song, and ask the person if they meant this one.");
+            if (args.change !== `v${song.version?.changes.length}`) throw new AssistantProblem("Only the last rewriting can be undone, and then the one before it.");
+            await stepBack();
+            const now = await openSong();
+            return { text: `Undone.\n${aboutSong(now)}` };
+          }
+          const { edits, change: c } = planUndo(song, args), now = await changeFor(edits);
+          tell(`${name} undid a change: ${c.edits[0].reason ?? ""}`);
+          return { text: `Undone.\n${afterwards(now, c.edits).replace(/^- /gm, "- taken back: ")}` };
+        }
+        default: throw new AssistantProblem(`This version of Quartet Theory has no tool called ${tool}.`);
+      }
+    } catch (e) { return failure(e); }
+  }
+
+  /** Claude's own limit for one answer is about a million letters. */
+  const PICTURES_MOST = 700_000;
+  async function showPage(song: OpenSong, measures: number[]): Promise<AssistantAnswer> {
+    const places = song.hasPages ? placesOf(song, measures) : [];
+    if (!places.length) throw new AssistantProblem(song.hasPages ? "The app does not know where these measures are on the page." : "This project does not hold the original page. Only the person can compare it with the paper.");
+    const pictures: string[] = [], shown: string[] = [], left: string[] = [];
+    let size = 0;
+    for (const p of places) {
+      const picture = (await pages!.crop(p.page, around(p.boxes), [])).toDataURL("image/jpeg", 0.8);
+      if (size + picture.length > PICTURES_MOST) { left.push(...p.measures); continue; }
+      size += picture.length;
+      for (const i of measures) if (p.measures.includes(song.score.measures[i].number)) seen.add(i);
+      pictures.push(picture);
+      shown.push(`Picture ${pictures.length}: page ${p.page}, measures ${p.measures.join(", ")}. Neighboring measures can be in it too.`);
+    }
+    return { text: [...shown, left.length && `Too large for one answer, so ask again for: ${left.join(", ")}.`].filter(Boolean).join("\n"), pictures };
+  }
+
   // ---- Saving
 
   /** Whether the file was saved, as far as anyone can tell. */
@@ -1612,5 +1901,5 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
   let width = 0, pause = 0;
   new ResizeObserver(() => { if (sheet.clientWidth !== width) { width = sheet.clientWidth; clearTimeout(pause); pause = window.setTimeout(() => void drawScore(), 150); sayWidth(); } }).observe(sheet);
   wakeVoices();
-  return { open };
+  return { open, assist };
 }

@@ -90,7 +90,8 @@ export interface Edit {
   verse?: number;
   before?: string;
   after?: string;
-  by?: { kind: "person" | "ai"; name?: string };
+  /** `through` names the assistant that made a person's edit because the person asked for it. */
+  by?: { kind: "person" | "ai"; name?: string; through?: string };
   status?: "applied" | "proposed" | "undone";
   confidence?: number;
   reason?: string;
@@ -98,7 +99,8 @@ export interface Edit {
 
 export interface Corrections { contractVersion: string; scoreSha256: string; edits: Edit[] }
 
-export const CONTRACT_VERSION = "0.12";
+/** A project without edits through an assistant stays readable for programs that only know the version before. */
+export const correctionsVersion = (edits: Edit[]): string => (edits.some((e) => e.by?.through !== undefined) ? "0.22" : "0.12");
 
 export async function sha256(data: string | Uint8Array): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", typeof data === "string" ? new TextEncoder().encode(data) : data.slice());

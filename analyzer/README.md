@@ -2,6 +2,7 @@
 
 Reads `score.musicxml` and writes `analysis.json`: the key, the name of every chord, each singer's place in it, what the
 chord does in the key, where it moves on the circle of fifths, named progressions, and how loud each note should be. It never changes a note.
+`voicing.ts` also lists what a barbershop arranger would look at twice, such as notes out of range, crossed parts and incomplete chords, for songs that were rewritten.
 
 ```sh
 npm install

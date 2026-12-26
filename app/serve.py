@@ -1,4 +1,5 @@
-"""Runs the app on this computer: its pages, the reader and, when it can be loaded, the vocals service, all at one address.
+"""Runs the app on this computer: its pages, the reader and, when they can be loaded, the vocals and
+assistant services, all at one address.
 
 Usage: python app/serve.py [--pages app/dist] [--port 8765] [--open | --tied]
 
@@ -17,17 +18,17 @@ MISSING = ("The Synthesizer V steps could not start on this computer. Everything
 def build(): return BUILD.read_text(encoding="utf-8").strip() if BUILD.is_file() else None
 
 
-def load_vocals():
-    """The app works the same without Synthesizer V, so a fault here only leaves its steps out."""
+def load(folder, what):
+    """The app works the same without its optional parts, so a fault in one only leaves its steps out."""
     try:
         import importlib.util
-        spec = importlib.util.spec_from_file_location("vocals_service", HERE.parent / "vocals/service.py")
+        spec = importlib.util.spec_from_file_location(f"{folder}_service", HERE.parent / folder / "service.py")
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         return module
     except Exception:
         traceback.print_exc()
-        print("The steps for Synthesizer V are not available. Everything else works.", file=sys.stderr)
+        print(f"The steps for {what} are not available. Everything else works.", file=sys.stderr)
 
 
 class Counted:
@@ -41,13 +42,16 @@ class Counted:
         return piece
 
 
-def handler_with(module, vocals):
-    """The reader's service with the app's own addresses added. Without `vocals`, the app is told that it could not start."""
+def handler_with(module, vocals, assistant=None):
+    """The reader's service with the app's own addresses added. Without `vocals`, the app is told that it could not start.
+    `assistant` is the module assistant/service.py."""
+    claude = assistant and assistant.Assistant()
+
     class Handler(reader.Handler):
         def about_app(self, method):
             path = urllib.parse.urlsplit(self.path).path
             if method == "GET" and path == "/api/app":
-                self.answer(200, {"build": build(), "singing": vocals is not None})
+                self.answer(200, {"build": build(), "singing": vocals is not None, "assistant": claude is not None})
             elif method == "POST" and path == "/api/app/stop":
                 self.discard_body()
                 self.answer(204)
@@ -71,22 +75,40 @@ def handler_with(module, vocals):
             else: self.answer(status, body, kind or "application/json")
             return True
 
+        def about_assistant(self, method):
+            if not claude or not urllib.parse.urlsplit(self.path).path.startswith("/api/assistant/"): return False
+            stream = Counted(self.rfile, self.body_size())
+            try: status, body, *headers = claude.answer(method, self.path, self.body_size(), stream)
+            except assistant.Problem as e: self.turn_down(stream, e.status, e.code, str(e))
+            else:
+                # Names can have letters that a header can't.
+                self.more_headers = {k: urllib.parse.quote(v) for k, v in (headers[0] if headers else {}).items()}
+                try: self.answer(status, body, "application/octet-stream" if headers else "application/json")
+                finally: self.more_headers = {}
+            return True
+
+        more_headers = {}
+
+        def end_headers(self):
+            for name, value in self.more_headers.items(): self.send_header(name, value)
+            super().end_headers()
+
         def turn_down(self, stream, status, code, message, **more):
             """Reads what the browser is still sending first, because closing earlier can lose the answer."""
             while stream.left > 0 and stream.read(1 << 20): pass
             self.answer(status, {"problem": {"code": code, "message": message, **more}})
 
-        def do_GET(self): self.about_app("GET") or self.about_vocals("GET") or super().do_GET()
-        def do_POST(self): self.about_app("POST") or self.about_vocals("POST") or super().do_POST()
+        def do_GET(self): self.about_app("GET") or self.about_assistant("GET") or self.about_vocals("GET") or super().do_GET()
+        def do_POST(self): self.about_app("POST") or self.about_assistant("POST") or self.about_vocals("POST") or super().do_POST()
 
     return Handler
 
 
 if __name__ == "__main__":
-    module = load_vocals()
+    module = load("vocals", "Synthesizer V")
     vocals = None
     if module:
         try: vocals = module.Vocals()
         except Exception: traceback.print_exc()
     # A page address of its own for every build, because builds up to 2026-12-24 let the browser keep their pages.
-    reader.main(handler_with(module, vocals), "/?" + urllib.parse.urlencode({"version": build() or "unpacked"}))
+    reader.main(handler_with(module, vocals, load("assistant", "the Claude app")), "/?" + urllib.parse.urlencode({"version": build() or "unpacked"}))

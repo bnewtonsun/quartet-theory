@@ -6,6 +6,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
+import { createInterface } from "node:readline";
 import { setTimeout as pause } from "node:timers/promises";
 
 const { chromium } = createRequire(resolve("package.json"))("playwright");
@@ -69,6 +70,40 @@ async function ended() {
   for (let i = 0; i < 60 && (running("Barbershop.exe") || running("python.exe")); i++) await pause(250);
   assert.ok(!running("Barbershop.exe"), "the window's program is still running");
   assert.ok(!running("python.exe"), "the program behind the window is still running");
+}
+/** Does what the Claude app does with the extension that the app brings along. */
+async function claude(page, pdf) {
+  const folder = join(process.env.USERPROFILE, "Documents", "Sheet müsic"), at = join(results, "extension");
+  mkdirSync(folder, { recursive: true });
+  copyFileSync(pdf, join(folder, "Aura Lee.pdf"));
+  for (const [name, bytes] of Object.entries(unzipSync(readFileSync(join(program, "../app/dist/quartet-theory.mcpb"))))) { mkdirSync(join(at, name, ".."), { recursive: true }); writeFileSync(join(at, name), bytes); }
+  const extension = spawn(process.execPath, [join(at, "server/index.js")], { stdio: ["pipe", "pipe", "inherit"] }), waiting = new Map();
+  createInterface({ input: extension.stdout }).on("line", (line) => { const m = JSON.parse(line); waiting.get(m.id)?.(m); });
+  let count = 0;
+  const use = async (name, args = {}) => {
+    const { result } = await new Promise((done) => { waiting.set(++count, done); extension.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: count, method: "tools/call", params: { name, arguments: args } })}\n`); });
+    assert.ok(result && !result.isError, `${name}: ${JSON.stringify(result)}`);
+    return result.content[0].text;
+  };
+  const songCode = (text) => /[Ss]ong code(?: is|:) (\w+)/.exec(text)[1];
+  try {
+    console.log(`The Claude app: ${JSON.stringify(await (await fetch("http://127.0.0.1:8765/api/assistant/claude")).json())}`);
+    assert.match(await use("list_folder", { folder: "Documents" }), /Sheet müsic/);
+    assert.match(await use("list_folder", { folder }), /- "Aura Lee.pdf"/);
+    let about = await use("open_song", { path: join(folder, "Aura Lee.pdf") });
+    while (about.startsWith("Still ")) about = await use("wait_for_app");
+    assert.match(about, /Title: "Aura Lee"/);
+    await use("show_page", { from: "1" });
+    const note = /Lead: \[(\w+)\]/.exec(await use("read_measures", { from: "1" }))[1];
+    await use("change_song", { song: songCode(about), reason: "A test.", changes: [{ do: "word", note, word: "Oh" }] });
+    for (let i = 0; i < 2; i++) assert.match(await use("save_song"), /Saved as .*Sheet müsic\\Aura Lee\.barbershop/);
+    const made = await use("rewrite_song", { song: songCode(await use("get_song")), version: "in C", reason: "A test.", steps: [{ do: "change_key", from: "1", to: "8", key: "C major" }] });
+    assert.match(made, /The song it was made from is unchanged/);
+    await page.click("#tab-check");
+    picture("a version made by Claude");
+    await use("save_song");
+    assert.deepEqual(readdirSync(folder).sort(), ["Aura Lee (in C).barbershop", "Aura Lee.barbershop", "Aura Lee.pdf"]);
+  } finally { extension.kill(); }
 }
 
 try {
@@ -174,6 +209,15 @@ try {
   screen("close");
   await ended();
   step("without changes, the app closes at once");
+
+  start();
+  browser = await connect();
+  page = await theApp(browser, 1);
+  await page.waitForSelector(".welcome");
+  await claude(page, pdf);
+  step("the extension for the Claude app works through a folder and rewrites a song");
+  screen("close");
+  await ended();
 
   // The Store version keeps its Python to itself, so nothing else can be started with it.
   if (!process.argv.includes("--packaged")) {

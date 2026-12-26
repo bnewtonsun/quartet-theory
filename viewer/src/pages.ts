@@ -41,7 +41,8 @@ export class Pages {
         const canvas = document.createElement("canvas");
         canvas.width = Math.round(viewport.width);
         canvas.height = Math.round(viewport.height);
-        await page.render({ canvas, viewport }).promise;
+        // While the window is hidden, as behind the Claude app, only drawing for print goes on.
+        await page.render({ canvas, viewport, ...(document.hidden ? { intent: "print" } : {}) }).promise;
         return canvas;
       })();
       found.catch(() => this.drawn.delete(key));

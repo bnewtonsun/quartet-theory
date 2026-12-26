@@ -45,6 +45,8 @@ export interface Host {
   root: HTMLElement;
   song(): Promise<Song | null>;
   nameOf(voice: string): string;
+  /** The singers of the open song. */
+  singers(): string[];
   /** The open song as a project file, to be sung at this speed. */
   pack(bpm: number): Promise<Blob>;
   /** Whether the open project already holds exactly these tracks. */
@@ -75,6 +77,7 @@ export interface Host {
 const read = (name: string): string => { try { return localStorage.getItem(`barbershop.${name}`) ?? ""; } catch { return ""; } };
 const write = (name: string, value: string): void => { try { localStorage.setItem(`barbershop.${name}`, value); } catch { /* It lasts for this visit only. */ } };
 const PAUSE = 1500, TRACKS = 17;
+const problem = (words: string): Error => Object.assign(new Error(words), { name: "SingProblem" });
 const present = (nodes: (HTMLElement | false | undefined)[]): Node[] => nodes.filter((x) => x instanceof HTMLElement);
 
 export class Singer {
@@ -218,6 +221,7 @@ export class Singer {
       if (song !== this.song && song?.id !== this.song?.id) return;
       const now = about ? about.learning ?? null : this.made, news = JSON.stringify(now) !== JSON.stringify(this.made);
       this.made = now;
+      this.moved();
       if (news) this.drawTracks();
       if (now?.state === "making") { this.follow(); return; }
       if (now?.state === "done") this.host.tracksMade();
@@ -288,6 +292,7 @@ export class Singer {
       if (turn !== this.turn) return;
     }
     if (before !== JSON.stringify([this.mine, this.about?.synthesizer, this.about?.hasStarter, this.about?.voices])) this.host.changed();
+    this.moved();
     this.later(turn);
   }
 
@@ -316,6 +321,88 @@ export class Singer {
     this.busy = "";
     this.host.changed();
     this.later(turn);
+  }
+
+  // ---- Singing and learning tracks from start to end, for an assistant
+
+  /** Called whenever something may have moved on. */
+  private readonly watchers = new Set<() => void>();
+  private moved(): void { for (const w of this.watchers) w(); }
+  /** Waits until `done` gives something, and looks again after all news. */
+  private until<T>(done: () => T | null): Promise<T> {
+    return new Promise((resolve, reject) => {
+      const look = (): void => { try { const got = done(); if (got !== null) { stop(); resolve(got); } } catch (e) { stop(); reject(e as Error); } };
+      const stop = (): void => { this.watchers.delete(look); clearInterval(timer); };
+      const timer = window.setInterval(look, 1000);
+      this.watchers.add(look);
+      look();
+    });
+  }
+
+  /** How far the singing or the learning tracks are, in words. */
+  get progress(): string {
+    const s = this.mine;
+    if (this.made?.state === "making") return `${this.made.count} of ${TRACKS} learning tracks are finished`;
+    if (s?.singing?.state === "singing") return `${s.voices.map((v) => `${this.host.nameOf(v)} ${s.singing!.state === "singing" ? s.singing!.shares[v] ?? 0 : 0}%`).join(", ")}`;
+    return s?.state === "mixing" ? "the four parts are sung and are being mixed" : "getting ready";
+  }
+
+  /** Has the plugin sing the open song and puts the singing into it. `voices` holds names for some singers. Gives what the person should know. */
+  async singAll(voices: Record<string, string>): Promise<string[]> {
+    if (!this.about || !this.shown) throw problem(this.status || "Synthesizer V is not available here, so the app can't sing.");
+    if (!this.about.synthesizer.plugin) throw problem("The plugin of Synthesizer V Studio 2 was not found on this computer, and only the plugin can sing without the person's help.");
+    if (this.busy || this.mine?.singing?.state === "singing") throw problem("A song is being sung already.");
+    this.about = (Object.keys(voices).length ? await this.service.chooseVoices(voices) : await this.service.about().catch(() => null)) ?? this.about;
+    this.host.changed();
+    const song = await this.host.song();
+    if (!song) throw problem("No song is open.");
+    const { chosen, known } = this.about.voices, silent = this.host.singers().filter((v) => !chosen[v]);
+    if (silent.length) throw problem(`No voice is chosen yet for ${silent.map((v) => this.host.nameOf(v)).join(", ")}. ${known.length ? `The app knows these voices: ${known.join(", ")}. Ask the person which to use.` : "The person can add voices in the Sing tab."}`);
+    if (!this.mine || this.mine.scoreSha256 !== song.scoreSha256) {
+      const turn = ++this.turn, project = await this.host.pack(song.bpm);
+      clearTimeout(this.timer);
+      const sent = await this.service.send(project, { title: song.title });
+      if (turn !== this.turn) throw problem("Another song was opened, so this one was not sung.");
+      [this.song, this.mine, this.added, this.offered, this.stale, this.lost] = [song, sent, 0, false, false, false];
+    }
+    const mine = this.mine, turn = this.turn, before = this.added;
+    this.mine = await this.service.sing(mine.id);
+    this.host.changed();
+    this.later(turn);
+    return this.until(() => {
+      if (turn !== this.turn) throw problem("Another song was opened or sent, so this one was not sung to the end.");
+      const s = this.mine;
+      if (!s || this.lost) throw problem("Another song was sent to be sung since then.");
+      if (s.singing?.state === "failed") throw problem(s.singing.problem);
+      if (s.singing) return null;
+      if (s.state === "failed") throw problem(s.problem?.message ?? "The singing can't be used.");
+      if (this.added > before && s.state === "done" && this.host.hasSinging()) return s.remarks;
+      if (s.state === "waiting" && this.sungNothing()) throw problem("The singing was stopped.");
+      return null;
+    });
+  }
+
+  /** When the plugin has ended without a word and nothing came, somebody pressed Stop. The app takes a moment to notice finished files. */
+  private quiet = 0;
+  private sungNothing(): boolean {
+    if (this.mine?.state !== "waiting" || this.mine.singing || this.mine.found.length === this.mine.voices.length) { this.quiet = 0; return false; }
+    this.quiet ||= Date.now();
+    if (Date.now() - this.quiet < 20_000) return false;
+    this.quiet = 0;
+    return true;
+  }
+
+  /** Makes the learning tracks from the singing in the open song, and gives their folder. */
+  async learnAll(): Promise<{ folder: string; count: number }> {
+    if (!this.about) throw problem("The learning tracks can't be made here.");
+    if (this.made?.state !== "making") { this.song ??= await this.host.song(); await this.learn(); }
+    const turn = this.turn;
+    return this.until(() => {
+      if (turn !== this.turn) throw problem("Another song was opened. The app goes on making the tracks of the one before.");
+      if (this.made?.state === "making") return null;
+      if (this.made?.state !== "done") throw problem(this.made?.problem ?? "The learning tracks could not be made.");
+      return { folder: this.made.folder, count: this.made.count };
+    });
   }
 
   // ---- The panel

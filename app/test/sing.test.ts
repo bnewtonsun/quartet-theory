@@ -224,7 +224,7 @@ test("pages are never taken from an older version, and the app says when singing
   try {
     for (let i = 0; i < 100 && !await fetch(`${at}/api/reader`).then((a) => a.ok, () => false); i++) await new Promise((r) => setTimeout(r, 100));
     assert.equal((await fetch(at)).headers.get("cache-control"), "no-cache");
-    assert.deepEqual(await (await fetch(`${at}/api/app`)).json(), { build: null, singing: false });
+    assert.deepEqual(await (await fetch(`${at}/api/app`)).json(), { build: null, singing: false, assistant: true });
     const page = await context.newPage();
     await page.goto(at);
     await page.getByText("The Synthesizer V steps could not start").waitFor({ timeout: 10000 });

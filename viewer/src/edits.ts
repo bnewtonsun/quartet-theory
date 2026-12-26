@@ -100,8 +100,9 @@ export function applyEdits(xml: string, edits: Edit[], voices: VoiceName[]): App
 }
 
 /** Divides the beat more finely when a correction needs a length that the file's own units cannot hold, such as a triplet. */
-function refine(doc: Document, edits: Edit[]): void {
-  const wanted = edits.flatMap((e) => [e.at?.offset, e.op === "insert" ? e.duration : undefined, e.field === "duration" ? e.after : undefined]).filter((x) => x !== undefined);
+const refine = (doc: Document, edits: Edit[]): void =>
+  refineTo(doc, edits.flatMap((e) => [e.at?.offset, e.op === "insert" ? e.duration : undefined, e.field === "duration" ? e.after : undefined]).filter((x) => x !== undefined));
+export function refineTo(doc: Document, wanted: string[]): void {
   for (const part of kids(doc.documentElement, "part")) {
     const units = kids(part, "measure").flatMap((m) => kids(m, "attributes")).map((a) => num(child(a, "divisions"))).filter(Boolean);
     let factor = 1;
@@ -111,7 +112,7 @@ function refine(doc: Document, edits: Edit[]): void {
   }
 }
 
-function setPitch(doc: Document, note: Element, name: string, respell: Map<Element, Set<Element>>, measure = note.parentNode as Element): string {
+export function setPitch(doc: Document, note: Element, name: string, respell: Map<Element, Set<Element>>, measure = note.parentNode as Element): string {
   let p: Pitch;
   try { p = parsePitch(name); } catch (e) { return (e as Error).message; }
   const pitch = make(doc, "pitch");
@@ -162,7 +163,7 @@ function markTie(doc: Document, note: Element, on: boolean): string {
   return "";
 }
 
-function setLyric(doc: Document, note: Element, words: string, verse: number): string {
+export function setLyric(doc: Document, note: Element, words: string, verse: number): string {
   const all = kids(note, "lyric"), old = all.find((l) => verseOf(l) === verse);
   if (!words) { drop(old); return ""; }
   if (old && child(old, "text")) child(old, "text")!.textContent = words;
