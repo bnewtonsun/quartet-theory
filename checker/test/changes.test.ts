@@ -186,3 +186,11 @@ test("signs are written for Claude and read back", () => {
   for (const bad of ["D.S.", "segno segno", "none; Chorus @1", "none; rit. @9", "none; rit."]) assert.equal(readSigns(bad, 4), null, bad);
   assert.deepEqual(otherMarks([{ at: 2, text: "rit." }, { at: 0, text: "Tag" }], [{ at: 3, text: "Rit" }]), { gone: [], more: [] });
 });
+
+test("a sharp holds through a tie into the next measure", () => {
+  const score = song("h. B4 | q C#5~", "e C#5 | q C#5 | e C#5 | h D5");
+  assert.deepEqual(correct(score, "e C5 | q C#5 | e C#5 | h D5", [], SURE, "m2").edits, []);
+  assert.deepEqual(correct(score, "e B4 | q C#5 | e C#5 | h D5", [], SURE, "m2").edits.map(brief), ["set n2.1 pitch C#5 B4 applied"]);
+  const loose = song("h. B4 | q C#5", "e C#5 | q C#5 | e C#5 | h D5");
+  assert.deepEqual(correct(loose, "e C5 | q C#5 | e C#5 | h D5", [], SURE, "m2").edits.map(brief), ["set n2.1 pitch C#5 C5 applied"]);
+});

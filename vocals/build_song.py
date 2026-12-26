@@ -48,6 +48,7 @@ CLUSTER = .05  # for each consonant of a group, except those listed above
 TAIL = {**STOPS, "cl": .03, "dx": .03, "s": .1, "z": .09, "sh": .1, "zh": .09, "f": .08, "v": .07, "th": .08, "dh": .07, "ch": .08, "jh": .08}  # after the vowel
 OPENING, OPENING_SHARE = .4, .3  # when the "ae" of "now" becomes "aa": seconds after the beat, or this share of a short note
 HUM, HUM_SHARE = .08, .2  # when the "uh" of "dm" gives way to the hum, like the opening of "now"
+NEAR = 8  # quarter notes, for `shares_words`
 LAST_SINGABLE, INNER, OTHER, TURN = .12, .08, .06, .15
 QUICK_TURN = .05  # the "ee" of "shine", set by hand in Synthesizer V: in "aa iy" with a consonant after it
 HELD, HELD_AT_END, LONG = .35, .6, 1.5  # a singable last consonant where a phrase ends, on a syllable of at least LONG seconds
@@ -64,10 +65,10 @@ def sha256(path): return hashlib.sha256(path.read_bytes()).hexdigest()
 # What is printed
 
 def read_touches(path):
-    """What belongs to single notes or measures and the contract's own reading leaves out: words, fermatas, breaths, accents, slides."""
+    """What belongs to single notes or measures and the contract's own reading leaves out: words, fermatas, breaths, accents, slides, and what is under a slur."""
     found = dict(lyrics={}, touch=defaultdict(set), grace=[], cut={}, ids=[])
     for part_number, part in enumerate(etree.parse(str(path)).getroot().iter("part")):
-        cut, small = False, False
+        cut, small, slurs = False, False, {}
         for m in part.iter("measure"):
             if m.findtext("attributes/time/beat-type"): cut = m.findtext("attributes/time/beat-type") == "2"
             if part_number == 0:
@@ -86,6 +87,14 @@ def read_touches(path):
                 if next(el.iter("fermata"), None) is not None: found["touch"][k].add("fermata")
                 found["touch"][k] |= {x.tag for x in el.iterfind("notations/articulations/*")}
                 if any(x.get("type") == "start" for tag in ("slide", "glissando") for x in el.iter(tag)): found["touch"][k].add("slide")
+                line, marks = el.findtext("voice"), {(x.get("type"), x.get("number", "1")) for x in el.iterfind("notations/slur")}
+                for (voice, number), under in list(slurs.items()):
+                    if voice != line: continue
+                    under.append(k)
+                    if ("stop", number) in marks:
+                        for x in slurs.pop((voice, number)): found["touch"][x].add("slurred")
+                for kind, number in marks:
+                    if kind == "start": slurs[line, number] = []  # the first note under a slur has a syllable of its own
     return found
 
 
@@ -207,8 +216,19 @@ def join_pieces(groups):
     return groups
 
 
-def give_words(parts, lyrics, report):
+def shares_words(n, own, other, lines):
+    """Whether a singer with words of their own in this measure sings the other's word on a note that has none. Mostly the words of all stand
+    between the staves, and a singer gets their own only where they part from the others. Then the note is no longer syllable, unless a slur says so
+    or the words of the two differ nearby. Without any slurs in the song, they may not have been read, so the measures around it count too."""
+    near = [m for m in lines if (abs(m["start"] - n["start"]) <= NEAR if not lines[0]["slurs"] else m["place"][0] == n["place"][0] and m["pass"] == n["pass"])]
+    return not n["slurred"] and all(own[m["start"]][3].lower() == other[m["start"]][3].lower() for m in near if m["start"] in own and m["start"] in other)
+
+
+def give_words(parts, lyrics, touch, report):
     """Every note gets a word, or goes on with the syllable before it. Words that are printed once are shared by all singers."""
+    slurs = any("slurred" in marks for marks in touch.values())
+    for sung in parts.values():
+        for n in sung: n.update(slurs=slurs, slurred="slurred" in touch[n["noteIds"][0]])
     printed = {v: printed_words(sung, lyrics) for v, sung in parts.items()}
     lenders = sorted(parts, key=lambda v: "LTRB".find(v) % 9)
     for voice, sung in parts.items():
@@ -217,7 +237,9 @@ def give_words(parts, lyrics, report):
         before = last = None
         for n in sung:
             lender = voice if n["start"] in own else None
-            if not lender and (n["place"][0], n["pass"]) not in with_words: lender = next((v for v in lenders if n["start"] in printed[v]), None)
+            if not lender:
+                alone = (n["place"][0], n["pass"]) in with_words
+                lender = next((v for v in lenders if n["start"] in printed[v] and (not alone or shares_words(n, own, printed[v], sung))), None)
             joined = before and before["stop"] == n["start"]
             if lender:
                 word, syllable, count, text = printed[lender][n["start"]]
@@ -490,7 +512,7 @@ def make(folder):
     tempo = make_tempo(steps, time, settings.get("fermata", FERMATA), fermata_spans(starred))
     seconds = clock(tempo)
 
-    give_words(parts, found["lyrics"], report)
+    give_words(parts, found["lyrics"], touch, report)
     report["grace notes that are not sung"] += found["grace"]
     if follow: slide(parts, touch)
     chords = json.loads((fixed / "analysis.json").read_text(encoding="utf-8"))["chords"] if (fixed / "analysis.json").exists() else []

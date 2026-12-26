@@ -64,7 +64,7 @@ Scripts can't choose a voice, save the project or export, so those steps are don
 - **m, n, ng and l** are held for 0.35 seconds at the end of a long phrase, and 0.6 seconds at the end of the song.
 - **Singers with the same syllable at the same time** get the same times. In short notes everything but the vowel shrinks.
 - **"The"** is "thee" before a vowel sound, such as "the air" or "the hour", and "thuh" elsewhere.
-- **Words** that are printed for one singer are sung by all who start a note with it. The second time through a repeat has the words of the second verse, and a refrain that is printed once has the same words every time.
+- **Words** that are printed for one singer are sung by all who start a note with it. That also goes for a singer who has some words of their own in the measure, unless a slur is over the note or the words of the two differ nearby. The second time through a repeat has the words of the second verse, and a refrain that is printed once has the same words every time.
 
 Any of this can be changed for a word, a note or a singer in `vocals/settings.json`, as `contract/README.md` explains. The numbers are at the top of `build_song.py`.
 

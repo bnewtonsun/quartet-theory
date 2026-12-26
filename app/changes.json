@@ -1,14 +1,16 @@
 [
   {
     "version": "0.21",
-    "date": null,
+    "date": "2026-12-26",
     "title": "A user guide, and more about this app",
     "changes": [
       "Help has a user guide. It explains every part of the app step by step, has a search box, and opens without the internet. You also find it on the start screen.",
       "About, in the Help menu, now says who makes the app, where AI is used and whether that runs on your PC or in a data center, and whose work the app is built on. It asks you to respect copyright and to leave the art to people. It also has a link to report a problem or suggest something and, in the version from the Microsoft Store, one to rate the app.",
       "Connect Claude reminds you that Claude can misjudge what sounds good, so sing a bigger change through before you rely on it.",
       "Songs are now sung by the Synthesizer V plugin when it is installed, so you no longer have to choose it. If you want to make your own changes to the tracks, choose the Synthesizer V program under Settings. If you already chose a way to sing, it stays.",
-      "The start screen no longer has an example song. In its place is a link to the free sheet music of the Barbershop Harmony Society."
+      "The start screen no longer has an example song. In its place is a link to the free sheet music of the Barbershop Harmony Society.",
+      "Singing: a part that shares the words between the staves keeps them, also in a measure where one of its notes has a word of its own. Before, the app stretched one syllable over the other notes of that measure, as in a long \"doo-oo-oo\". Real slurs and ties stay as they are. Sing a song again to get this; the PDF doesn't have to be read again.",
+      "The Claude check no longer takes the sharp or flat off a note that is tied to the measure before."
     ]
   },
   {

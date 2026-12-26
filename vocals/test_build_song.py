@@ -27,7 +27,7 @@ def measure_xml(measure, voice, number, bar, counter):
         lyric += "".join(f'<lyric number="{k}"><syllabic>{"begin" if word.endswith("-") else "single"}</syllabic><text>{word.strip("-")}</text></lyric>' for k, word in enumerate(rest[0].split("|")[1:], 2)) if rest else ""
         marks = "".join({"fermata": "<notations><fermata/></notations>", "breath": "<notations><articulations><breath-mark/></articulations></notations>",
                          "accent": "<notations><articulations><accent/></articulations></notations>", "staccato": "<notations><articulations><staccato/></articulations></notations>",
-                         "slide": '<notations><slide type="start"/></notations>'}.get(x, "") for x in extra)
+                         "slide": '<notations><slide type="start"/></notations>', "slur": '<notations><slur type="start"/></notations>', "unslur": '<notations><slur type="stop"/></notations>'}.get(x, "") for x in extra)
         body = "<rest/>" if length[0] == "r" else f"<pitch><step>{p[0]}</step><octave>{p[1]}</octave></pitch>"
         out += (f'<note id="n{counter[voice]}{voice}">{body}<duration>{length.strip("r")}</duration>' + '<tie type="start"/>' * ("tie" in extra)
                 + f"<voice>{number}</voice>{marks}{lyric}</note>")
@@ -260,6 +260,20 @@ def test_corrections_by_ear_win_and_their_rules_reach_other_words(tmp_path, monk
 def test_the_is_sung_by_what_follows(song):
     _, parts, _ = song({"L": ["1:the 1:air 1:the 1:sea", "1:the 1:hour 1:the 1:union", "1:The 1 1:Au/begin 1:ra/end", "1:the 1:Ozzyx 1:the r1"]})
     assert [n["phonemes"][1]["symbol"] for n in parts["L"] if n.get("word", "").lower() == "the"] == ["iy", "ax", "iy", "ax", "iy", "iy", "ax"]
+
+
+def test_a_singer_with_one_word_of_their_own_still_shares_the_others(song):
+    """Words stand between the staves for all. Above a staff stand only those that differ, such as a word on a note that others hold."""
+    sung = lambda part: [n.get("word", "-") for n in part]
+    lead, tenor = "1:doo 1:dah 1:dee 1:doo", "1 1 1 1:doo"
+    assert sung(song({"L": [lead], "T": [tenor]})[1]["T"]) == ["doo", "dah", "dee", "doo"]
+    # A slur goes on with the syllable, and a tie is one note.
+    assert sung(song({"L": [lead], "T": ["1:doo/slur 1/unslur 1 1:doo"]})[1]["T"]) == ["doo", "-", "dee", "doo"]
+    assert sung(song({"L": [lead, lead], "T": ["1 1 1 1:doo/tie", "1 1 1 1"]})[1]["T"]) == ["doo", "dah", "dee", "doo", "dah", "dee", "doo"]
+    # Other words at the same time mean that the singer goes their own way.
+    assert sung(song({"L": [lead], "T": ["1:love 1 1 1:me"]})[1]["T"]) == ["love", "-", "-", "me"]
+    assert sung(song({"L": [lead, lead], "T": ["1:love 1:me 1:so 1:well", "1 1 1 1:doo"]})[1]["T"])[4:] == ["-", "-", "-", "doo"]
+    assert sung(song({"L": [lead, lead], "T": ["1:love/slur 1/unslur 1:so 1:well", "1 1 1 1:doo"]})[1]["T"])[4:] == ["doo", "dah", "dee", "doo"]
 
 
 def test_a_letter_alone_is_a_beat_unless_it_spells_something(song):

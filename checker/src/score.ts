@@ -151,7 +151,7 @@ const placeOf = (e: Pick<Edit, "field" | "at">): string => `${e.at?.measureId}/$
 /** The score while corrections are followed, by the same rules as contract/edits.py. */
 export class Corrected {
   readonly notes: Map<string, Note>;
-  private readonly measures: string[];
+  readonly measures: string[];
   /** The signs and marks of each measure. */
   readonly signs: Map<string, Signs>;
   /** What a person has decided, as `note/field`. */
