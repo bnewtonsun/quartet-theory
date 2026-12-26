@@ -140,7 +140,7 @@ try {
   await page.click(".top >> text=Help");
   await page.click("#help-menu >> text=User guide");
   await page.fill("#guide-search", "pitch pipe");
-  await page.waitForSelector("dialog.guide .entry:visible >> text=Straight to your note");
+  await page.waitForSelector("dialog.guide .entry:visible >> text=Find your first note from the pitch pipe");
   picture("the user guide");
   await page.click("dialog.guide >> text=Close");
   await page.click(".top >> text=Help");
