@@ -8,6 +8,10 @@ from edits import semis
 CLOSE = .002  # seconds, for times that were rounded
 
 
+class Slight(str):
+    """A problem that a listener would hardly notice, so the song can still be sung."""
+
+
 def clock(tempo):
     """A function that turns quarter notes from the start of the song into seconds."""
     marks, seconds = [Fraction(t["at"]) for t in tempo], [0.0]
@@ -101,8 +105,9 @@ def check_timing(parts, adjustments):
                 shared[key][voice] = (starts, s["gap"])
     for (start, _, word, *_), singers in shared.items():
         first, *others = singers.values()
+        place = next(s["first"]["place"][0] for s in parts[next(iter(singers))] if s["beats"][0] == start)
         if any(gap != first[1] or any((a is None) != (b is None) or a is not None and abs(a - b) > CLOSE for a, b in zip(starts, first[0])) for starts, gap in others):
-            bad.append(f"song: {' and '.join(singers)} sing '{word}' together at {start} but time it differently")
+            bad.append(Slight(f"song: {' and '.join(singers)} sing '{word}' together in {place} but time it differently"))
     return bad
 
 

@@ -53,6 +53,8 @@ export interface Host {
   /** Whether the open project has singing in it, and the project with it as a file. */
   hasSinging(): boolean;
   packSung(): Promise<Blob>;
+  /** Measures where the notes of a singer don't add up to the length of the measure, with a way to go there and, where that is possible, to ask Claude. */
+  wrongLengths(): { number: string; singers: string[]; show: () => void; ask?: () => void }[];
   /** The key note that the learning tracks begin with, on a pitch pipe. Null when there is no recording. */
   keyNote(): string | null;
   /** A message at the top, with a button. */
@@ -331,6 +333,7 @@ export class Singer {
       h("h2", {}, "Sing this song with Synthesizer V"),
       h("p", { class: "hint" }, "The app writes out the words, the tuning and the timing for all four parts. You export the tracks in Synthesizer V. The app then mixes them and plays them here."),
       song.doubtful > 0 && h("p", { class: "doubt" }, `${song.doubtful} ${song.doubtful === 1 ? "place is" : "places are"} still marked under Check. Settling them first can save you from exporting twice.`),
+      ...this.host.wrongLengths().map(({ number, singers, show, ask }) => h("div", { class: "doubt" }, `Measure ${number}: the notes of the ${singers.join(" and the ").toLowerCase()} don't add up to a full measure, so the singers would not stay together there. `, h("div", { class: "row" }, h("button", { class: "small", type: "button", onclick: show }, `Fix measure ${number}`), ask && h("button", { class: "small", type: "button", onclick: ask }, "Have Claude fix it")))),
       this.lost && h("p", { class: "doubt" }, "Another song was sent since then, so this one has to be sent again."),
       !this.lost && !!other && other.scoreSha256 !== song.scoreSha256 && other.state === "waiting" && h("p", { class: "doubt" }, `"${other.title}" is still waiting for its tracks. Sending this song takes its place.`),
       h("form", { class: "sing-form", onsubmit: (e: Event) => { e.preventDefault(); void this.send(Number(speed.value)); } },

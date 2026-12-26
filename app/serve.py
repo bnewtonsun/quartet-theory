@@ -63,7 +63,7 @@ def handler_with(module, vocals):
                 return True
             size, stream = self.body_size(), Counted(self.rfile, self.body_size())
             try: status, body, kind = vocals.answer(method, self.path, size, stream)
-            except module.Problem as e: self.turn_down(stream, e.status, e.code, str(e))
+            except module.Problem as e: self.turn_down(stream, e.status, e.code, str(e), **e.more)
             except ConnectionError: self.close_connection = True
             except Exception:
                 traceback.print_exc()
@@ -71,10 +71,10 @@ def handler_with(module, vocals):
             else: self.answer(status, body, kind or "application/json")
             return True
 
-        def turn_down(self, stream, status, code, message):
+        def turn_down(self, stream, status, code, message, **more):
             """Reads what the browser is still sending first, because closing earlier can lose the answer."""
             while stream.left > 0 and stream.read(1 << 20): pass
-            self.answer(status, {"problem": {"code": code, "message": message}})
+            self.answer(status, {"problem": {"code": code, "message": message, **more}})
 
         def do_GET(self): self.about_app("GET") or self.about_vocals("GET") or super().do_GET()
         def do_POST(self): self.about_app("POST") or self.about_vocals("POST") or super().do_POST()

@@ -36,6 +36,8 @@ before(async () => {
 });
 after(async () => { await browser?.close(); await server?.close(); });
 const list = (): Promise<string> => page.locator("#panel-body").innerText();
+const scrolled = (): Promise<number> => page.locator("#panel-body").evaluate((e) => e.scrollTop);
+const scrollTo = (y: number): Promise<void> => page.locator("#panel-body").evaluate((e, to) => { e.scrollTop = to; }, y);
 const shot = async (name: string): Promise<void> => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }); };
 
 test("notes that raise the same question are asked about once, apart from what is already changed", async () => {
@@ -73,10 +75,23 @@ test("a question shows its place, and one answer settles its notes", async () =>
   assert.match(await list(), /Question 1 of \d/);
   await shot("question");
   await page.locator("text=Commit this alternative").or(page.locator("text=Keep it as it is")).first().waitFor({ state: "attached" });
+  await page.setViewportSize({ width: 1440, height: 620 }); // too low for a whole question
+  await scrollTo(500);
+  assert.ok(await scrolled() > 100);
   await page.click("text=Commit this recommendation");
   await page.waitForSelector("g.note.corrected#n16T");
   assert.match(await list(), /Question 1 of \d/); // on to the next question
+  assert.equal(await scrolled(), 0, "it starts at the top");
+  await scrollTo(200);
+  await page.click("text=Skip");
+  assert.equal(await scrolled(), 0);
   await page.click("text=Back to the list");
+  await scrollTo(120);
+  await page.locator(".task").last().click();
+  assert.equal(await scrolled(), 0);
+  await page.click("text=Back to the list");
+  assert.ok(await scrolled() > 0, "the list stays where it was left");
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.locator(".unsure .task", { hasText: "3 notes" }).click();
   await page.waitForSelector(".snippet svg");
   await shot("several");

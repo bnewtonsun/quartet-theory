@@ -259,6 +259,7 @@
 .sing-choice { max-width: 520px; margin-top: 18px; }
 .choice small { color: var(--muted); font-weight: 400; }
 .ask .choice + .field { margin-top: 18px; }
+.choice input[type="text"] { display: block; width: 100%; height: auto; box-sizing: border-box; margin: 4px 0; padding: 7px 9px; font: inherit; border: 1px solid #8a969e; border-radius: 6px; }
 .ask .field .hint { display: block; margin-top: 4px; font-weight: 400; }
 .sing-form { display: grid; gap: 14px; justify-items: start; }
 .sing-form input { width: 90px; min-height: 40px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 5px; }

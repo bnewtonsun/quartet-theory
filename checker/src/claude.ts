@@ -47,7 +47,7 @@ How to work:
 - Do not report a difference that is only in slurs, hyphens, capitals or punctuation, in where a word is listed, or in how a rest is divided.
 - Parts of neighboring measures can show at the edges. Look only at the measures named in blue above the picture.
 
-For every singer's measure that differs, give the whole measure for that singer as it is printed, in the same form, with the words. Its lengths must fill the measure. In "seen", say in one plain sentence what is printed that the reading got wrong, for someone who does not read music well. Leave out everything that matches. If all of it matches, the list is empty.
+For every singer's measure that differs, give the whole measure for that singer as it is printed, in the same form, with the words. Its lengths must fill the measure. The program sometimes notices that its own reading of a line does not fill the measure, and says so below that line. Such a line is misread somewhere, so read its lengths afresh from the page and give the whole line. Look for triplet numbers and brackets, dots, flags and rests, and compare with singers who move together with this one. In "seen", say in one plain sentence what is printed that the reading got wrong, for someone who does not read music well. Leave out everything that matches. If all of it matches, the list is empty.
 
 Also compare the signs of each measure, which the reading gives as "signs" after it. They change what is sung and when, and the program misses them more often than notes. Look above and below the staves, at the barlines and at the brackets over the endings.
 

@@ -38,31 +38,37 @@ def measure_xml(measure, voice, number, bar, counter):
     return out
 
 
+def write_project(folder, bars, settings=None, signs={}, unit=1):
+    """An unpacked project. `bars` is {voice: [measure, ...]}, with lengths in parts of a quarter note, `unit` of them to one."""
+    parts, counter = "", {}
+    for part in ("P1", "P2"):
+        body = ""
+        for i in range(len(bars["L"])):
+            start, stop = signs.get(i + 1, ("", ""))
+            body += f'<measure number="{i + 1}" id="m{i + 1}">' + (f"<attributes><divisions>{unit}</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>" if i == 0 else "")
+            first, second = (v for v, (p, _) in LINES.items() if p == part)
+            back = sum(int(t.split("/")[0].split(":")[0].strip("r")) for t in bars[first][i].split())
+            body += start + f"<backup><duration>{back}</duration></backup>".join(measure_xml(i, v, LINES[v][1], bars[v][i], counter) for v in (first, second)) + stop + "</measure>"
+        parts += f'<part id="{part}">{body}</part>'
+    xml = '<score-partwise><part-list><score-part id="P1"/><score-part id="P2"/></part-list>' + parts + "</score-partwise>"
+    shutil.rmtree(folder, ignore_errors=True)
+    (folder / "corrected").mkdir(parents=True)
+    (folder / "vocals").mkdir()
+    sha = dict(contractVersion="0.7", scoreSha256=hashlib.sha256(xml.encode()).hexdigest())
+    for f in (folder, folder / "corrected"): (f / "score.musicxml").write_text(xml)
+    (folder / "corrections.json").write_text(json.dumps({**sha, "edits": []}))
+    (folder / "corrected/analysis.json").write_text(json.dumps({**sha, "analyzer": dict(name="none", version="0"), "chords": [], "progressions": [], "suspectNotes": [],
+        "keys": [dict(measureId="m1", offset="0", tonic="C", mode="major", confidence=1, matchesPrinted=True, fifthsFromC=0)]}))
+    if settings is not None: (folder / "vocals/settings.json").write_text(json.dumps({"contractVersion": "0.7", **settings}))
+
+
 @pytest.fixture
 def song(tmp_path):
     def make(bars, settings=None, signs={}):
         """`bars` is {voice: [measure, ...]}. A voice that is left out sings the rhythm of the lead without printed words."""
         bars = {v: bars.get(v) or [" ".join(t.split(":")[0].split("/")[0] for t in b.split()) for b in bars["L"]] for v in LINES}
-        parts, counter = "", {}
-        for part in ("P1", "P2"):
-            body = ""
-            for i in range(len(bars["L"])):
-                start, stop = signs.get(i + 1, ("", ""))
-                body += f'<measure number="{i + 1}" id="m{i + 1}">' + ("<attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>" if i == 0 else "")
-                body += start + "<backup><duration>4</duration></backup>".join(
-                    measure_xml(i, v, n, bars[v][i], counter) for v, (p, n) in LINES.items() if p == part) + stop + "</measure>"
-            parts += f'<part id="{part}">{body}</part>'
-        xml = '<score-partwise><part-list><score-part id="P1"/><score-part id="P2"/></part-list>' + parts + "</score-partwise>"
         folder = tmp_path / "project"
-        shutil.rmtree(folder, ignore_errors=True)
-        (folder / "corrected").mkdir(parents=True)
-        (folder / "vocals").mkdir()
-        sha = dict(contractVersion="0.7", scoreSha256=hashlib.sha256(xml.encode()).hexdigest())
-        for f in (folder, folder / "corrected"): (f / "score.musicxml").write_text(xml)
-        (folder / "corrections.json").write_text(json.dumps({**sha, "edits": []}))
-        (folder / "corrected/analysis.json").write_text(json.dumps({**sha, "analyzer": dict(name="none", version="0"), "chords": [], "progressions": [], "suspectNotes": [],
-            "keys": [dict(measureId="m1", offset="0", tonic="C", mode="major", confidence=1, matchesPrinted=True, fifthsFromC=0)]}))
-        if settings is not None: (folder / "vocals/settings.json").write_text(json.dumps({"contractVersion": "0.7", **settings}))
+        write_project(folder, bars, settings, signs)
         problems, report = build(folder, tmp_path / "song.json")
         assert problems == []
         data = json.loads((tmp_path / "song.json").read_text())
@@ -156,6 +162,26 @@ def test_a_breath_is_taken_together_and_can_be_moved(song):
     at = lambda m, o: {"at": dict(measureId=m, offset=o)}
     _, parts, _ = song(bars, dict(adjustments=[dict(where=at("m1", "0"), phraseEnd=False), dict(where=at("m1", "2"), phraseEnd=True)]))
     assert "gap" not in parts["L"][0] and parts["L"][1]["phraseEnd"] == "breath" and parts["L"][1]["gap"] == .3
+
+
+def test_whoever_rests_after_the_word_stops_with_those_who_breathe(song):
+    _, parts, _ = song({"L": ["2:stand/begin 2:ing/end/breath", "4:now"], "B": ["2 2", "r1 3:oh"]})
+    assert [(v[1]["phraseEnd"], v[1]["gap"]) for v in (parts["L"], parts["B"])] == [("breath", .3), ("rest", .3)]
+    assert parts["L"][1]["phonemes"] == parts["B"][1]["phonemes"]
+
+
+def test_a_slight_problem_does_not_stop_a_song_and_others_are_placed(tmp_path, monkeypatch):
+    import build_song
+    from song import Slight
+    found = [Slight("song: T and L sing 'once' together in m2 but time it differently")]
+    monkeypatch.setattr(build_song.validate, "check", lambda folder, song: found)
+    assert build_song.build(Path(__file__).resolve().parent.parent / "app/public/examples/aura-lee.barbershop", tmp_path / "song.json")[0] == [] and (tmp_path / "song.json").exists()
+    found += ["song: n4L.1 needs the syllable before it", "song: m3 should start at 8", "song: the tempo must begin at 0 and go forward"]
+    problems, _ = build_song.build(Path(__file__).resolve().parent.parent / "app/public/examples/aura-lee.barbershop", tmp_path / "other.json")
+    assert not any(p.lengths for p in problems)
+    found.append("song: m12 should start at 44")
+    assert [voice for voice, *_ in build_song.build(Path(__file__).resolve().parent.parent / "app/public/examples/aura-lee.barbershop", tmp_path / "other.json")[0][-1].lengths] == ["R"]
+    assert [(p.number, p.voice) for p in problems] == [("1", "L"), ("3", None), (None, None)] and not (tmp_path / "other.json").exists()
 
 
 def test_a_breath_mark_inside_a_word_is_not_followed(song):

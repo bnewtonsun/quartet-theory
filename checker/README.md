@@ -12,6 +12,11 @@ without it. It follows [the contract](../contract/README.md) and uses nothing el
    - It picks the old reading: nothing changes.
 3. **Doubtful notes** that Claude found to match are marked as confirmed.
 
+A line whose notes do not fill the measure is misread somewhere. Claude is told so in the first look, with the number of beats. If the line
+still does not add up after the corrections, Claude looks at that measure once more, alone. What is still open then becomes a remark, and
+none of its notes are confirmed. A misread line that does not fit is never kept as right: if Claude picks it, the other one is proposed.
+Until version 0.16 none of this happened, and a tenor line of 5 beats, with triplets read as plain notes, passed a real check unmentioned.
+
 A correction that goes against a person, or that a person turned down before, is never applied. Changes to the rhythm of a measure form one group.
 The first look also compares repeats, endings, segno and coda, tempo and loudness marks. A difference gets the same second look.
 What cannot be written as a correction becomes a remark in the report.
@@ -26,7 +31,7 @@ const { edits, report } = await check(song, { key, scope: "all", maxDollars: 2, 
 ```
 
 `song` holds the reader's score and report, every correction so far, and a function that draws a page. Add `edits` to `corrections.json` as they are.
-`scope` is `"doubtful"` for only the measures with unsettled doubts, or `"all"`. A `CheckProblem` has a message for the person.
+`scope` is `"doubtful"` for only the measures with unsettled doubts or lengths that do not add up, `"all"`, or `{ measures: [ids] }` for the ones named. A `CheckProblem` has a message for the person.
 
 ## Key, privacy and cost
 
@@ -35,7 +40,7 @@ const { edits, report } = await check(song, { key, scope: "all", maxDollars: 2, 
 - If a safety filter turns a page down by mistake, another Claude model answers.
 - `reason` and remarks are text written by an AI. Show them as text, never as HTML.
 - `maxDollars` stops new requests near the limit. Requests under way can still pass it a little.
-- Two real checks of a dense page of 32 measures cost $0.24 and $0.33, the second with many mistakes to settle. Four pages with 100 measures cost $1.13. `estimate` is set a little above that.
+- Two real checks of a dense page of 32 measures cost $0.24 and $0.33, the second with many mistakes to settle. Four pages with 100 measures cost $1.13, and seven pages with 91 measures $1.32. One measure alone is estimated at $0.04. `estimate` is set a little above that.
 
 ## Tests
 

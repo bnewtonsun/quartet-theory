@@ -169,7 +169,7 @@ The app hands a PDF to the reader over HTTP, at the same address the app came fr
 | `GET /api/reader/jobs/<id>/score.musicxml` and `/reading.json` | 200 once the job is `done`, 404 before |
 | `DELETE /api/reader/jobs/<id>` | 204. Stops the reading, and removes the upload and the results |
 
-- A refused request answers with 403, 404, 413, 415 or 503 and `{"problem": {"code", "message"}}`. The message is a plain sentence that the app can show.
+- A refused request answers with 403, 404, 413, 415 or 503 and `{"problem": {"code", "message"}}`. The message is a plain sentence that the app can show. When one measure of the song is the reason, `measureId` names it, and `cause` is `lengths` when its notes don't add up, or `app` when the notes are hardly to blame.
 - A file that turns out to be damaged, locked or without music ends as a `failed` job with the same kind of `problem`.
 - The service removes a job that nobody has asked about for a day.
 - On a person's own computer the service listens on `127.0.0.1` only, and refuses any request whose `Host` or `Origin` is not its own address. Otherwise any website the person visits could use it.

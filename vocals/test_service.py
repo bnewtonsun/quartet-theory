@@ -8,6 +8,7 @@ import sys
 import threading
 import time
 import zipfile
+from fractions import Fraction
 from pathlib import Path
 
 import pytest
@@ -329,3 +330,20 @@ def test_voices_are_learned_from_the_account(studio):
     assert vocals_service.read_json(studio.private / "voices.json")["known"] == studio.voices["known"]
     chosen = ask(studio, "POST", "/voices", json.dumps(dict(T="SOLARIA")).encode())["voices"]["chosen"]
     assert chosen == dict(T="SOLARIA")
+
+
+def test_a_song_that_cannot_be_sung_names_the_measure_in_words(studio, monkeypatch):
+    from build_song import Fault
+    fault = Fault("song: n358L.1 extends nothing")
+    fault.measure, fault.number, fault.voice = "m85", "85", "L"
+    monkeypatch.setattr(vocals_service, "build", lambda project, out: ([Fault("song: the tempo must begin at 0"), fault], {}))
+    with pytest.raises(vocals_service.Problem) as why: ask(studio, "POST", "/handoffs?title=Song", EXAMPLE.read_bytes())
+    assert why.value.more == dict(measureId="m85", cause="app") and "measure 85 of the lead" in str(why.value) and "fault in the app" in str(why.value) and "n358L" not in str(why.value)
+    wrong = Fault("song: n365T.1 extends nothing")
+    wrong.measure, wrong.number, wrong.voice, wrong.lengths = "m81", "81", "T", [("T", 5, 4), ("R", Fraction(11, 3), 4)]
+    monkeypatch.setattr(vocals_service, "build", lambda project, out: ([fault, wrong], {}))
+    with pytest.raises(vocals_service.Problem) as why: ask(studio, "POST", "/handoffs?title=Song", EXAMPLE.read_bytes())
+    assert why.value.more == dict(measureId="m81", cause="lengths") and "In measure 81, the tenor has 5 beats instead of 4 and the baritone has 3.67 beats instead of 4" in str(why.value)
+    monkeypatch.setattr(vocals_service, "build", lambda project, out: ([Fault("song: the tempo must begin at 0")], {}))
+    with pytest.raises(vocals_service.Problem) as why: ask(studio, "POST", "/handoffs?title=Song", EXAMPLE.read_bytes())
+    assert why.value.more == {} and "tempo" not in str(why.value)

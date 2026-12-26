@@ -2,7 +2,8 @@
 import type { Edit, Reading } from "./contract.ts";
 import { h } from "./dom.ts";
 
-export type CheckScope = "doubtful" | "all";
+/** Measures in a list are named by their ids. */
+export type CheckScope = "doubtful" | "all" | { measures: string[] };
 export interface CheckSong {
   /** The score exactly as the reader wrote it. */
   xml: string;
@@ -32,27 +33,52 @@ export const dollars = (n: number): string => `$${n < 0.01 && n > 0 ? "0.01" : n
 
 interface Choice { key: string; scope: CheckScope; maxDollars: number }
 
-/** Asks what to check. Gives null when the person decides against it. */
-export async function askToCheck(root: HTMLElement, service: CheckPages, song: CheckSong): Promise<Choice | null> {
+/** The ids of measures that a person names by their printed numbers, as in "81, 85-87". Null when one of them does not exist. */
+export function namedMeasures(text: string, measures: { id: string; number: string }[]): string[] | null {
+  const out = new Set<string>();
+  for (const part of text.split(/[,;]/).map((s) => s.trim()).filter(Boolean)) {
+    const [from, to] = part.split(/\s*[-–—]\s*/), first = measures.findIndex((m) => m.number === from), last = to === undefined ? first : measures.findLastIndex((m) => m.number === to);
+    if (first < 0 || last < first || !/^[^-–—]+([-–—][^-–—]+)?$/.test(part)) return null;
+    for (const m of to === undefined ? measures.filter((x) => x.number === from) : measures.slice(first, last + 1)) out.add(m.id);
+  }
+  return out.size ? [...out] : null;
+}
+
+/** Asks what to check. `only` is the printed number of a measure to begin with. Gives null when the person decides against it. */
+export async function askToCheck(root: HTMLElement, service: CheckPages, song: CheckSong, measures: { id: string; number: string }[], only = ""): Promise<Choice | null> {
   const [few, all] = await Promise.all([service.estimate(song, "doubtful"), service.estimate(song, "all")]);
   const known = storedKey();
   const key = h("input", { type: "password", id: "claude-key", autocomplete: "off", spellcheck: "false", required: true, value: known, placeholder: "sk-ant-..." });
   const limit = h("input", { type: "number", id: "claude-limit", min: "0.1", max: "100", step: "0.01", required: true });
   const limitFor = (d: number): void => { limit.value = Math.max(0.5, Math.ceil(d * 4) / 2).toFixed(2); };
-  const option = (scope: CheckScope, title: string, e: { measures: number; dollars: number }, on: boolean): HTMLElement =>
+  const option = (scope: "all" | "doubtful", title: string, e: { measures: number; dollars: number }, on: boolean): HTMLElement =>
     h("label", { class: "choice" }, h("input", { type: "radio", name: "scope", value: scope, checked: on, disabled: !e.measures, onchange: () => limitFor(e.dollars) }),
       h("span", {}, h("strong", {}, title), h("small", {}, e.measures ? `${e.measures} ${e.measures === 1 ? "measure" : "measures"}, about ${dollars(e.dollars)}` : "Nothing to check here")));
+  const some = h("input", { type: "radio", name: "scope", value: "some", checked: Boolean(only), onchange: () => { void price(); which.focus(); } });
+  const which = h("input", { type: "text", id: "claude-measures", autocomplete: "off", value: only, placeholder: "81, 85-87", "aria-label": "Measure numbers", "aria-describedby": "claude-measures-cost", oninput: () => { some.checked = true; void price(); } });
+  const cost = h("small", { id: "claude-measures-cost", role: "status" }, "Type their numbers, such as 81 or 85-87");
+  /** Shows what the named measures would cost. */
+  const price = async (): Promise<void> => {
+    const text = which.value, ids = namedMeasures(text, measures), e = ids && await service.estimate(song, { measures: ids });
+    if (text !== which.value) return; // something else was typed meanwhile
+    cost.textContent = e ? `${e.measures} ${e.measures === 1 ? "measure" : "measures"}, about ${dollars(e.dollars)}` : text.trim() ? "This song has no such measure" : "Type their numbers, such as 81 or 85-87";
+    if (e && some.checked) limitFor(e.dollars);
+  };
   limitFor(all.dollars);
+  if (only) await price();
   return new Promise((resolve) => {
     let answer: Choice | null = null;
     const form = h("form", { onsubmit: (e: Event) => {
       e.preventDefault();
-      const scope = (new FormData(form).get("scope") ?? "all") as CheckScope;
+      const ids = some.checked ? namedMeasures(which.value, measures) : null;
+      if (some.checked && !ids) { cost.textContent = which.value.trim() ? "This song has no such measure" : "Type the number of at least one measure"; which.focus(); return; }
+      const scope: CheckScope = ids ? { measures: ids } : new FormData(form).get("scope") === "doubtful" ? "doubtful" : "all";
       storeKey(key.value.trim());
       answer = { key: key.value.trim(), scope, maxDollars: Number(limit.value) };
       dialog.close();
     } },
-      option("all", "Every measure", all, all.measures > 0), option("doubtful", "Only the doubtful places", few, !all.measures),
+      option("all", "Every measure", all, all.measures > 0 && !only), option("doubtful", "Only the doubtful places", few, !all.measures && !only),
+      h("div", { class: "choice" }, some, h("span", {}, h("strong", {}, "Only these measures"), which, cost)),
       h("label", { class: "field", for: "claude-limit" }, "Stop near this many dollars", limit),
       h("label", { class: "field", for: "claude-key" }, "Your Claude API key", key),
       h("p", { class: "hint" }, "The key is kept in this browser only, never in your saved songs. The costs are estimates, and they go to your own Claude account."),

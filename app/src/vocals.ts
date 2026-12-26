@@ -6,14 +6,18 @@ const HOME = "/api/vocals", FOLDER = "vocals/tracks/";
 class SingProblem extends Error {
   override name = "SingProblem";
   readonly gone: boolean;
-  constructor(message: string, gone = false) { super(message); this.gone = gone; }
+  /** The measure to look at, when one is the reason. */
+  readonly measureId?: string;
+  /** "lengths" when the notes there do not add up, so that correcting them helps. */
+  readonly cause?: string;
+  constructor(message: string, gone = false, at: { measureId?: string; cause?: string } = {}) { super(message); this.gone = gone; [this.measureId, this.cause] = [at.measureId, at.cause]; }
 }
 
 async function ask(path: string, init?: RequestInit): Promise<Response> {
   const answer = await fetch(HOME + path, init).catch(() => { throw new SingProblem("The app's window on this computer has stopped. Start the app again. Nothing is lost."); });
   if (answer.ok) return answer;
-  const said = await answer.json().catch(() => null) as { problem?: { message: string } } | null;
-  throw new SingProblem(said?.problem?.message ?? "The Synthesizer V steps stopped with an error.", answer.status === 404);
+  const said = await answer.json().catch(() => null) as { problem?: { message: string; measureId?: string; cause?: string } } | null;
+  throw new SingProblem(said?.problem?.message ?? "The Synthesizer V steps stopped with an error.", answer.status === 404, said?.problem);
 }
 const json = async <T>(path: string, init?: RequestInit): Promise<T> => await (await ask(path, init)).json() as T;
 const post = { method: "POST" };

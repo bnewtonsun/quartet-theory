@@ -114,6 +114,8 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
   let bpm = 0;
   /** The sung tracks of the open project, and whether they are the chosen sound. */
   let fromChord = false, shownPlace = "";
+  /** The question that the panel shows: empty for the list, null on the other tabs. */
+  let shownQuestion: string | null = null, listScroll = 0;
   /** The folded parts of the to-do list that are open. */
   const unfolded = new Set<string>();
   let tracks: Tracks | null = null, singing = false;
@@ -206,7 +208,10 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
   async function attempt(work: () => Promise<void>): Promise<void> {
     try { await work(); } catch (error) {
       console.error(error);
-      tell(error instanceof ReaderProblem || (error as Error).name === "SingProblem" ? (error as Error).message : `That did not work: ${(error as Error).message}`, true);
+      const { measureId: at, cause } = error as { measureId?: string; cause?: string }, measure = at && music ? music.score.measures.findIndex((m) => m.id === at) : -1;
+      tell(error instanceof ReaderProblem || (error as Error).name === "SingProblem" ? (error as Error).message : `That did not work: ${(error as Error).message}`, true,
+        measure < 0 ? undefined : h("span", { class: "row" }, cause === "lengths" && claudeCanCheck(measure) && h("button", { onclick: () => { tell(""); askClaude(measure); } }, "Have Claude fix it"),
+          h("button", { onclick: () => { tell(""); checkMeasure(measure); } }, cause === "lengths" ? "Fix it myself" : `Go to measure ${music!.score.measures[measure].number}`)));
     }
   }
 
@@ -823,11 +828,17 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
     if (!music) return;
     const tabs = tabStrip();
     const scroll = panel.querySelector(".body")?.scrollTop ?? 0, same = panel.dataset.tab === tab;
+    // Each question starts at the top, where the page and the note as it is now are shown. The list stays where it was left.
+    const question = tab === "check" ? (adding ? "adding" : itemKey ?? "") : null, asked = same && question !== shownQuestion;
+    if (!same) listScroll = 0;
+    else if (shownQuestion === "") listScroll = scroll;
+    shownQuestion = question;
     const body = h("div", { class: "body", role: "tabpanel", id: "panel-body", "aria-labelledby": `tab-${tab}` });
     panel.dataset.tab = tab;
     body.append(...(tab === "chord" ? chordView() : tab === "sing" ? singer!.view() : tab === "first" ? firstPitch!.view() : tab === "tracks" ? learning!.view() : checkView()));
     panel.replaceChildren(tabs, body);
-    if (same) body.scrollTop = scroll;
+    if (asked) body.scrollTop = question === "" ? listScroll : 0;
+    else if (same) body.scrollTop = scroll;
     else if (tab === "tracks") void learning!.look();
     comeNear();
     followQuestion();
@@ -1005,6 +1016,22 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
     tab = "check";
     noteId = id;
     drawPanel();
+  }
+
+  /** Lines that don't fill their measure, or have too much in it, and that nobody has looked at yet. */
+  const wrongLengths = (): Item[] => music!.items.filter((i) => i.kind === "length" && !i.settled && i.measure !== null);
+
+  /** Claude compares with the page, so there has to be one. It is told which notes do not add up. */
+  const claudeCanCheck = (measure: number): boolean => Boolean(services.checkPages && pages && project!.reading) && !music!.score.measures[measure].pickup;
+  const askClaude = (measure: number): void => void attempt(() => checkWithAi(music!.score.measures[measure].number));
+
+  /** Opens the question about the lengths in a measure or, without one, the first note there. */
+  function checkMeasure(measure: number): void {
+    const { score } = music!, wrong = wrongLengths().find((i) => i.measure === measure), first = score.notes.find((n) => n.measure === measure && n.pitch);
+    if (!first) return;
+    fromChord = false;
+    check(first.id, true);
+    if (wrong) { itemKey = wrong.key; drawPanel(); }
   }
 
   function currentItem(): Item | null {
@@ -1211,15 +1238,16 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
     const last = report(), out: Node[] = [];
     if (services.checkPages && pages && project!.reading) out.push(h("section", { class: "offer" }, h("h2", {}, "Check with Claude"),
       h("p", { class: "hint" }, "Claude can compare every note with your original pages. This is optional and needs your own Claude API key."),
-      h("button", { class: "plain", onclick: () => void attempt(checkWithAi) }, last ? "Check again" : "Set up a check")));
+      h("button", { class: "plain", onclick: () => void attempt(() => checkWithAi()) }, last ? "Check again" : "Set up a check")));
     return out;
   }
 
-  async function checkWithAi(): Promise<void> {
+  /** `only` is the number of a measure to suggest. */
+  async function checkWithAi(only?: string): Promise<void> {
     const service = services.checkPages!, p = project!, shown = pages!;
     stopSound();
     const song = { xml: p.xml, reading: p.reading!, edits: p.edits, page: (n: number, width: number) => shown.page(n, width) };
-    const choice = await askToCheck(root, service, song);
+    const choice = await askToCheck(root, service, song, music!.score.measures.filter((m) => !m.pickup), only);
     if (!choice) return;
     let found;
     try { found = await runCheck(root, service, song, choice); } catch (error) {
@@ -1258,7 +1286,11 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
       if (edited) out.push(h("button", { class: "plain", onclick: () => void attempt(async () => { await change(item.proposals ? reopen(project!.edits, item.proposals, item.covers) : undo(score, project!.edits, item.noteIds)); drawPanel(); }) }, "Undo my answer"));
     }
     if (item.proposals) { out.push(...proposalView(item, item.proposals, done)); return out; }
-    if (item.kind === "length") { out.push(...lengthEditor(item, done), missed!); return out; }
+    if (item.kind === "length") {
+      out.push(...lengthEditor(item, done), missed!);
+      if (claudeCanCheck(item.measure!)) out.push(h("button", { class: "plain", onclick: () => askClaude(item.measure!) }, "Ask Claude about this measure"));
+      return out;
+    }
 
     const id = item.noteIds[0], note = score.notes.find((n) => n.id === id)!;
     const cards = h("div", { class: "cards" });
@@ -1420,6 +1452,9 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
     find: (key) => services.firstPitch!(music!.analysis, music!.score.voices, key),
     play: (tones, onTime) => aloud(() => player.play(tones, { onTime })),
     blow: (recording) => aloud(() => player.blow(recording)),
+    async join(tones) { let done = false; await attempt(async () => { done = await player.join(tones); }); return done; },
+    release: () => player.release(),
+    fades: () => player.instrument === "piano",
     light(on, wanted) {
       const next = on.length || wanted ? { on, wanted } : null;
       if (!next && !lit) return;
@@ -1484,6 +1519,7 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
     has: (files) => Object.entries(files).every(([name, bytes]) => same(project?.extras[name], bytes)),
     add: addSinging,
     hasSinging: () => tracks !== null,
+    wrongLengths: () => [...Map.groupBy(wrongLengths(), (i) => i.measure!)].map(([measure, items]) => ({ number: music!.score.measures[measure].number, singers: items.map((i) => nameOf(music!.score.notes.find((n) => n.id === i.noteIds[0])?.voice ?? "")), show: () => checkMeasure(measure), ask: claudeCanCheck(measure) ? () => askClaude(measure) : undefined })),
     keyNote: () => (project && firstPitch?.keyNote()?.name) || null,
     async packSung() {
       const note = firstPitch?.keyNote(), pipe: Record<string, Uint8Array> = note ? { [PIPE]: new Uint8Array(await (await fetch(note.sound)).arrayBuffer()) } : {};

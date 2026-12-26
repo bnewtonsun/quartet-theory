@@ -116,10 +116,16 @@ test("a practice run is silent until the singer goes on, and can be stopped", as
   await page.click("text=Stop");
   await page.waitForSelector(".cue", { state: "hidden" });
   await way("build");
+  await page.uncheck("#without-me");
   await page.selectOption("#first-pause", { label: "3 seconds" });
   await page.click("#first-practice");
   await page.waitForSelector(".cue.waiting");
-  await page.waitForFunction(() => /^Here is/.test(document.querySelector(".cue p")!.textContent!), undefined, { timeout: 6000 });
+  assert.equal(await page.locator("g.note.on").count(), 0, "only the first singer has silence");
+  const singers = await page.locator(".build li").count();
+  for (let n = 1; n <= singers; n++) await page.waitForFunction((x) => document.querySelectorAll("g.note.on").length === x, n, { timeout: 8000 });
+  await page.waitForSelector(".cue", { state: "hidden" });
+  await page.click("#first-practice");
+  await page.waitForFunction(() => document.querySelectorAll("g.note.on").length === 2, undefined, { timeout: 16000 });
   await page.click("#tab-chord");
   await page.waitForFunction(() => !document.querySelector(".cue"));
   assert.deepEqual(problems, []);

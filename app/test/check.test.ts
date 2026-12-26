@@ -50,9 +50,20 @@ test("a check corrects what it is sure of, asks about the rest, and keeps the ke
     await page.waitForSelector("dialog.ask");
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/ask.png` });
     assert.match(await page.locator(".choice").first().innerText(), /Every measure\s+\d+ measures, about \$\d/);
+    await page.fill("#claude-measures", "2, 4-5");
+    await page.waitForSelector("#claude-measures-cost:has-text('3 measures, about $0.')");
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/named.png` });
     await page.fill("#claude-key", KEY);
+    await page.fill("#claude-measures", "999");
     await page.click("text=Start the check");
-    await page.waitForSelector(".notice:has-text('Claude checked')");
+    assert.match(await page.locator("#claude-measures-cost").innerText(), /no such measure/);
+    await page.fill("#claude-measures", "3");
+    await page.click("text=Start the check");
+    await page.waitForSelector(".notice:has-text('Claude checked 1 measure for')");
+    await page.click("text=Check again");
+    await page.click("text=Every measure");
+    await page.click("text=Start the check");
+    await page.waitForSelector(".notice:has-text('It made 1 correction')");
     assert.match(await page.locator(".notice").innerText(), /It made 1 correction, which you can look through or leave\. It has 1 question for you/);
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/after.png` });
     assert.match(await page.locator(".notice").innerText(), /at the top of "Check"/);
@@ -63,7 +74,8 @@ test("a check corrects what it is sure of, asks about the rest, and keeps the ke
     assert.equal(await page.locator(".ai").count(), 1);
     assert.equal(await page.locator(".ai").isVisible(), false, "what needs no answer is folded away");
     await page.locator("summary", { hasText: "Good to know" }).click();
-    assert.match(await page.locator(".remark").innerText(), /Measure 1, from Claude\s+The words are smudged here\./);
+    assert.match(await page.locator(".remark").first().innerText(), /Measure 1, from Claude\s+The words are smudged here\./);
+    assert.match(await page.locator(".remark").nth(1).innerText(), /Measure 12, from Claude\s+The scanner found notes and rests for only 3 of the 4 quarter notes that the baritone has here/);
 
     await page.locator(".item", { hasText: "Measure 5" }).filter({ hasText: "another one" }).click();
     if (process.env.SHOTS) { await page.waitForSelector(".snippet svg"); await page.screenshot({ path: `${process.env.SHOTS}/suggestion.png` }); }
@@ -102,5 +114,21 @@ test("a key that is refused is explained, and nothing changes", async () => {
   assert.match(said, /key/i);
   assert.ok(!said.includes(KEY));
   assert.equal(await page.locator(".ai").count(), 0);
+  await page.close();
+});
+
+test("a measure that does not add up offers a check of that measure alone", async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  page.setDefaultTimeout(20000);
+  await page.goto(address);
+  await page.setInputFiles("input[type=file]", example);
+  await page.waitForSelector("g.note .degree");
+  await page.click("#tab-check");
+  await page.locator(".item", { hasText: "Measure 12, baritone" }).click();
+  await page.click("text=Ask Claude about this measure");
+  await page.waitForSelector("dialog.ask");
+  assert.deepEqual([await page.inputValue("#claude-measures"), await page.locator("dialog input:checked").getAttribute("value")], ["12", "some"]);
+  assert.match(await page.locator("#claude-measures-cost").innerText(), /^1 measure, about \$0\.\d\d$/);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/one.png` });
   await page.close();
 });

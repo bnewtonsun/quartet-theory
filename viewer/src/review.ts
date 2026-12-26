@@ -80,6 +80,14 @@ export function findItems(score: Score, reading: Reading | null, analysis: Analy
     } else if (issue.noteIds.length) for (const id of issue.noteIds) forNote(id, issue.message);
     else items.set(`notice/${items.size}`, { key: `notice/${items.size}`, kind: "notice", measure, noteIds: [], reasons: [issue.message], candidates: [], settled: edits.some((e) => (e.op === "insert" || e.field === "signs") && isApplied(e) && isPerson(e) && e.at?.measureId === issue.measureId) });
   }
+  // The reader says where a line does not fill its measure. A correction can cause that too.
+  for (const [index, m] of score.measures.entries()) if (!m.pickup) for (const { id: voice, name } of score.voices) {
+    const line = score.notes.filter((n) => n.measure === index && n.voice === voice), key = `${index}/${voice}`;
+    const total = [...new Map(line.map((n) => [n.start, n.length])).values()].reduce((sum, l) => sum + l, 0);
+    if (!total || total === m.expected || items.has(key) || !line.some((n) => edits.some((e) => isApplied(e) && e.noteId === n.id && (e.op === "insert" || e.field === "duration" || e.field === "voice")))) continue;
+    const sung = line.filter((n) => n.pitch).map((n) => n.id), beats = (ticks: number): string => String(Number((ticks / score.ticksPerQuarter).toFixed(2)));
+    items.set(key, { key, kind: "length", measure: index, noteIds: sung, reasons: [`The ${name.toLowerCase()} line has ${beats(total)} beats instead of ${beats(m.expected)} since the corrections, counted in quarter notes.`], candidates: [], settled: sung.every(settled) });
+  }
   for (const s of analysis.suspectNotes) forNote(s.noteId, s.reason, s.suggestedPitch ? [{ field: "pitch", value: s.suggestedPitch, from: "harmony" }] : []);
   const open = openProposals(edits), answers = new Set(edits.filter((e) => e.answers && isApplied(e)).map((e) => e.answers));
   const answered = [...Map.groupBy(edits.filter((e) => e.status === "proposed" && answers.has(nameOf(e))), nameOf)].map(([name, all]) => ({ name, edits: all }));

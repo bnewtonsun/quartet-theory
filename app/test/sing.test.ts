@@ -5,7 +5,7 @@ import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writ
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { strFromU8, unzipSync } from "fflate";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { type Browser, type BrowserContext, chromium, type Page } from "playwright";
 
 const root = new URL("../..", import.meta.url).pathname, home = mkdtempSync(join(tmpdir(), "sing-")), python = process.env.PYTHON ?? "python3";
@@ -238,4 +238,40 @@ test("pages are never taken from an older version, and the app says when singing
     assert.equal((await fetch(`${at}/api/app/stop`, { method: "POST" })).status, 204);
     assert.equal(await ended, 0, "it stops when the start script asks");
   } finally { other.kill(); }
+});
+
+test("lengths that do not add up are named before singing, and an error leads to its measure", { timeout: 120000 }, async () => {
+  const files = unzipSync(readFileSync(example)), corrections = JSON.parse(strFromU8(files["corrections.json"]));
+  corrections.contractVersion = "0.12";
+  corrections.edits = [{ id: "e1", op: "set", noteId: "n16T", field: "duration", before: "1", after: "2", status: "applied", by: { kind: "person" } }];
+  files["corrections.json"] = strToU8(JSON.stringify(corrections));
+  const file = join(home, "long.barbershop");
+  writeFileSync(file, zipSync(files));
+  const page = await opened(file);
+  await page.click("#tab-sing");
+  assert.match(await page.locator(".panel").innerText(), /Measure 5: the notes of the tenor don't add up/);
+  await page.click("text=Fix measure 5");
+  assert.match(await page.locator(".panel").innerText(), /tenor line has 5 beats instead of 4 since the corrections/);
+  for (const id of ["n13T", "n14T", "n15T"]) await page.selectOption(`#len-${id}`, "2/3");
+  await page.selectOption("#len-n16T", "2");
+  await page.click("text=Commit this length");
+  await page.waitForFunction(() => !document.querySelector("#len-n16T"));
+  await page.click("#tab-sing");
+  assert.doesNotMatch(await page.locator(".panel").innerText(), /Measure 5:/);
+  await page.route("**/api/vocals/handoffs?*", (r) => r.fulfill({ status: 422, json: { problem: { code: "not-singable", message: "This song can't be sung yet, because of measure 7 in the lead part.", measureId: "m7" } } }));
+  await page.click("text=Send to Synth");
+  await page.click("text=Go to measure 7");
+  assert.match(await page.locator(".panel").innerText(), /[Mm]easure 7/);
+  assert.equal(await page.locator("#tab-check").getAttribute("aria-selected"), "true");
+  assert.equal(await page.locator("text=Have Claude fix it").count(), 0, "not when the notes are not to blame");
+  await page.unroute("**/api/vocals/handoffs?*");
+  await page.route("**/api/vocals/handoffs?*", (r) => r.fulfill({ status: 422, json: { problem: { code: "not-singable", message: "In measure 12, the baritone has 3 beats instead of 4.", measureId: "m12", cause: "lengths" } } }));
+  for (const [button, sign] of [["Fix it myself", ".lengths"], ["Have Claude fix it", "#claude-measures"]]) {
+    await page.click("#tab-sing");
+    await page.click("text=Send to Synth");
+    await page.locator("button", { hasText: button }).first().click();
+    await page.waitForSelector(sign);
+  }
+  assert.equal(await page.inputValue("#claude-measures"), "12");
+  await page.close();
 });

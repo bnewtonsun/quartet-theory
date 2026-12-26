@@ -18,8 +18,8 @@ export interface Song {
   page(number: number, width: number): Promise<HTMLCanvasElement>;
 }
 
-/** "doubtful" looks only at measures with a note that the reader doubts and nobody has settled. */
-export type Scope = "doubtful" | "all";
+/** "doubtful" looks only at measures with a note that the reader doubts and nobody has settled, or that do not add up. A list names measures by their ids. */
+export type Scope = "doubtful" | "all" | { measures: string[] };
 
 export interface Progress { done: number; total: number; dollars: number }
 
@@ -68,12 +68,12 @@ function doubtful(song: Song, score: Score, now: Corrected): Set<string> {
     else if (issue.measureId && !song.edits.some((e) => e.op === "insert" && isApplied(e) && e.at?.measureId === issue.measureId)) out.add(issue.measureId);
   }
   for (const [id, n] of Object.entries(song.reading.notes)) if (Math.min(n.confidence.pitch, n.confidence.rhythm, n.confidence.voice) < DOUBT) add([id]);
-  return new Set(score.measures.map((m) => m.id).filter((id) => out.has(id)));
+  return new Set(score.measures.filter((m) => out.has(m.id) || song.reading.voices.some((v) => now.misfit(m, v.id)?.kind === "long")).map((m) => m.id));
 }
 
 function plan(song: Song, scope: Scope): Plan {
   const score = readScore(song.xml, song.reading.voices), now = Corrected.of(score, song.edits);
-  const wanted = scope === "all" ? new Set(score.measures.map((m) => m.id)) : doubtful(song, score, now);
+  const wanted = scope === "doubtful" ? doubtful(song, score, now) : new Set(score.measures.map((m) => m.id).filter((id) => scope === "all" || scope.measures.includes(id)));
   const found = regions(score, song.reading, wanted), shown = new Set(found.flatMap((r) => r.places.map((p) => p.measure)));
   return { song, score, now, regions: found, missing: [...wanted].filter((id) => !shown.has(id)), names: new Map(score.measures.map((m) => [m.id, `m${m.number || m.id}`])) };
 }
@@ -91,6 +91,12 @@ export function estimate(song: Song, scope: Scope, model = MODEL): { measures: n
   return { measures: all.reduce((sum, r) => sum + r.places.length, 0), dollars };
 }
 
+/** Such as "4", "3 1/3" or "1/2". */
+const beats = (ticks: number): string => {
+  const whole = Math.floor(ticks / QUARTER), rest = ticks % QUARTER;
+  return [whole || !rest ? String(whole) : "", rest ? inQuarters(rest) : ""].filter(Boolean).join(" ");
+};
+
 const KEYS = { sharps: "F# C# G# D# A# E# B#".split(" "), flats: "Bb Eb Ab Db Gb Cb Fb".split(" ") };
 const keyName = (fifths: number): string => (fifths ? (fifths > 0 ? KEYS.sharps : KEYS.flats).slice(0, Math.abs(fifths)).join(" ") : "no sharps or flats");
 
@@ -102,6 +108,8 @@ export async function check(song: Song, options: Options): Promise<Result> {
   const byName = new Map(score.measures.map((m) => [names.get(m.id)!, m])), singers = song.reading.voices;
   const report: Report = { version: 1, model: claude.model, scope: options.scope, dollars: 0, checked: [], unchecked: [...p.missing], remarks: [] };
   const settled: { doubt: Doubt; verdict: Verdict }[] = [];
+  /** Lines of singers, as "m2/T": those with an open question, and those whose whole line Claude has compared with the page. */
+  const asked = new Set<string>(), compared = new Set<string>();
   const newNames = new Names(score.notes.keys(), song.edits), edits: Edit[] = [];
   for (const id of p.missing) report.remarks.push({ measureId: id, message: "The place of this measure on the page is not known, so Claude could not look at it." });
 
@@ -110,6 +118,14 @@ export async function check(song: Song, options: Options): Promise<Result> {
   const about = (m: Measure): string => `${names.get(m.id)}, meter ${m.meter}${m.full === null ? " (a pickup, so not full)" : ""}, key signature ${keyName(m.fifths)}`;
   const say = (m: Measure, message: string): void => { report.remarks.push({ measureId: m.id, message }); };
 
+  /** Said below a line in the reading, so that Claude knows where to look twice. */
+  function warning(m: Measure, singer: string): string {
+    const off = now.misfit(m, singer);
+    if (!off) return "";
+    return off.kind === "long" ? `(${singer} does not fit: these notes last ${beats(off.ticks)} quarter notes, but the measure has ${beats(off.full)}. At least one length is wrong.)`
+      : `(${singer} may be misread: the program found notes and rests for only ${beats(off.ticks)} of ${beats(off.full)} quarter notes, and a rest was put in where nothing was found.)`;
+  }
+
   async function picture(region: Region): Promise<Question["picture"]> {
     return cut(await song.page(region.page, PAGE_WIDTH), region, names, pictureWidth(region), options.newCanvas);
   }
@@ -117,9 +133,13 @@ export async function check(song: Song, options: Options): Promise<Result> {
   /** First look: the reading beside the page. `left` gets every line that Claude did not simply accept. */
   async function look(region: Region, left: Set<string>): Promise<{ notes: Doubt[]; signs: SignDoubt[] }> {
     const measures = region.places.map((x) => byName.get(names.get(x.measure)!)!);
-    const text = measures.map((m) => [`${about(m)}:`, `signs: ${writeSigns(now.signs.get(m.id)!)}`, ...singers.map((v) => `${v.id}: ${lineOf(m, v.id) ?? "two notes at once, leave this line out"}`)].join("\n")).join("\n\n");
+    const text = measures.map((m) => [`${about(m)}:`, `signs: ${writeSigns(now.signs.get(m.id)!)}`, ...singers.flatMap((v) => {
+      const line = lineOf(m, v.id);
+      return line === null ? [`${v.id}: two notes at once, leave this line out`] : [`${v.id}: ${line}`, warning(m, v.id)].filter(Boolean);
+    })].join("\n")).join("\n\n");
     const { value } = await claude.look({ picture: await picture(region), text: `The program's reading:\n\n${text}` });
-    if (value.other.trim()) say(measures[0], value.other.trim());
+    const other = value.other.trim(), named = [...other.matchAll(/\bm\w+/g)].map(([name]) => byName.get(name)).find((m) => m && measures.includes(m));
+    if (other) say(named ?? measures[0], other.replace(/\bm(?=\d)/g, "measure "));
     const doubts = new Map<string, Doubt>();
     for (const d of value.differences) {
       left.add(`${byName.get(d.measure)?.id}/${d.singer}`);
@@ -154,6 +174,7 @@ export async function check(song: Song, options: Options): Promise<Result> {
     const sung = printed.filter((x) => x.pitch), line = now.line(measure.id, d.singer);
     const same = sung.length === line.length && sung.every((x, i) => x.start === line[i].start && x.length === line[i].length && x.pitch === line[i].pitch && sameWord(line[i].word, x.word)
       && now.isTied(line[i]) === x.tied);
+    if (same) compared.add(`${measure.id}/${d.singer}`);
     return same ? null : { measure, singer: d.singer, now: before!, page: d.printed.trim(), printed, seen };
   }
 
@@ -174,13 +195,40 @@ export async function check(song: Song, options: Options): Promise<Result> {
     }
     const { value, model } = await claude.choose(questions);
     return order.flatMap(({ doubt, page }, i) => {
-      const answer = value.choices.find((c) => c.question === i + 1)?.answer ?? "neither";
-      if (answer !== page && answer !== "neither") return []; // on a closer look, the reading was right
+      const given = value.choices.find((c) => c.question === i + 1)?.answer ?? "neither";
+      // A reading that does not fit in the measure cannot be right, whatever the answer. Then a person has to look.
+      const answer = given !== page && "singer" in doubt && now.misfit(doubt.measure, doubt.singer)?.kind === "long" ? "neither" : given;
+      if (answer !== page && answer !== "neither") { // on a closer look, the reading was right
+        if ("singer" in doubt) compared.add(`${doubt.measure.id}/${doubt.singer}`);
+        return [];
+      }
       const verdict: Verdict = { sure: answer === page, confidence: answer === page ? SURE : SPLIT, reason: doubt.seen, model };
       if (!("singer" in doubt)) return signCorrections(now, doubt.measure.id, doubt.signs, verdict, [...song.edits, ...edits], newNames);
+      if (answer === page) compared.add(`${doubt.measure.id}/${doubt.singer}`);
       settled.push({ doubt, verdict });
-      return corrections(now, doubt.measure.id, doubt.singer, doubt.printed, verdict, [...song.edits, ...edits], newNames);
+      const changes = corrections(now, doubt.measure.id, doubt.singer, doubt.printed, verdict, [...song.edits, ...edits], newNames);
+      if (changes.some((e) => e.status === "proposed")) asked.add(`${doubt.measure.id}/${doubt.singer}`);
+      return changes;
     });
+  }
+
+  /** The singers whose lines do not fill the measure even with the corrections so far, and about whom no question is open. */
+  const misfits = (m: Measure): string[] => singers.map((v) => v.id).filter((v) => {
+    const off = now.misfit(m, v), line = `${m.id}/${v}`;
+    return off && !asked.has(line) && !(off.kind === "short" && compared.has(line)); // Claude saw that the empty part is a printed rest
+  });
+
+  /** Asks once more, for one measure alone, about lines that still do not fill it. */
+  async function again(region: Region): Promise<void> {
+    for (const place of region.places) {
+      const measure = score.measures.find((m) => m.id === place.measure)!, off = misfits(measure).filter((v) => lineOf(measure, v) !== null);
+      if (!off.length || claude.dollars >= options.maxDollars || options.signal?.aborted) continue;
+      const left = Math.max(0, place.left - 0.045), right = Math.min(1, place.right + 0.035), alone: Region = { ...region, area: [left, region.area[1], right - left, region.area[3]], places: [place] };
+      const lines = singers.flatMap((v) => [`${v.id}: ${lineOf(measure, v.id) ?? "two notes at once, leave this line out"}`, off.includes(v.id) ? warning(measure, v.id) : ""]).filter(Boolean);
+      const { value } = await claude.look({ picture: await picture(alone), text: `The program's reading:\n\n${about(measure)}:\n${lines.join("\n")}\n\nThis is a second try, only for ${off.join(" and ")}. Give the whole line as it is printed for ${off.length > 1 ? "each of them" : "this singer"}, even if it matches the reading. Leave out the other singers and the signs.` });
+      const doubts = value.differences.filter((d) => off.includes(d.singer)).map((d) => understand(d, [measure])).filter((d) => d !== null);
+      if (doubts.length) edits.push(...(await settle(alone, { notes: doubts, signs: [] })));
+    }
   }
 
   /** Says of each doubtful note that was left alone that it matches the page. */
@@ -188,9 +236,8 @@ export async function check(song: Song, options: Options): Promise<Result> {
     const out: Edit[] = [];
     for (const { measure } of region.places) for (const { id: singer } of singers) {
       if (left.has(`${measure}/${singer}`)) continue;
-      const line = now.line(measure, singer), full = score.measures.find((m) => m.id === measure)!.full, last = line.at(-1);
-      if (full !== null && last && last.start + last.length > full) continue; // it cannot be right as it is
-      for (const n of line) {
+      if (misfits(score.measures.find((m) => m.id === measure)!).includes(singer)) continue; // it cannot be right as it is
+      for (const n of now.line(measure, singer)) {
         const doubt = song.reading.notes[n.id]?.confidence;
         for (const [field, value, before] of [["pitch", doubt?.pitch, n.pitch!], ["duration", doubt?.rhythm, inQuarters(n.length)], ["voice", doubt?.voice, singer]] as const) {
           if (value === undefined || value >= DOUBT || now.isAgainstPerson({ op: "set", noteId: n.id, field })) continue;
@@ -216,7 +263,10 @@ export async function check(song: Song, options: Options): Promise<Result> {
       underway++;
       try {
         const left = new Set<string>(), doubts = await look(region, left), found = doubts.notes.length + doubts.signs.length ? await settle(region, doubts) : [];
-        edits.push(...found, ...confirm(region, left));
+        edits.push(...found);
+        // The first look counts even if this one fails. What is still wrong then is said at the end.
+        try { await again(region); } catch (error) { stop ??= options.signal?.aborted ? new CheckProblem("You stopped the check.") : stopper(error); }
+        edits.push(...confirm(region, left));
         report.checked.push(...ids);
       } catch (error) {
         report.unchecked.push(...ids);
@@ -238,6 +288,13 @@ export async function check(song: Song, options: Options): Promise<Result> {
   // TypeScript cannot see that the workers set it.
   const ended = stop as CheckProblem | null;
   if (ended && !report.checked.length) throw ended;
+
+  // Nothing that cannot be right is passed over in silence.
+  for (const m of score.measures) if (report.checked.includes(m.id)) for (const v of misfits(m)) {
+    const { kind, ticks, full } = now.misfit(m, v)!;
+    say(m, kind === "long" ? `The ${nameOf(v)}'s notes here last ${beats(ticks)} quarter notes, but the measure has room for ${beats(full)}. Claude could not settle it, so at least one length is still wrong. Compare them with the page.`
+      : `The scanner found notes and rests for only ${beats(ticks)} of the ${beats(full)} quarter notes that the ${nameOf(v)} has here, and Claude could not settle it. Compare the lengths with the page.`);
+  }
 
   const place = new Map(score.measures.map((m, i) => [m.id, i]));
   const byPlace = (a: string | undefined, b: string | undefined): number => (place.get(a ?? "") ?? -1) - (place.get(b ?? "") ?? -1);

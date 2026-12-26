@@ -131,3 +131,48 @@ test("only doubtful measures cost less, and settled ones are left out", () => {
   const settled = song().reading.issues.flatMap((i, k) => i.noteIds.map((noteId, j): Edit => ({ id: `e${k}.${j}`, op: "confirm", noteId, field: "pitch" })));
   assert.ok(estimate(song(settled), "doubtful").measures < some.measures);
 });
+
+/** Makes the tenor's first note in measure 2 a beat longer than the measure allows. */
+const TOO_LONG: Edit[] = [{ id: "e1", op: "set", noteId: /<measure[^>]*id="m2"[^]*?<note id="([^"]+)"/.exec(song().xml)![1], field: "duration", before: "2", after: "3", by: { kind: "ai" } }];
+const CROOKED = /^T: (.*)\n\(T does not fit: these notes last 5 quarter notes, but the measure has 4\./m;
+
+test("a line that lasts too long is pointed out, asked about again, corrected, and checked once more", async () => {
+  let printed = "", looks = 0;
+  await run((asked) => { printed ||= shown(asked, "m2", "T") ?? ""; return NOTHING; });
+  const reply = (sees: number, choose: (page: "A" | "B") => string): Reply => (asked) => {
+    if (asked.kind === "choose") return { choices: [{ question: 1, answer: choose(asked.texts[0].includes(`A: ${printed}`) ? "A" : "B") }] };
+    if (!shown(asked, "m2", "T")) return NOTHING;
+    assert.match(asked.texts[0], CROOKED);
+    return ++looks >= sees ? { differences: [{ measure: "m2", singer: "T", seen: "The first note is shorter.", printed }], other: "" } : NOTHING;
+  };
+  const check2 = async (sees: number, choose: (page: "A" | "B") => string = (page) => page) => {
+    looks = 0;
+    const found = await run(reply(sees, choose), {}, TOO_LONG);
+    return { ...found, set: changes(found.edits).map((e) => [e.field, e.after, e.status]) };
+  };
+  for (const sees of [1, 2]) {
+    const { set, report } = await check2(sees);
+    assert.deepEqual([set, looks, report.remarks], [[["duration", "2", "applied"]], sees, []]);
+  }
+  // Picking the reading that cannot be right settles nothing, so the person is asked.
+  const wrong = await check2(1, (page) => (page === "A" ? "B" : "A"));
+  assert.deepEqual([wrong.set, wrong.report.remarks], [[["duration", "2", "proposed"]], []]);
+  // Never seen: no more than two looks, nothing in the line is confirmed, and the report says so.
+  const never = await check2(9);
+  assert.deepEqual([never.set, looks, never.report.remarks.map((r) => r.measureId)], [[], 2, ["m2"]]);
+  assert.match(never.report.remarks[0].message, /^The tenor's notes here last 5 quarter notes, but the measure has room for 4\./);
+});
+
+test("only the named measures are looked at, and a crooked one always counts as doubtful", async () => {
+  const { report, asked } = await run(() => NOTHING, { scope: { measures: ["m2", "m99"] } });
+  assert.deepEqual([report.checked, asked.length], [["m2"], 1]);
+  const one = estimate(song(), { measures: ["m2"] });
+  assert.ok(one.measures === 1 && one.dollars < estimate(song(), "all").dollars);
+  const settled = song().reading.issues.flatMap((i, k) => i.noteIds.map((noteId, j): Edit => ({ id: `s${k}.${j}`, op: "confirm", noteId, field: "pitch" })));
+  assert.equal(estimate(song([...settled, ...TOO_LONG]), "doubtful").measures, estimate(song(settled), "doubtful").measures + 1);
+});
+
+test("a general remark goes to the measure that it names", async () => {
+  const { report } = await run((asked) => (shown(asked, "m2", "T") ? { differences: [], other: "In m2 there is a fermata." } : NOTHING));
+  assert.deepEqual(report.remarks, [{ measureId: "m2", message: "In measure 2 there is a fermata." }]);
+});

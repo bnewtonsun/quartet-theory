@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.16",
+    "date": null,
+    "title": "Bell chords without gaps, and questions that open at the top",
+    "changes": [
+      "Practice in First pitch now builds the chord as a quartet does: every note rings on while the next singer gets ready and joins, with no gaps in the sound.",
+      "In Check, each question opens at the top, where the page and the note as it is now are shown. Before, the next question could open scrolled down to the alternative. When you go back to the list, it is where you left it.",
+      "The Claude check is now told when the notes of a measure last too long or too short. It looks at such a measure a second time, and if the notes still don't add up, it says so instead of leaving it unmentioned.",
+      "You can have Claude check only the measures you name, such as 81 or 85-87. A measure in Check whose notes don't add up has a button for that. One measure costs a few cents.",
+      "Some songs could not be sung, with an error such as \"T and L and R and B sing 'standing' together at 338 but time it differently\". That happened when one singer had a rest where the others took a breath. It is fixed, and so are two similar faults with short notes and very short gaps between words.",
+      "When a song can't be sung, the app now names the measure and the part in plain words. If the notes there don't add up, one button has Claude fix it, with your own Claude key, and another lets you fix it yourself. If the fault is in the app and not in your song, the message says so.",
+      "The Sing tab names measures where a singer's notes don't add up to a full measure, before you send the song. Fix the lengths yourself there, or have Claude do it. You can also choose a triplet half note there."
+    ]
+  },
+  {
     "version": "0.15",
     "date": "2026-12-25",
     "title": "A comfortable key note, no false breaths, and a number on every measure",

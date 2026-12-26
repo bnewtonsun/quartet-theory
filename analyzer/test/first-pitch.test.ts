@@ -38,7 +38,7 @@ test("a song that starts elsewhere backs up from the first major chord on the ke
 });
 
 test("the way starts where a man in that part hums the key note, not from the nearest one", async () => {
-  // The beginning of "Angels We Have Heard on High": F, with the baritone a fifth above the F in the middle of the bass clef.
+  // A song in F that begins with the baritone a fifth above the F in the middle of the bass clef.
   const f = await find(["F4 A3 C4 F3", "E4 A3 C4 C3", "F4 C4 A3 F3"], -1, { tonic: "F", mode: "major" });
   assert.deepEqual(["T", "L", "R", "B"].map((v) => way(f, v)), ["the same note same: do", "a major third up: do re mi", "a perfect fifth up: do re mi fa sol", "the same note same: do"]);
   assert.equal(way(f, "R", 1), "a perfect fourth down: do ti la sol", "the other octave can still be chosen");

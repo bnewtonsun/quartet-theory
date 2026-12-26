@@ -65,9 +65,22 @@ class Pace:
 class Problem(Exception):
     """A request that is refused, with a sentence for the person."""
 
-    def __init__(self, status, code, message):
+    def __init__(self, status, code, message, **more):
         super().__init__(message)
-        self.status, self.code = status, code
+        self.status, self.code, self.more = status, code, more
+
+
+def not_singable(problems):
+    """What to do about a song that breaks the rules, in words. The problems themselves are for the log."""
+    at = next((p for p in problems if p.lengths), None) or next((p for p in problems if p.number), None)
+    if not at: return Problem(422, "not-singable", "This song could not be prepared for singing, and the app can't tell which measure is the reason. Settle the places that are marked under Check, then try again.")
+    if at.lengths:
+        beats = lambda x: f"{float(x):.2f}".rstrip("0").rstrip(".")
+        what = " and ".join(f"the {NAMES.get(voice, voice).lower()} has {beats(total)} beats instead of {beats(full)}" for voice, total, full in at.lengths)
+        return Problem(422, "not-singable", f"This song can't be sung yet. In measure {at.number}, {what}, counted in quarter notes. The scanner probably misread a length.", measureId=at.measure, cause="lengths")
+    part = f" of the {NAMES[at.voice].lower()}" if at.voice in NAMES else ""
+    return Problem(422, "not-singable", f"This song can't be sung, because the app could not prepare measure {at.number}{part}. The note lengths there add up, so this is most likely a fault in the app and not in your song. "
+                   "Claude can't fix that from here. An update of the app has to.", measureId=at.measure, cause="app")
 
 
 def show(path):
@@ -334,7 +347,7 @@ class Vocals:
                 raise Problem(422, "not-singable", "This song could not be prepared for singing. Check the notes that are marked as doubtful, then try again.")
             if problems:
                 print("\n".join(problems), file=sys.stderr)
-                raise Problem(422, "not-singable", f"This song could not be prepared for singing. {problems[0]}")
+                raise not_singable(problems)
             data = (work / "song.json").read_bytes()
             song = json.loads(data)
             with self.lock:
