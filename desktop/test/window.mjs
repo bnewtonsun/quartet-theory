@@ -215,7 +215,8 @@ try {
     await pause(8000);
     step(`the link for reviews answered ${answer}, and ${screen("front").program} is in front`);
     picture("the link for reviews");
-    execFileSync("powershell", ["-Command", "Get-Process WinStore.App -ErrorAction SilentlyContinue | Stop-Process"]);
+    // Without a Store, Windows asks which program should open the link.
+    for (const name of ["WinStore.App.exe", "OpenWith.exe"]) if (running(name)) execFileSync("taskkill", ["/F", "/IM", name]);
   }
 
   await page.evaluate(() => localStorage.setItem("barbershop.trial", "kept"));
