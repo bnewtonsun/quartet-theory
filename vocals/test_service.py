@@ -286,6 +286,54 @@ def test_the_app_writes_the_project_with_the_chosen_voices(studio):
     assert len(list(path.parent.iterdir())) == 2, "a project that nobody changed is simply replaced"
 
 
+def from_an_older_version(v):
+    """Makes the kept song file one that an older version of the app wrote: with other sounds. Returns the service after the update, and the song file as it should be."""
+    path = v.private / "song.json"
+    right, old = path.read_bytes(), json.loads(path.read_text(encoding="utf-8"))
+    for p in old["parts"]:
+        for n in p["notes"]:
+            if n.get("phonemes"): n["phonemes"] = [dict(symbol="d"), dict(symbol="iy")]
+    for place in (path, v.home / "song.json"): place.write_text(json.dumps(old), encoding="utf-8")
+    kept = json.loads((v.private / "handoff.json").read_text(encoding="utf-8"))
+    (v.private / "handoff.json").write_text(json.dumps({**kept, "contractVersion": "0.18", "code": vocals_service.song_code(path.read_bytes())}), encoding="utf-8")
+    return vocals_service.Vocals(v.home, v.find_studio, v.opener, pause=3600, installed_voices=lambda: [], remembered=lambda: [], own_voices=lambda: []), right
+
+
+def test_a_song_that_an_older_version_prepared_is_sung_by_the_rules_of_this_one(studio, monkeypatch):
+    sent = send(studio)
+    ask(studio, "POST", "/voices/project", json.dumps(SAVED).encode())
+    ask(studio, "POST", "/voices", b'{"R": "Liam"}')
+    again, right = from_an_older_version(studio)
+    sung = []
+    monkeypatch.setattr(vocals_service, "plugin_ready", lambda: True)
+    monkeypatch.setattr(vocals_service, "sing_all", lambda project, *_: sung.append(project) or ({}, {}))
+    ask(again, "POST", f"/handoffs/{sent['id']}/sing")
+    for _ in range(100):
+        if sung: break
+        time.sleep(.05)
+    assert (again.private / "song.json").read_bytes() == right == (again.home / "song.json").read_bytes()
+    assert '"d iy"' not in json.dumps(sung[0]) and again.handoff["code"] == vocals_service.song_code(right)
+    assert ask(again, "GET", "")["handoff"]["id"] == sent["id"], "the page still finds it"
+
+
+def test_a_project_from_an_older_version_is_written_anew_unless_changed_by_hand(studio):
+    send(studio)
+    ask(studio, "POST", "/voices/project", json.dumps(SAVED).encode())
+    ask(studio, "POST", "/voices", b'{"R": "Liam"}')
+    again, right = from_an_older_version(studio)
+    renew, again.renew = again.renew, lambda h: None
+    ask(again, "POST", "/open/song")
+    path = studio.home / "Songs/Aura Lee.svp"
+    assert '"d iy"' in path.read_text(encoding="utf-8")
+    again.renew = renew
+    ask(again, "POST", "/open/song")
+    assert '"d iy"' not in path.read_text(encoding="utf-8") and len(list(path.parent.iterdir())) == 1
+    path.write_text("{}")
+    again, right = from_an_older_version(again)
+    ask(again, "POST", "/open/song")
+    assert path.read_text() == "{}"
+
+
 def test_voices_are_found_in_projects_that_are_there_already(studio):
     studio.set_up()
     (studio.home / "Songs").mkdir()

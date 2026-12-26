@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.22",
+    "date": "2026-12-26",
+    "title": "Singing always follows the newest rules",
+    "changes": [
+      "“Find free barbershop music” on the start screen is a button now, so it is easier to see.",
+      "Singing: \"Sing it again\" now prepares the song anew each time. Before, a song that an older version of the app had prepared kept its old words and sounds after an update, for example \"dee\" for \"d\" and \"doom\" for \"dm\".",
+      "Singing: when you changed notes after a song was prepared, the plugin now sings your changes. Before, it sang the notes from before the change until you sent the song again."
+    ]
+  },
+  {
     "version": "0.21",
     "date": "2026-12-26",
     "title": "A user guide, and more about this app",

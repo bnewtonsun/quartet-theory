@@ -351,6 +351,38 @@ export class Singer {
     return s?.state === "mixing" ? "the four parts are sung and are being mixed" : "getting ready";
   }
 
+  /** Sends the song as it is now, in place of what was sent before. */
+  private async sendAgain(song: Song): Promise<void> {
+    const turn = ++this.turn;
+    cancel(this.timer);
+    const project = await this.host.pack(song.bpm), sent = await this.service.send(project, { title: song.title });
+    if (turn !== this.turn) throw problem("Another song was opened, so this one was not sung.");
+    [this.song, this.mine, this.added, this.offered, this.stale, this.lost] = [song, sent, 0, false, false, false];
+  }
+
+  /** The button that lets the plugin sing. Notes that were changed since the song was sent are sung as they are now. */
+  private async singNow(): Promise<void> {
+    if (this.busy) return;
+    if (this.stale) {
+      const before = this.turn;
+      this.busy = "Preparing the song.";
+      this.host.changed();
+      try {
+        const song = await this.host.song();
+        if (before !== this.turn) return;
+        if (song) await this.sendAgain(song);
+      } finally {
+        this.busy = "";
+        this.host.changed();
+        if (this.mine) this.later(this.turn);
+      }
+    }
+    const turn = this.turn, now = await this.service.sing(this.mine!.id);
+    if (turn !== this.turn) return;
+    this.mine = now;
+    this.host.changed();
+  }
+
   /** Has the plugin sing the open song and puts the singing into it. `voices` holds names for some singers. Gives what the person should know. */
   async singAll(voices: Record<string, string>): Promise<string[]> {
     if (!this.about || !this.shown) throw problem(this.status || "Synthesizer V is not available here, so the app can't sing.");
@@ -362,14 +394,8 @@ export class Singer {
     if (!song) throw problem("No song is open.");
     const { chosen, known } = this.about.voices, silent = this.host.singers().filter((v) => !chosen[v]);
     if (silent.length) throw problem(`No voice is chosen yet for ${silent.map((v) => this.host.nameOf(v)).join(", ")}. ${known.length ? `The app knows these voices: ${known.join(", ")}. Ask the person which to use.` : "The person can add voices in the Sing tab."}`);
-    if (!this.mine || this.mine.scoreSha256 !== song.scoreSha256) {
-      const turn = ++this.turn, project = await this.host.pack(song.bpm);
-      cancel(this.timer);
-      const sent = await this.service.send(project, { title: song.title });
-      if (turn !== this.turn) throw problem("Another song was opened, so this one was not sung.");
-      [this.song, this.mine, this.added, this.offered, this.stale, this.lost] = [song, sent, 0, false, false, false];
-    }
-    const mine = this.mine, turn = this.turn, before = this.added;
+    if (!this.mine || this.mine.scoreSha256 !== song.scoreSha256) await this.sendAgain(song);
+    const mine = this.mine!, turn = this.turn, before = this.added;
     this.mine = await this.service.sing(mine.id);
     this.host.changed();
     this.later(turn);
@@ -516,7 +542,7 @@ export class Singer {
         say(`${s.voices.filter((x) => sung.shares[x] === 100).length} of ${s.voices.length} parts are finished. You can go on using the app.`),
         h("div", { class: "singers" }, ...s.voices.map((x) => h("label", {}, h("span", {}, this.host.nameOf(x)), h("progress", { max: 100, value: sung.shares[x] ?? 0 })))), h("button", { class: "small", onclick: act(() => this.service.stop(s.id)) }, "Stop")] : [
         ...(sung ? [h("p", { class: "doubt" }, `${sung.problem} You can try again, or choose the Synthesizer V program under Settings.`)] : []),
-        h("button", { class: all ? "small" : "strong", disabled: !ready, onclick: act(() => this.service.sing(s.id)) }, all || sung ? "Sing it again" : "Sing this song")])),
+        h("button", { class: all ? "small" : "strong", disabled: !ready, onclick: () => void this.host.attempt(() => this.singNow()) }, all || sung ? "Sing it again" : "Sing this song")])),
     ];
     const withScript = (): HTMLElement[] => [
       ...(v.script === "ready" ? [] : [v.found
@@ -531,7 +557,7 @@ export class Singer {
       h("h2", {}, "Sing this song with Synthesizer V"),
       h("p", { class: s.state === "failed" ? "doubt" : "sum good", role: "status" }, status, s.state === "failed" && h("span", { class: "why" }, `${s.problem?.message ?? ""} ${alone ? "Let the plugin sing it again, or choose the Synthesizer V program under Settings." : "Export again, and the app will pick up the new files."}`)),
       this.offered && h("button", { class: "strong", onclick: () => void this.host.attempt(async () => { await this.bring(this.turn); this.host.changed(); }) }, "Add the singing to this song"),
-      this.stale && h("p", { class: "doubt" }, "You changed the song after sending it. Send it again when you want the singing to match."),
+      this.stale && h("p", { class: "doubt" }, alone ? "You changed the song after it was prepared. Let the plugin sing it to hear your changes." : "You changed the song after sending it. Send it again when you want the singing to match."),
       h("ol", { class: "steps" },
         ...(alone ? withPlugin() : writes ? withProject() : withScript()),
         step(this.made?.state === "done" && !this.older, "Make the learning tracks", ...this.learning()),

@@ -290,7 +290,9 @@ class Vocals:
         chosen = self.cast(h)
         path, made = self.home / "Songs" / f"{safe(h['title'])}.svp", h.get("project") or {}
         key = [h["id"], {v: voice["name"] for v, voice in chosen.items()}]
-        if path.exists() and made.get("key") == key: return path
+        if path.exists() and made.get("key") == key and digest(path) != self.voices.get("written", {}).get(path.name): return path  # changed by hand
+        self.renew(h)
+        if path.exists() and (h.get("project") or {}).get("key") == key: return path
         project = write_project(read_json(self.private / "song.json"), chosen, self.exports, safe(h["title"]))
         path.parent.mkdir(parents=True, exist_ok=True)
         draft = path.with_suffix(".part")
@@ -340,6 +342,39 @@ class Vocals:
         # Synthesizer V may have run an older song file, or the script from before receipts, so tracks also count as an arrival.
         return out | dict(received=receipt.get("code") == h["code"] or bool(h.get("project")) or h["state"] in ("mixing", "done"))
 
+    def prepare(self, work):
+        """Builds the song file from the project in the folder `work`. Returns its bytes and the remarks."""
+        try: problems, report = build(work / "project.barbershop", work / "song.json")
+        except (Exception, SystemExit):
+            traceback.print_exc()
+            raise Problem(422, "not-singable", "This song could not be prepared for singing. Check the notes that are marked as doubtful, then try again.")
+        if problems:
+            print("\n".join(problems), file=sys.stderr)
+            raise not_singable(problems)
+        return (work / "song.json").read_bytes(), [f"{REMARKS.get(what) or what[0].upper() + what[1:]}: {', '.join(items)}." for what, items in report.items()]
+
+    def hand_over(self, data):
+        """Puts the song file where the script looks for it."""
+        (self.home / "song.part").write_bytes(data)
+        replace(self.home / "song.part", self.home / "song.json")
+
+    def renew(self, h):
+        """Builds the song file of the song that was sent once more. The one that is kept can come from an older version of the app, with
+        other rules for words and sounds, because a song stays sent when the app is closed and updated."""
+        if not (self.private / "project.barbershop").exists(): return
+        work = self.private / f"new-{secrets.token_hex(4)}"
+        work.mkdir(parents=True)
+        try:
+            shutil.copyfile(self.private / "project.barbershop", work / "project.barbershop")
+            data, remarks = self.prepare(work)
+            if data == (self.private / "song.json").read_bytes(): return
+            replace(work / "song.json", self.private / "song.json")
+            h.update(code=song_code(data), remarks=remarks)
+            for old in ("doubts", "project"): h.pop(old, None)
+            self.keep()
+            self.hand_over(data)
+        finally: shutil.rmtree(work, ignore_errors=True)
+
     def send(self, project, title):
         """`project` is a file that this may move away."""
         self.set_up()
@@ -347,24 +382,15 @@ class Vocals:
         work.mkdir(parents=True)
         try:
             os.replace(project, work / "project.barbershop")
-            try: problems, report = build(work / "project.barbershop", work / "song.json")
-            except (Exception, SystemExit):
-                traceback.print_exc()
-                raise Problem(422, "not-singable", "This song could not be prepared for singing. Check the notes that are marked as doubtful, then try again.")
-            if problems:
-                print("\n".join(problems), file=sys.stderr)
-                raise not_singable(problems)
-            data = (work / "song.json").read_bytes()
+            data, remarks = self.prepare(work)
             song = json.loads(data)
             with self.lock:
                 for name in ("project.barbershop", "song.json"): replace(work / name, self.private / name)
                 for old in self.private.glob("tracks-*"): shutil.rmtree(old, ignore_errors=True)
                 self.handoff = dict(contractVersion=CONTRACT, id=secrets.token_urlsafe(16), title=title, scoreSha256=song["scoreSha256"], state="waiting",
-                                    voices=[p["voice"] for p in song["parts"]], found=[], revision=0, sent=time.time(), code=song_code(data), tried=None,
-                                    remarks=[f"{REMARKS.get(what) or what[0].upper() + what[1:]}: {', '.join(items)}." for what, items in report.items()])
+                                    voices=[p["voice"] for p in song["parts"]], found=[], revision=0, sent=time.time(), code=song_code(data), tried=None, remarks=remarks)
                 self.keep()
-                (self.home / "song.part").write_bytes(data)
-                replace(self.home / "song.part", self.home / "song.json")
+                self.hand_over(data)
                 return self.public()
         finally: shutil.rmtree(work, ignore_errors=True)
 
@@ -375,7 +401,9 @@ class Vocals:
         with self.lock:
             if (h.get("singing") or {}).get("state") == "singing": raise Problem(409, "busy", "This song is being sung already.")
             if self.studio()["problem"] or not plugin_ready(): raise Problem(422, "no-plugin", "The plugin of Synthesizer V Studio 2 was not found on this computer. Install it with the installer of Synthesizer V.")
-            project = write_project(read_json(self.private / "song.json"), self.cast(h), self.exports, safe(h["title"]))
+            voices = self.cast(h)
+            self.renew(h)
+            project = write_project(read_json(self.private / "song.json"), voices, self.exports, safe(h["title"]))
             mine = h["singing"] = dict(state="singing")
             h.pop("problem", None)
             self.paces = {v: Pace(self.private / "pace-side-by-side.json", song_length(project)) for v in h["voices"]}

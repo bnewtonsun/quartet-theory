@@ -1,7 +1,7 @@
 /** Sends a song to the real vocals service, sings it with a stand-in for Synthesizer V, and plays what comes back. */
 import assert from "node:assert/strict";
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
@@ -179,6 +179,8 @@ test("the app writes the project itself once it knows the voices", { timeout: 18
   await page.waitForSelector(".steps button:enabled:has-text('Open in Synthesizer V')");
   if (process.env.KEEP) await page.screenshot({ path: join(process.env.KEEP, "voices.png") });
   await page.click(".steps >> text=Open in Synthesizer V");
+  const songs = join(home, "Barbershop/Songs"), written = (): boolean => existsSync(songs) && readdirSync(songs).some((f) => f.endsWith(".svp"));
+  for (let i = 0; i < 100 && !written(); i++) await page.waitForTimeout(100);
   await page.waitForFunction(() => document.querySelectorAll(".ticked").length >= 2);
   studio("render", "TLRB");
   await page.waitForFunction(() => (document.getElementById("instrument") as HTMLSelectElement).value === "tracks", undefined, { timeout: 90000 });
@@ -236,6 +238,19 @@ test("the plugin sings by itself", { timeout: 300000, skip: !(process.env.SINGIN
   if (process.env.KEEP) await page.screenshot({ path: join(process.env.KEEP, "singing.png") });
   await page.waitForFunction(() => (document.getElementById("instrument") as HTMLSelectElement).value === "tracks", undefined, { timeout: 200000 });
   assert.equal(await page.locator("#tempo").inputValue(), "160");
+  // What is changed now is sung as it is on the page, without sending the song by hand.
+  const before = JSON.parse(readFileSync(join(home, "Barbershop/song.json"), "utf8")).scoreSha256;
+  await page.click("#tab-chord");
+  await page.locator("g.syl").first().click();
+  if (process.env.KEEP) await page.screenshot({ path: join(process.env.KEEP, "words.png") });
+  await page.locator(".words input:focus").fill("Oh");
+  await page.click("text=Commit these words");
+  await page.click("#tab-sing");
+  await page.waitForSelector("text=Let the plugin sing it to hear your changes");
+  await page.click(".steps >> text=/^Sing (it again|this song)$/");
+  await page.waitForSelector(".steps progress");
+  assert.notEqual(JSON.parse(readFileSync(join(home, "Barbershop/song.json"), "utf8")).scoreSha256, before);
+  await page.click(".steps >> text=Stop");
   await page.close();
   assert.deepEqual(problems, []);
 });

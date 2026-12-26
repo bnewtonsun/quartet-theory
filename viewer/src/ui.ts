@@ -1930,7 +1930,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   picture.innerHTML = circleSvg({ keys: [{ tonic: "F", mode: "major", fifthsFromC: -1 }], chords: falling } as Analysis, falling[3], null);
   welcome.append(
     h("div", { class: "intro" }, h("h2", {}, "See and hear every chord"), h("p", {}, "Open a song to see its chords named, hear how each one is built, and follow the harmony around the circle of fifths."),
-      h("div", { class: "row" }, h("button", { class: "strong", onclick: () => picker.click() }, "Open a song"), h("a", { href: FREE_MUSIC, target: "_blank", rel: "noopener" }, "Find free barbershop music")),
+      h("div", { class: "row" }, h("button", { class: "strong", onclick: () => picker.click() }, "Open a song"), h("a", { class: "plain", href: FREE_MUSIC, target: "_blank", rel: "noopener" }, "Find free barbershop music")),
       h("p", { class: "hint" }, `Opens ${services.readPages ? "PDFs, scanned pages, " : ""}saved projects and MusicXML. You can also drop files here.`), welcomeChoice, version), picture,
   );
   root.addEventListener("dragover", (e) => { e.preventDefault(); root.classList.add("dropping"); });
