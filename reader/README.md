@@ -5,16 +5,22 @@ Turns a barbershop PDF or page image into the four singers' notes, lyrics and pa
 1. `read.py` draws each page 1,700 pixels wide.
 2. `homr_page.py` runs [homr](https://github.com/liebharc/homr) (AGPL-3.0) and keeps how sure it was of each symbol. Each page is read twice, once slightly blurred, because some scans leave specks in solid noteheads.
 3. `scan.py` gives each note to a singer, and `locate.py` finds its exact notehead on the page.
-4. `agree.py` compares the two readings. A line that fills its measure beats one that does not. Anything still disputed is reported.
-5. `words.py` reads the words, from the PDF's own text when it has any. `lyrics.py` puts each syllable under its note, looks on the page for hyphens that the text recognition missed, and sorts the title, credits and copyright.
-6. `verses.py` compares the words with the repeats.
-7. `score.py` checks that every measure adds up and writes the files in `contract/`.
+4. `timing.py` corrects the lengths in a line that does not fill its measure, from where its notes stand compared with the lines that do.
+5. `agree.py` compares the two readings. A line that fills its measure beats one that does not. Anything still disputed is reported.
+6. `words.py` reads the words, from the PDF's own text when it has any. `lyrics.py` puts each syllable under its note, looks on the page for hyphens that the text recognition missed, and sorts the title, credits and copyright.
+7. `slurs.py` finds the slurs.
+8. `verses.py` compares the words with the repeats.
+9. `score.py` checks that every measure adds up and writes the files in `contract/`.
 
 Repeats, numbered endings, fermatas, breath marks, caesuras and double bars are kept when homr finds them.
 
 **Order, tempo and loudness.** homr does not see segno and coda signs, so `signs.py` looks for their shapes, as seven free music fonts draw them (`shapes/`, SIL Open Font License). It also finds slides, as slanted lines between two notes. "D.S. al Coda", "rit." and other words that nobody sings come from the text. Loudness marks, accents, staccato dots and grace notes come from homr, and count only when both readings of the page have them. Hairpins are found by their two straight lines, also when the end of a line cuts them in two. A straight slide of one step hides among the staff lines, so the reader follows its path between them. Not found: hairpins that touch a note or a word, the last bit of one that goes on over the end of a line by less than three staff spaces, and wavy lines printed beside the notes instead of between them. A jump whose goal was not found is reported.
 
  Sharps, flats and naturals are written where the pitches need them, so courtesy accidentals on the page are not kept.
+
+**Lengths.** homr often gives one singer a triplet that belongs to the other one on the staff. Notes that sound together are printed one above the other, so `timing.py` tries the lengths that the noteheads allow and takes the cheapest set that fills the measure and fits the places of the other singers' notes. A solid notehead stays solid. If two sets fit equally well, nothing changes. A line that still does not add up is reported.
+
+**Slurs.** homr sees one curve at a note, so it loses a slur over a tie. A PDF from an engraving program holds each curve as a shape with exact ends, and `slurs.py` uses those for slurs and ties. In a picture it follows thin bent strokes, and adds the slurs that homr saw in both readings. Some slurs on scans are still missed, mostly where staff lines run through them, and a watermark can add a false one.
 
 **Words run together and syllables left out.** Text recognition sometimes reads "the plains" as "theplains". A piece over two notes that is no English word, but falls into two, is cut. `wordlist/` holds the words, from [SCOWL](http://wordlist.aspell.net/) (its license is beside them). When a note between two syllables has none, and something is printed there, that place alone is read again: this finds the "y" of "ver-y" and the "in" of "rob-in".
 

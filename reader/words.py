@@ -31,6 +31,7 @@ def from_image(image):
     r = _engine(image, return_word_box=True)
     out = []
     for i, words in enumerate(r.word_results or []):
+        if not words or not isinstance(words[0], (tuple, list)): continue  # RapidOCR's sign for a line in which it read nothing
         for text, conf, box in words:
             xs, ys = [p[0] for p in box], [p[1] for p in box]
             out.append(Word(text, min(xs), min(ys), max(xs), max(ys), float(conf), i))

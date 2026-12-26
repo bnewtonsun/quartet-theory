@@ -10,7 +10,10 @@
       "You can have Claude check only the measures you name, such as 81 or 85-87. A measure in Check whose notes don't add up has a button for that. One measure costs a few cents.",
       "Some songs could not be sung, with an error such as \"T and L and R and B sing 'standing' together at 338 but time it differently\". That happened when one singer had a rest where the others took a breath. It is fixed, and so are two similar faults with short notes and very short gaps between words.",
       "When a song can't be sung, the app now names the measure and the part in plain words. If the notes there don't add up, one button has Claude fix it, with your own Claude key, and another lets you fix it yourself. If the fault is in the app and not in your song, the message says so.",
-      "The Sing tab names measures where a singer's notes don't add up to a full measure, before you send the song. Fix the lengths yourself there, or have Claude do it. You can also choose a triplet half note there."
+      "The Sing tab names measures where a singer's notes don't add up to a full measure, before you send the song. Fix the lengths yourself there, or have Claude do it. You can also choose a triplet half note there.",
+      "The reader keeps slurs, also a long one over a short one or over a tie. Before, it kept only ties. In a PDF that comes from a music program it takes them from the drawing itself. In a scan it finds most of them. To get them in a song you already have, open its PDF again.",
+      "The reader makes fewer mistakes in the lengths of notes. When a singer's notes don't fill the measure, it compares where they stand with the other three parts. That puts right, for example, a triplet that was given to the wrong singer.",
+      "Reading a PDF could stop with an error on a page where the text recognition found an empty line of words. It now goes on."
     ]
   },
   {

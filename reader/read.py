@@ -5,13 +5,13 @@ import cv2
 import numpy as np
 import pypdfium2 as pdfium
 
-import agree, locate, lyrics, scan, signs, verses, words
+import agree, locate, lyrics, scan, signs, slurs, timing, verses, words
 from homr_page import download_models, read_page
 from score import Score, finish, write
 
 WIDTH = 1700  # pixels; about 200 dots per inch on letter paper
 BLUR = 1.6  # pixels
-NAME, VERSION = "barbershop reader (homr 1.0.0)", "0.5"
+NAME, VERSION = "barbershop reader (homr 1.0.0)", "0.6"
 
 
 class CannotRead(Exception):
@@ -33,11 +33,11 @@ def open_pdf(path):
 
 
 def pages_of(path):
-    """(number of pages, pages one at a time). Each page is (image, its words when the PDF holds them as text, scanned)."""
+    """(number of pages, pages one at a time). Each page is (image, its words and curves when the PDF holds them as such, scanned)."""
     if pathlib.Path(path).suffix.lower() != ".pdf":
         img = cv2.imread(str(path))
         if img is None: raise CannotRead("damaged", "This picture is damaged and cannot be opened.")
-        return 1, iter([(cv2.resize(img, (WIDTH, round(img.shape[0] * WIDTH / img.shape[1])), interpolation=cv2.INTER_AREA), None, True)])
+        return 1, iter([(cv2.resize(img, (WIDTH, round(img.shape[0] * WIDTH / img.shape[1])), interpolation=cv2.INTER_AREA), None, None, True)])
     pdf = open_pdf(path)
     return len(pdf), (draw(page) for page in pdf)
 
@@ -51,20 +51,23 @@ def draw(page):
         a, b, c, d = o.get_bounds()
         area += (c - a) * (d - b)
     scanned = area > .4 * page.get_width() * page.get_height()
-    return img, None if scanned else words.from_pdf(page, scale), scanned
+    if scanned: return img, None, None, True
+    return img, words.from_pdf(page, scale), slurs.from_pdf(page, scale), False
 
 
 def page_bars(xmls, number, size, before, issues):
     """(staves, bars) of one page from its readings."""
-    readings, layouts = [], []
+    readings, layouts, spots = [], [], []
     for xml in filter(None, xmls):
         bars = scan.bars_from_homr(xml, number, before)
         staves, heads, systems = scan.layout_of(xml)
         locate.locate(bars, staves, heads, size, systems)
         readings.append(bars)
         layouts.append(staves)
+        spots.append((heads, systems))
     if not readings: return [], []
     agree.settle_meter(readings, before)
+    for bars, staves, (heads, systems) in zip(readings, layouts, spots): timing.repair(bars, staves, heads, systems)
     if len(readings) == 1: return layouts[0], readings[0]
     return layouts[0], agree.combine(*readings, issues)
 
@@ -72,11 +75,11 @@ def page_bars(xmls, number, size, before, issues):
 def read(path, progress=lambda page, count: None):
     """Returns (score, kind of source, number of pages). Calls `progress` as each page starts."""
     count, pages = pages_of(path)
-    bars, texts, issues, state, any_scan = [], [], [], {}, False
+    bars, texts, issues, state, open_curves, any_scan = [], [], [], {}, {}, False
     times = [None, None]  # the meters in force, for each of the two readings
     download_models()
     with tempfile.TemporaryDirectory() as tmp:
-        for i, (img, found, scanned) in enumerate(pages, 1):
+        for i, (img, found, curves, scanned) in enumerate(pages, 1):
             progress(i, count)
             any_scan |= scanned
             both = []
@@ -97,6 +100,7 @@ def read(path, progress=lambda page, count: None):
                 signs.hairpins(img, staves, mine, i)
                 signs.slides(img, mine, staves)
                 signs.breaths(img, mine, staves)
+                slurs.join(curves, img, found, mine, staves, open_curves)
                 spoken = lyrics.marks(found, staves, mine, i)
                 found = lyrics.attach([w for w in found if w not in spoken], staves, mine, i, state, img, None if own else words.from_image) + spoken
                 bars += mine

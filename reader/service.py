@@ -6,7 +6,7 @@ It also serves the app's web pages, so that the app and the reader share one add
 import argparse, http.client, http.server, json, os, pathlib, queue, secrets, shutil, subprocess, sys, threading, time, urllib.parse, webbrowser
 
 HERE = pathlib.Path(__file__).resolve().parent
-CONTRACT, NAME, VERSION = "0.4", "barbershop reader (homr 1.0.0)", "0.5"  # the same as in score.py and read.py, which take long to load
+CONTRACT, NAME, VERSION = "0.4", "barbershop reader (homr 1.0.0)", "0.6"  # the same as in score.py and read.py, which take long to load
 ACCEPTS = {"application/pdf": (".pdf", b"%PDF"), "image/png": (".png", b"\x89PNG"), "image/jpeg": (".jpg", b"\xff\xd8")}
 MAX_MEGABYTES = 50
 MAX_WAITING = 5

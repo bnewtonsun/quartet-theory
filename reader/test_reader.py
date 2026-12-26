@@ -8,9 +8,9 @@ import pytest
 HERE = pathlib.Path(__file__).parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "contract")]
 
-import agree, locate, lyrics, scan, validate, verses
+import agree, locate, lyrics, scan, slurs, timing, validate, verses, words
 from kit import compare, engrave, songs
-from score import Bar, Note, Score, Text, finish, musicxml, write
+from score import Bar, Note, Score, Text, finish, musicxml, slur_ends, write
 from words import Word
 
 CHORD = dict(T=("C", 0, 4), L=("A", 0, 3), R=("F", 0, 3), B=("F", 0, 2))
@@ -354,3 +354,118 @@ def test_false_gaps_are_closed_only_when_the_line_fills_its_measure():
     b, short = bar(late), bar(lambda b: (late(b), setattr(b.line("B")[0], "dur", F(1))))
     scan.close_gaps([b, short])
     assert [n.start for n in b.line("B")] == [0, 2] and [n.start for n in short.line("B")] == [0, F(5, 2)]
+
+
+ON_PAGE = [[(0, 100, 140), (900, 100, 140)], [(0, 240, 280), (900, 240, 280)]]  # the two staves, 10 pixels between lines
+LOW = dict(T=("A", 0, 3), L=("F", 0, 3), R=("C", 0, 3), B=("F", 0, 2))
+
+
+def printed(**rows):
+    """One measure of 4/4 and its noteheads. Each row is one singer's [(place on the page, length as read, pitch or None)]."""
+    notes, heads = [], []
+    for v, row in rows.items():
+        t, which = F(0), 0 if v in "TL" else 1
+        for x, length, *pitch in row:
+            n = Note(v, t, F(length), pitch[0] if pitch else LOW[v], x=float(x))
+            n.located, n.raw = True, dict(slur=False, xy=(x + 6, 0))
+            notes.append(n)
+            if n.pitch:
+                n.y = locate.height(n, ON_PAGE[which], which, x)
+                heads.append((float(x), n.y))
+            t += F(length)
+    return Bar(0, (4, 4), notes), heads
+
+
+def lengths(b, v): return [n.dur for n in b.line(v)]
+
+
+THIRD = F(2, 3)
+IN_THREES = [(100, 1), (170, THIRD), (220, THIRD), (270, THIRD), (330, 1)]
+
+
+def test_a_line_that_does_not_add_up_takes_its_lengths_from_the_notes_above_and_below():
+    misread = [(100, 1), (170, 1), (220, THIRD), (270, THIRD), (330, 1)]
+    b, heads = printed(T=misread, L=IN_THREES, R=misread, B=IN_THREES)
+    timing.repair([b], ON_PAGE, heads, [0])
+    for v in "TR":
+        assert lengths(b, v) == [length for _, length in IN_THREES]
+        assert [n.start for n in b.line(v)] == [n.start for n in b.line("L")]
+
+
+def test_a_triplet_of_the_other_singer_is_not_shared():
+    b, heads = printed(T=[(100, 1), (200, 1), (300, F(1, 3)), (350, F(1, 3)), (400, 1)], L=[(100, 1), (200, 1), (300, F(1, 3)), (333, F(1, 3)), (367, F(1, 3)), (400, 1)],
+                       R=[(100, 1), (200, 1), (300, F(1, 2)), (350, F(1, 2)), (400, 1)], B=[(100, 4)])
+    timing.repair([b], ON_PAGE, heads, [0])
+    assert lengths(b, "T") == lengths(b, "R")
+
+
+def test_lengths_that_the_page_does_not_settle_stay_and_are_reported():
+    b, heads = printed(T=[(100, 1), (200, 1), (300, 1)], L=[(100, 4)], R=[(100, 4)], B=[(100, 4)])
+    timing.repair([b], ON_PAGE, heads, [0])
+    assert lengths(b, "T") == [1, 1, 1]
+    assert ("measure-length", "T") in [(i[0], i[1][0].voice) for i in finish(Score([b])).issues]
+
+
+def test_a_solid_notehead_never_becomes_a_hollow_one():
+    n = Note("T", F(0), F(1), ("C", 0, 4))
+    assert max(timing.choices(n)) < 2
+
+
+def curve(x0, x1, y, up=True): return slurs.Curve(float(x0), float(y), float(x1), float(y), up)
+
+
+def test_a_tie_under_a_longer_slur_leaves_both(tmp_path):
+    c, d = ("C", 0, 4), ("D", 0, 4)
+    b, _ = printed(T=[(100, 1, d), (200, 1, c), (260, F(1, 2), c), (350, F(3, 2), d)], L=[(100, 4)], R=[(100, 4)], B=[(100, 4)])
+    ties = slurs.place([curve(210, 252, 96), curve(204, 345, 88)], ON_PAGE, [b], [0], {})
+    tenor = b.line("T")
+    assert ties == {id(tenor[1])}
+    assert [(kind, other) for kind, other, _ in tenor[1].slurs] == [("start", tenor[3])] and tenor[3].slurs[0][:2] == ("stop", tenor[1])
+    tenor[1].tie = True
+    xml = musicxml(finish(Score([b])))
+    assert '<slur type="start" number="1" placement="above"/>' in xml and xml.count("<slur") == 2 and xml.count("<tied") == 2
+
+
+def test_a_curve_that_goes_on_in_the_next_line_of_music_is_one_slur():
+    below = [[(x, t + 300, b + 300) for x, t, b in staff] for staff in ON_PAGE]
+    one, _ = printed(T=[(100, 2), (700, 2)], L=[(100, 4)], R=[(100, 4)], B=[(100, 4)])
+    two, _ = printed(T=[(100, 2, ("C", 0, 4)), (500, 2)], L=[(100, 4)], R=[(100, 4)], B=[(100, 4)])
+    for n in two.notes: n.y += 300
+    slurs.place([curve(705, 890, 110), curve(40, 95, 405)], ON_PAGE + below, [one, two], [0, 1], {})
+    assert one.line("T")[1].slurs[0][:2] == ("start", two.line("T")[0])
+
+
+def test_slurs_that_are_open_together_get_different_numbers():
+    notes = [Note("T", F(k), F(1), (p, 0, 4)) for k, p in enumerate("CDEF")]
+    for n in notes: n.raw = dict(slur=False)
+    for a, b in ((0, 3), (1, 2)):
+        notes[a].slurs.append(("start", notes[b], True))
+        notes[b].slurs.append(("stop", notes[a], True))
+    ends = slur_ends(Score([Bar(0, (4, 4), notes)]), "TL")
+    assert [[(kind, k) for kind, k, _ in ends[id(n)]] for n in notes] == [[("start", 1)], [("start", 2)], [("stop", 2)], [("stop", 1)]]
+
+
+def test_a_curve_on_a_picture_is_followed_and_a_straight_line_is_not():
+    image = np.full((400, 900, 3), 255, np.uint8)
+    x = np.arange(200, 320)
+    y = 80 - 14 * (1 - ((x - 260) / 60) ** 2)
+    for a, b in zip(x, y): image[round(b):round(b) + 3, a] = 0
+    image[60:63, 500:620] = 0
+    found = slurs.from_image(image, ON_PAGE, [])
+    assert len(found) == 1 and found[0].up and abs(found[0].x0 - 200) < 8 and abs(found[0].x1 - 320) < 8
+
+
+def test_a_slur_on_a_picture_does_not_pass_a_rest_or_repeat_itself():
+    b, _ = printed(T=[(100, 1), (200, 1, None), (300, 1), (400, 1)], L=[(100, 4)], R=[(100, 4)], B=[(100, 4)])
+    slurs.place([curve(105, 295, 100)], ON_PAGE, [b], [0], {}, exact=False)
+    assert not any(n.slurs for n in b.notes)
+    b, _ = printed(T=[(100, 1), (200, 1), (300, 2, ("F", 0, 3))], L=[(100, 4)], R=[(100, 4)], B=[(100, 4)])
+    slurs.place([curve(105, 295, 100), curve(205, 295, 105)], ON_PAGE, [b], [0], {}, exact=False)
+    slurs.drop_pieces([b])
+    assert [[kind for kind, _, _ in n.slurs] for n in b.line("T")] == [["start"], [], ["stop"]]
+
+
+def test_a_line_in_which_the_text_recognition_read_nothing_is_skipped(monkeypatch):
+    class Found: word_results = [("", 0.0, None), (("love", .9, [(1, 2), (9, 2), (9, 8), (1, 8)]),)]
+    monkeypatch.setattr(words, "_engine", lambda image, return_word_box: Found)
+    assert [w.text for w in words.from_image(None)] == ["love"]
