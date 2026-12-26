@@ -76,7 +76,8 @@ async function claude(page, pdf) {
   const folder = join(process.env.USERPROFILE, "Documents", "Sheet müsic"), at = join(results, "extension");
   mkdirSync(folder, { recursive: true });
   copyFileSync(pdf, join(folder, "Aura Lee.pdf"));
-  for (const [name, bytes] of Object.entries(unzipSync(readFileSync(join(program, "../app/dist/quartet-theory.mcpb"))))) { mkdirSync(join(at, name, ".."), { recursive: true }); writeFileSync(join(at, name), bytes); }
+  const packed = new Uint8Array(await (await fetch("http://127.0.0.1:8765/quartet-theory.mcpb")).arrayBuffer());
+  for (const [name, bytes] of Object.entries(unzipSync(packed))) { mkdirSync(join(at, name, ".."), { recursive: true }); writeFileSync(join(at, name), bytes); }
   const extension = spawn(process.execPath, [join(at, "server/index.js")], { stdio: ["pipe", "pipe", "inherit"] }), waiting = new Map();
   createInterface({ input: extension.stdout }).on("line", (line) => { const m = JSON.parse(line); waiting.get(m.id)?.(m); });
   let count = 0;
