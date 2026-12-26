@@ -10,7 +10,7 @@ npm test
 npm run typecheck
 ```
 
-In the browser: `import { analyze } from "@barbershop-chords/analyzer"`, then `await analyze(xml, reading.voices)`.
+In the browser: `import { analyze } from "@barbershop-chords/analyzer"`, then `await analyze(xml, reading.voices, edits, reading.notes)`.
 It needs no server, and Node 22.18 or later runs the TypeScript directly.
 
 ## How it decides
@@ -22,7 +22,8 @@ It needs no server, and Node 22.18 or later runs the TypeScript directly.
    Singers name a chord by every note in it, so a name that covers all the sung notes is preferred: C E A over C is C6.
    A diminished seventh is named for the chord it rises to, or else for its bass.
 3. `keys.ts`, `function.ts` and `progressions.ts` name the key or mode, the role of each chord and the runs of chords.
-4. `suspects.ts` lists notes where one slip in reading would explain an odd chord. `repeats.ts` lists measures that match
+4. `suspects.ts` lists notes where one slip in reading would explain an odd chord. It does so only for notes that the reader
+   doubts, because arrangers write odd chords on purpose. Without a reading, it passes over known chords and passing notes. `repeats.ts` lists measures that match
    except for a sharp, flat or natural, which catches misprints that still make a sensible chord.
 
 A root is spelled the way the arranger printed it when all the notes agree. Otherwise the spelling shows where the chord
@@ -93,7 +94,9 @@ Measured on 2026-12-24.
 | The hand-made contract sample | Same names, roles, spellings and motion |
 | Bach chorales against expert analyses, 112 chorales not used for tuning | Same root 85.9% of the time, or 93% where confidence is 80% or more (86% of the time). Before the last change it was 86.6%, or 97% for 69% of the time. The main key matches in 98 of 112 |
 | music21 as a second analyzer, 70 chorales and 5 barbershop songs | Same root for 4,004 of 4,007 chords with one clear root |
-| One note misread on purpose, 273 times in 5 barbershop songs | 47% are pointed at. 61% are pointed at or sit in a chord below 80% confidence, as do 8% of correct notes. 39% leave no sign. Before the last change it was 39%, 77%, 20% and 23%: fewer doubtful chords also means fewer vague warnings |
+| Real misreadings: 48 made-up scans read by the reader, 10,687 notes, 42 with a wrong pitch | The reader itself marks 29. Harmony warnings about notes it was sure of marked 3 more, and also 80 right notes. They were dropped on 2026-12-25, so 13 stay unmarked instead of 10, and right notes questioned by the harmony fell from 84 to 4 |
+| Five real songs, 2,979 notes, all checked | Harmony warnings about right notes fell from 39 to 1 |
+| One note misread on purpose, 273 times in 5 barbershop songs, without a reading | 28% are pointed at. 45% are pointed at or sit in a chord below 80% confidence, as do 8% of correct notes |
 
 The 20 pencilled names that still differ:
 
@@ -108,6 +111,8 @@ What this does not show:
 - Two arrangements are a small sample. More pages with chord names would make the barbershop number firmer.
 - Local keys match the Bach experts only 61% of the time. Chorales change key at most phrase ends, and this analyzer
   prefers to stay in one key and call the chords secondary sevenths, as barbershop arrangers do.
+- All 42 wrong pitches in the made-up scans were a wrong sharp, flat or natural. The harmony suggested another line or space
+  far more often, which is why it pointed at so few of them.
 - A misread note that makes another sensible chord cannot be caught from the harmony. The reader's own doubts and a look
   at the page have to catch those.
 - Locrian and the other modes are named only when the evidence is plain. Expect "major" or "minor" nearly always.

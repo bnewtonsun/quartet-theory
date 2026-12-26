@@ -38,8 +38,9 @@ export interface Services {
   /**
    * Names the chords of a corrected score. The app connects this to the analyzer, so that the viewer does not depend on it.
    * `edits` holds chord and key names from a person. An error with an `editId` means that one of those names is unknown.
+   * `read` is what the reader said about each note, so that a chord is not put in doubt when the reader is sure of it.
    */
-  analyze(xml: string, voices: VoiceName[], edits: Edit[]): Promise<Analysis>;
+  analyze(xml: string, voices: VoiceName[], edits: Edit[], read?: Reading["notes"]): Promise<Analysis>;
   /** Reads a PDF or a picture of a page. Left out, the app only opens music that has been read already. */
   readPages?: PageReader;
   /** Compares the notes with the original pages with the help of an AI. Left out, the viewer does not mention it. */
@@ -325,7 +326,7 @@ export function mountViewer(root: HTMLElement, services: Services): { open(files
   async function nameChords(xml: string, p: Project): Promise<Analysis> {
     const left = p.edits.filter((e) => e.field === "chord-name" || e.field === "key");
     for (;;) {
-      try { return await services.analyze(xml, p.voices, left); } catch (error) {
+      try { return await services.analyze(xml, p.voices, left, p.reading?.notes); } catch (error) {
         const at = left.findIndex((e) => e.id === (error as { editId?: string }).editId);
         if (at < 0) throw error;
         left.splice(at, 1);

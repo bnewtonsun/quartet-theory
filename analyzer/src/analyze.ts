@@ -76,12 +76,16 @@ export interface Analysis {
 const round = (x: number): number => Math.round(x * 100) / 100;
 const MOTIONS: Record<number, string> = { 1: "rising-fifth", [-1]: "falling-fifth", 0: "same-root", 2: "whole-step", 3: "third", 4: "third", 5: "half-step", 6: "tritone" };
 
+/** What reading.json says about each note, by its id. Only the confidence in the pitch is used. */
+export type NoteReadings = Record<string, { confidence: { pitch: number } }>;
+
 /**
  * `voices` is the table in reading.json. Without it, the usual two-staff barbershop layout is assumed.
  * `edits` come from corrections.json. The chords and keys they name are used as given. Changes to notes must already be
  * in `xml`. Throws a CorrectionError when a name is not one the analyzer knows.
+ * `read` is `notes` in reading.json. With it, only notes that the reader doubts are compared with a likelier chord.
  */
-export async function analyze(xml: string, voices: VoiceName[] = BARBERSHOP_VOICES, edits: Edit[] = []): Promise<Analysis> {
+export async function analyze(xml: string, voices: VoiceName[] = BARBERSHOP_VOICES, edits: Edit[] = [], read: NoteReadings = {}): Promise<Analysis> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(xml));
   const scoreSha256 = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
   const score = readScore(xml, voices);
@@ -196,7 +200,7 @@ export async function analyze(xml: string, voices: VoiceName[] = BARBERSHOP_VOIC
   const settled = new Set(slices.flatMap((s, i) => (named[i]?.label ? s.notes.filter((n) => toneAt(named[i]!.label!, n.pc)).map((n) => n.note.id) : [])));
   const suspectNotes = [
     ...repeats.map((r) => ({ noteId: r.noteId, suggestedPitch: r.suggested, reason: `${printedOf(r.noteId)} here is ${r.suggested} in measure ${r.like}, which is otherwise the same. Compare the two on the page.` })),
-    ...findSuspects(score, slices, readings).filter((x) => !repeated.has(x.noteId) && !settled.has(x.noteId)).map((x) => ({
+    ...findSuspects(score, slices, readings, (id) => read[id]?.confidence.pitch).filter((x) => !repeated.has(x.noteId) && !settled.has(x.noteId)).map((x) => ({
       noteId: x.noteId, suggestedPitch: x.suggested,
       reason: `${printedOf(x.noteId)} makes an unusual chord here, and ${x.suggested} would make a common one. Compare it with the page.`,
     })),
