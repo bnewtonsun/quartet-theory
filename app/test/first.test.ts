@@ -5,7 +5,7 @@ import { type Browser, chromium, type Page } from "playwright";
 import { preview, type PreviewServer } from "vite";
 import { score } from "../../analyzer/test/score.ts";
 
-const example = new URL("../public/examples/aura-lee.barbershop", import.meta.url).pathname, problems: string[] = [];
+const example = new URL("./aura-lee.barbershop", import.meta.url).pathname, problems: string[] = [];
 let server: PreviewServer, browser: Browser, page: Page;
 
 before(async () => {

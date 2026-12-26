@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { preview, type PreviewServer } from "vite";
 import { type Asked, fakeClaude } from "../../checker/test/fake.ts";
 
-const example = new URL("../public/examples/aura-lee.barbershop", import.meta.url).pathname;
+const example = new URL("./aura-lee.barbershop", import.meta.url).pathname;
 const KEY = "sk-ant-stand-in-1234";
 let server: PreviewServer, browser: Browser, address: string;
 before(async () => {

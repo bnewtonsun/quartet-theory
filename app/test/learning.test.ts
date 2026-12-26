@@ -10,7 +10,7 @@ import { unzipSync } from "fflate";
 import { type Browser, chromium, type Page } from "playwright";
 
 const root = new URL("../..", import.meta.url).pathname, home = mkdtempSync(join(tmpdir(), "learning-")), python = process.env.PYTHON ?? "python3", address = "http://localhost:8773";
-const example = join(root, "app/public/examples/aura-lee.barbershop"), library = join(home, "Barbershop/Learning tracks"), made = join(home, "made");
+const example = join(root, "app/test/aura-lee.barbershop"), library = join(home, "Barbershop/Learning tracks"), made = join(home, "made");
 const song = createHash("sha256").update(unzipSync(readFileSync(example))["score.musicxml"]).digest("hex");
 /** What each singer sings all the time, in Hz. */
 const TONES = { Tenor: 900, Lead: 600, Baritone: 400, Bass: 200 };

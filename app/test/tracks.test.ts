@@ -106,7 +106,7 @@ test("the tracks stay in the project, and other songs do not offer them", async 
   const files = unzipSync(readFileSync(await file.path()));
   assert.deepEqual(files["vocals/tracks/T.wav"], new Uint8Array(readFileSync(join(root, "vocals/tracks/T.wav"))));
   assert.ok(strFromU8(files["vocals/tracks/tracks.json"]).includes("songStart"));
-  await page.setInputFiles("input[type=file]", new URL("../public/examples/aura-lee.barbershop", import.meta.url).pathname);
+  await page.setInputFiles("input[type=file]", new URL("./aura-lee.barbershop", import.meta.url).pathname);
   await page.waitForFunction(() => /Aura/.test(document.title));
   assert.equal(await page.locator("#instrument option").count(), 3);
   assert.deepEqual(problems, []);

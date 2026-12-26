@@ -10,7 +10,7 @@ import { strFromU8, unzipSync } from "fflate";
 import { type Browser, chromium, type Page } from "playwright";
 
 const root = new URL("../..", import.meta.url).pathname, home = mkdtempSync(join(tmpdir(), "folder-")), python = process.env.PYTHON ?? "python3", address = "http://localhost:8775";
-const example = join(root, "app/public/examples/aura-lee.barbershop"), sheets = join(home, "Documents/Sheets"), inside = unzipSync(readFileSync(example));
+const example = join(root, "app/test/aura-lee.barbershop"), sheets = join(home, "Documents/Sheets"), inside = unzipSync(readFileSync(example));
 let server: ChildProcess, extension: ChildProcess, browser: Browser, page: Page;
 const problems: string[] = [], built = Boolean(process.env.SINGING_HOST && process.env.SINGING_PLUGIN);
 

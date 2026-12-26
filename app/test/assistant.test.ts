@@ -10,7 +10,7 @@ import { strFromU8, unzipSync } from "fflate";
 import { type Browser, chromium, type Page } from "playwright";
 
 const root = new URL("../..", import.meta.url).pathname, home = mkdtempSync(join(tmpdir(), "assistant-")), python = process.env.PYTHON ?? "python3";
-const example = join(root, "app/public/examples/aura-lee.barbershop"), address = "http://localhost:8774";
+const example = join(root, "app/test/aura-lee.barbershop"), address = "http://localhost:8774";
 let server: ChildProcess, extension: ChildProcess, browser: Browser, page: Page;
 const problems: string[] = [];
 

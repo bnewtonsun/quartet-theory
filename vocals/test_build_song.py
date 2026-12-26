@@ -91,7 +91,7 @@ def test_the_sample_project_gives_the_sample_song(tmp_path):
 
 
 def test_a_whole_song_from_the_app(tmp_path):
-    example = CONTRACT.parent / "app/public/examples/aura-lee.barbershop"
+    example = CONTRACT.parent / "app/test/aura-lee.barbershop"
     assert build(example, tmp_path / "song.json")[0] == []
     assert len(json.loads((tmp_path / "song.json").read_text())["parts"]) == 4
 
@@ -175,12 +175,12 @@ def test_a_slight_problem_does_not_stop_a_song_and_others_are_placed(tmp_path, m
     from song import Slight
     found = [Slight("song: T and L sing 'once' together in m2 but time it differently")]
     monkeypatch.setattr(build_song.validate, "check", lambda folder, song: found)
-    assert build_song.build(Path(__file__).resolve().parent.parent / "app/public/examples/aura-lee.barbershop", tmp_path / "song.json")[0] == [] and (tmp_path / "song.json").exists()
+    assert build_song.build(Path(__file__).resolve().parent.parent / "app/test/aura-lee.barbershop", tmp_path / "song.json")[0] == [] and (tmp_path / "song.json").exists()
     found += ["song: n4L.1 needs the syllable before it", "song: m3 should start at 8", "song: the tempo must begin at 0 and go forward"]
-    problems, _ = build_song.build(Path(__file__).resolve().parent.parent / "app/public/examples/aura-lee.barbershop", tmp_path / "other.json")
+    problems, _ = build_song.build(Path(__file__).resolve().parent.parent / "app/test/aura-lee.barbershop", tmp_path / "other.json")
     assert not any(p.lengths for p in problems)
     found.append("song: m12 should start at 44")
-    assert [voice for voice, *_ in build_song.build(Path(__file__).resolve().parent.parent / "app/public/examples/aura-lee.barbershop", tmp_path / "other.json")[0][-1].lengths] == ["R"]
+    assert [voice for voice, *_ in build_song.build(Path(__file__).resolve().parent.parent / "app/test/aura-lee.barbershop", tmp_path / "other.json")[0][-1].lengths] == ["R"]
     assert [(p.number, p.voice) for p in problems] == [("1", "L"), ("3", None), (None, None)] and not (tmp_path / "other.json").exists()
 
 

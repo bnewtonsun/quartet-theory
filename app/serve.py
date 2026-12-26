@@ -3,8 +3,10 @@ assistant services, all at one address.
 
 Usage: python app/serve.py [--pages app/dist] [--port 8765] [--open | --tied]
 
-GET /api/app says which build this is, and POST /api/app/stop ends it, so that the start script can put a newer build in its place."""
-import pathlib, sys, threading, traceback, urllib.parse
+GET /api/app says which build this is, and POST /api/app/stop ends it, so that the start script can put a newer build in its place.
+It also says whether this is the Store version. Only then POST /api/vocals/open/review opens the Store's window for reviews. The address
+is among those that the desktop window lets come in front of it (desktop/src/MainWindow.cs)."""
+import os, pathlib, sys, threading, traceback, urllib.parse
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "reader"))
@@ -16,6 +18,15 @@ MISSING = ("The Synthesizer V steps could not start on this computer. Everything
 
 
 def build(): return BUILD.read_text(encoding="utf-8").strip() if BUILD.is_file() else None
+
+
+def store_family():
+    """The name under which the Store knows this app, or None when it did not come from there."""
+    if os.name != "nt" or "WindowsApps" not in HERE.parts: return None
+    import ctypes
+    size = ctypes.c_uint32(256)
+    name = ctypes.create_unicode_buffer(size.value)
+    return name.value if ctypes.windll.kernel32.GetCurrentPackageFamilyName(ctypes.byref(size), name) == 0 else None
 
 
 def load(folder, what):
@@ -51,7 +62,14 @@ def handler_with(module, vocals, assistant=None):
         def about_app(self, method):
             path = urllib.parse.urlsplit(self.path).path
             if method == "GET" and path == "/api/app":
-                self.answer(200, {"build": build(), "singing": vocals is not None, "assistant": claude is not None})
+                self.answer(200, {"build": build(), "singing": vocals is not None, "assistant": claude is not None, "store": store_family() is not None})
+            elif method == "POST" and path == "/api/vocals/open/review":
+                self.discard_body()
+                family = store_family()
+                if family:
+                    os.startfile(f"ms-windows-store://review/?PFN={family}")
+                    self.answer(204)
+                else: self.refuse(404, "not-found", "This copy of the app did not come from the Store.")
             elif method == "POST" and path == "/api/app/stop":
                 self.discard_body()
                 self.answer(204)

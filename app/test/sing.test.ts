@@ -9,7 +9,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { type Browser, type BrowserContext, chromium, type Page } from "playwright";
 
 const root = new URL("../..", import.meta.url).pathname, home = mkdtempSync(join(tmpdir(), "sing-")), python = process.env.PYTHON ?? "python3";
-const example = join(root, "app/public/examples/aura-lee.barbershop"), address = "http://localhost:8771";
+const example = join(root, "app/test/aura-lee.barbershop"), address = "http://localhost:8771";
 const scripts = join(home, "Library/Application Support/Dreamtonics/Synthesizer V Studio 2/scripts");
 let server: ChildProcess, browser: Browser, context: BrowserContext;
 const problems: string[] = [];
@@ -63,6 +63,7 @@ test("a song goes to Synthesizer V and comes back sung", { timeout: 180000 }, as
   const page = await opened(example);
   await page.click("text=Settings");
   assert.ok(await page.isChecked(".ask .choice input"), "it is on without asking");
+  if (process.env.SINGING_PLUGIN) await page.check("text=In the Synthesizer V program");
   await page.click(".ask >> text=Done");
   await page.click(".top >> text=Learning tracks");
   assert.match(await page.locator("dialog").innerText(), /Export the four voices from Synthesizer V first/);
@@ -158,7 +159,7 @@ test("closing the app in between loses nothing", { timeout: 180000 }, async () =
 
 test("the app writes the project itself once it knows the voices", { timeout: 180000 }, async () => {
   const first = await opened(example);
-  await first.evaluate(() => localStorage.clear());  // the test before switched the features off
+  await first.evaluate(() => { localStorage.clear(); localStorage.setItem("barbershop.singWith", "program"); });  // the test before switched the features off
   await first.close();
   const page = await opened(example);
   await page.click("#tab-sing");
@@ -190,11 +191,35 @@ test("the app writes the project itself once it knows the voices", { timeout: 18
   assert.deepEqual(problems, []);
 });
 
-test("the plugin sings by itself when it is chosen in the settings", { timeout: 300000, skip: !(process.env.SINGING_HOST && process.env.SINGING_PLUGIN) && "the audio host and the stand-in plugin are not built" }, async () => {
+test("the plugin sings unless the person chose the program", async () => {
+  const page = await context.newPage(), about = await (await fetch(`${address}/api/vocals`)).json();
+  page.setDefaultTimeout(15000);
+  await page.route(/\/api\/vocals(\?|$)/, (r) => r.fulfill({ json: { ...about, synthesizer: { ...about.synthesizer, plugin: true } } }));
+  const before = await page.goto(address).then(() => page.evaluate(() => localStorage.getItem("barbershop.singWith")));
+  // Up to 0.20, choosing the program was kept as an empty text.
+  for (const [kept, chosen] of [[null, "plugin"], ["", "program"], ["program", "program"], ["plugin", "plugin"]]) {
+    await page.evaluate((k) => { if (k === null) localStorage.removeItem("barbershop.singWith"); else localStorage.setItem("barbershop.singWith", k); }, kept);
+    await page.reload();
+    await page.setInputFiles("input[type=file]", example);
+    await page.waitForSelector("#tab-sing");
+    await page.click("text=Settings");
+    assert.equal(await page.locator("input[name=sing-with]:checked").getAttribute("value"), chosen, `kept as ${kept}`);
+    if (kept === "plugin") { await page.check("text=In the Synthesizer V program"); assert.equal(await page.evaluate(() => localStorage.getItem("barbershop.singWith")), "program"); }
+  }
+  await page.evaluate((k) => { if (k === null) localStorage.removeItem("barbershop.singWith"); else localStorage.setItem("barbershop.singWith", k); }, before);
+  await page.close();
+  assert.deepEqual(problems, []);
+});
+
+test("the plugin sings by itself", { timeout: 300000, skip: !(process.env.SINGING_HOST && process.env.SINGING_PLUGIN) && "the audio host and the stand-in plugin are not built" }, async () => {
   for (const f of readdirSync(join(home, "Barbershop/Exports"))) rmSync(join(home, "Barbershop/Exports", f));
   const page = await opened(example);
+  await page.evaluate(() => localStorage.removeItem("barbershop.singWith"));
+  await page.reload();
+  await page.setInputFiles("input[type=file]", example);
+  await page.waitForSelector("#tab-sing");
   await page.click("text=Settings");
-  await page.check("text=By the Synthesizer V plugin");
+  assert.ok(await page.isChecked("text=By the Synthesizer V plugin"), "it is chosen without asking");
   if (process.env.KEEP) await page.screenshot({ path: join(process.env.KEEP, "who.png") });
   await page.click(".ask >> text=Done");
   await page.click("#tab-sing");
@@ -224,7 +249,7 @@ test("pages are never taken from an older version, and the app says when singing
   try {
     for (let i = 0; i < 100 && !await fetch(`${at}/api/reader`).then((a) => a.ok, () => false); i++) await new Promise((r) => setTimeout(r, 100));
     assert.equal((await fetch(at)).headers.get("cache-control"), "no-cache");
-    assert.deepEqual(await (await fetch(`${at}/api/app`)).json(), { build: null, singing: false, assistant: true });
+    assert.deepEqual(await (await fetch(`${at}/api/app`)).json(), { build: null, singing: false, assistant: true, store: false });
     const page = await context.newPage();
     await page.goto(at);
     await page.getByText("The Synthesizer V steps could not start").waitFor({ timeout: 10000 });

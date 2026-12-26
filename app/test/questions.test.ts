@@ -6,7 +6,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { type Browser, chromium, type Page } from "playwright";
 import { preview, type PreviewServer } from "vite";
 
-const example = new URL("../public/examples/aura-lee.barbershop", import.meta.url).pathname;
+const example = new URL("./aura-lee.barbershop", import.meta.url).pathname;
 const LOWER = "All three tenor notes are printed one octave lower.", ai = { kind: "ai" }, problems: string[] = [];
 let server: PreviewServer, browser: Browser, page: Page;
 

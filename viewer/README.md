@@ -84,5 +84,5 @@ Voice: recorded with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Ap
 Sounds: [FluidR3_GM](https://github.com/gleitz/midi-js-soundfonts), CC BY 3.0, made louder and shorter. Label font: a
 renamed subset of [Andika](https://software.sil.org/andika/), SIL Open Font License.
 
-The example in `app/` is Aura Lee (George R. Poulton, 1861, public domain) in a setting written for this project. The page
+The app comes without a song. The one for the tests, `app/test/aura-lee.barbershop`, is Aura Lee (George R. Poulton, 1861, public domain) in a setting written for this project. The page
 was made to look scanned and then read by `reader/`, so its doubtful notes and its mistakes are real ones.

@@ -130,13 +130,26 @@ try {
   assert.deepEqual(black(), []);
   picture("start screen");
 
-  await page.click("text=Try Aura Lee");
+  await page.setInputFiles("input[type=file]", "../app/test/aura-lee.barbershop");
   await page.waitForSelector("g.note .degree");
   await page.click("[aria-label=Play]");
   await page.waitForSelector("[aria-label=Pause]");
   await pause(1500);
   await page.click("[aria-label=Pause]");
   picture("a song");
+  await page.click(".top >> text=Help");
+  await page.click("#help-menu >> text=User guide");
+  await page.fill("#guide-search", "pitch pipe");
+  await page.waitForSelector("dialog.guide .entry:visible >> text=Straight to your note");
+  picture("the user guide");
+  await page.click("dialog.guide >> text=Close");
+  await page.click(".top >> text=Help");
+  await page.click("#help-menu >> text=About");
+  await page.waitForSelector("dialog >> text=Report a problem");
+  assert.equal(await page.locator("dialog >> text=Rate and review in the Store").count(), process.argv.includes("--packaged") ? 1 : 0);
+  picture("about");
+  await page.click("dialog >> text=Close");
+  step("the user guide and About open");
   const pdf = join(results, "Aura Lee.pdf"), project = join(results, "Aura Lee saved.barbershop");
   await save(page, "Project");  // and the person closes the window for saving
   const saved = await save(page, "Project", project);
@@ -196,6 +209,14 @@ try {
   picture("a folder opened from the app");
   assert.equal(front, "explorer", "the folder opened behind the window");
   step("a folder that the app opens comes to the front");
+  if (process.argv.includes("--packaged")) {
+    // The test computers may have no Store, so this only tells what happened.
+    const answer = await page.evaluate(() => fetch("/api/vocals/open/review", { method: "POST" }).then((a) => a.status, (e) => e.message));
+    await pause(8000);
+    step(`the link for reviews answered ${answer}, and ${screen("front").program} is in front`);
+    picture("the link for reviews");
+    execFileSync("powershell", ["-Command", "Get-Process WinStore.App -ErrorAction SilentlyContinue | Stop-Process"]);
+  }
 
   await page.evaluate(() => localStorage.setItem("barbershop.trial", "kept"));
   start(pdf);  // as if opened from a folder while the app is running

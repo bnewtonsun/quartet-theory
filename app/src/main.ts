@@ -26,16 +26,15 @@ const viewer = mountViewer(document.getElementById("app")!, {
     const found = await fetch("/api/app").then((a) => a.ok ? a.json() : null) as { build?: string } | null;
     return found?.build ?? null;
   },
+  review: {
+    async available() { return (await fetch("/api/app").then((a) => a.ok ? a.json() : null) as { store?: boolean } | null)?.store ?? false; },
+    async open() { if (!(await fetch("/api/vocals/open/review", { method: "POST" })).ok) throw new Error("The Store did not open."); },
+  },
   async licenses() {
     const answer = await fetch(new URL("licenses.txt", document.baseURI));
     if (!answer.ok) throw new Error("There is no list of licenses.");
     return answer.text();
   },
-  examples: [{ title: "Aura Lee", about: "A public domain song, arranged for this project and read from a simulated scan", load: async () => {
-    const answer = await fetch(new URL("examples/aura-lee.barbershop", document.baseURI));
-    if (!answer.ok) throw new Error("The example could not be loaded.");
-    return [new File([await answer.arrayBuffer()], "Aura Lee.barbershop")];
-  } }],
 });
 
 desktop?.onOpen((files) => void viewer.open(files));

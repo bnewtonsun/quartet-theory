@@ -77,7 +77,7 @@ jobs:
           $script = Get-ChildItem $scripts -Recurse -Filter barbershop-sing.lua
           "Seen from outside the app: $($script.FullName)"
           if (-not $script) { throw "Synthesizer V would not see the script." }
-          $sent = Ask "/vocals/handoffs?title=Aura%20Lee" Post @{ InFile = "app/public/examples/aura-lee.barbershop"; ContentType = "application/octet-stream" }
+          $sent = Ask "/vocals/handoffs?title=Aura%20Lee" Post @{ InFile = "app/test/aura-lee.barbershop"; ContentType = "application/octet-stream" }
           # The stand-in looks where a Mac keeps the script.
           $mac = "$env:USERPROFILE/Library/Application Support/Dreamtonics/Synthesizer V Studio 2/scripts"
           New-Item -ItemType Directory $mac | Out-Null

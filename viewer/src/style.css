@@ -89,6 +89,7 @@
 .body h2 { font-size: 18px; margin-top: 8px; }
 .body h3 { font-size: 16px; }
 .hint { color: var(--muted); }
+.intro a, dialog.help a { color: var(--blue); }
 .link { border: 0; padding: 0; background: none; color: var(--blue) !important; text-decoration: underline; }
 
 .body > .circle { position: sticky; top: -14px; z-index: 1; background: #fff; }
@@ -208,8 +209,33 @@
 .viewer .help-body .version ul, .viewer .help-body .asks { margin: 6px 0; padding-left: 22px; list-style: disc; }
 .help-body .licenses { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.5 ui-monospace, Consolas, monospace; }
 .help-body li + li { margin-top: 4px; }
+.help-body p + p, .help-body .points + p { margin-top: 10px; }
+.viewer .help-body .points { margin: 6px 0; padding-left: 22px; }
+.viewer .help-body ul.points { list-style: disc; }
+.viewer dialog.guide { width: min(1000px, calc(100vw - 32px)); height: min(820px, calc(100dvh - 32px)); max-height: none; }
+.guide-top { display: flex; align-items: center; justify-content: space-between; gap: 8px 24px; flex-wrap: wrap; }
+.guide-top input { width: 260px; min-height: 40px; padding: 4px 10px; border: 1px solid var(--muted); border-radius: 5px; }
+.guide-main { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 24px; flex: 1; min-height: 0; margin-top: 12px; }
+.guide-main nav { overflow: auto; padding: 3px; }
+.guide-main nav button { display: block; width: 100%; padding: 6px 10px; border: 0; border-left: 3px solid transparent; background: none; text-align: left; }
+.guide-main nav button:hover:enabled { background: var(--blue-soft); }
+.guide-main nav button[aria-current] { border-left-color: var(--red); font-weight: 700; }
+.guide-main .help-body { margin-top: 0; padding: 0 16px 0 3px; }
+.guide-main .entry { max-width: 40em; margin-bottom: 20px; }
+.guide-main .topic { outline-offset: -3px; }
+.guide-main .topic:not([hidden]) ~ .topic { border-top: 1px solid var(--line); padding-top: 18px; margin-top: 26px; }
+.guide-main h3 { margin: 0 0 10px; font-size: 22px; }
+.viewer .guide-main h4 { margin: 0 0 4px; }
+::highlight(guide-search) { background-color: #ffd592; color: #1c2126; text-decoration: underline; }
 .viewer dialog::backdrop { background: #1c212680; }
 .viewer dialog form { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; padding-top: 18px; }
+
+@media (max-width: 700px) {
+  .guide-main { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); gap: 12px; }
+  .guide-main nav { display: flex; }
+  .guide-main nav button { width: auto; flex: none; border-left: 0; border-bottom: 3px solid transparent; }
+  .guide-main nav button[aria-current] { border-bottom-color: var(--red); }
+}
 
 @media (max-width: 900px) {
   .viewer.loaded { height: auto; min-height: 100dvh; grid-template-rows: auto auto auto auto; }

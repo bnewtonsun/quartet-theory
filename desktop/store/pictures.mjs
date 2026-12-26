@@ -1,19 +1,19 @@
 /**
- * Takes the pictures for the Store page, all of Aura Lee, which is in the public domain.
- * Usage, after `npx vite build` in app/: node ../desktop/store/pictures.mjs <new folder> [a folder with learning tracks of Aura Lee]
+ * Takes the pictures for the Store page. The song has to be in the public domain, and arranged by a person.
+ * Usage, after `npx vite build` in app/: node ../desktop/store/pictures.mjs <new folder> <the song, a .barbershop file> [a folder with its learning tracks]
  */
 import { spawn } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const app = fileURLToPath(new URL("../../app/", import.meta.url));
 const { chromium } = createRequire(join(app, "package.json"))("playwright");
-const target = resolve(process.argv[2]), tracks = process.argv[3], home = mkdtempSync(join(tmpdir(), "pictures-")), port = 8791;
+const target = resolve(process.argv[2]), song = resolve(process.argv[3]), tracks = process.argv[4], home = mkdtempSync(join(tmpdir(), "pictures-")), port = 8791;
 mkdirSync(target);
-if (tracks) cpSync(tracks, join(home, "Barbershop/Learning tracks/Aura Lee"), { recursive: true });
+if (tracks) cpSync(tracks, join(home, "Barbershop/Learning tracks", basename(song, ".barbershop")), { recursive: true });
 const service = spawn("python3", ["serve.py", "--pages", "dist", "--port", String(port)], { cwd: app, env: { ...process.env, HOME: home, USERPROFILE: home, LOCALAPPDATA: join(home, "data") }, stdio: "ignore" });
 const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
 try {
@@ -26,7 +26,7 @@ try {
     await page.screenshot({ path: join(target, `${captions.length} ${name}.png`) });
   };
   for (let i = 0; ; i++) try { await page.goto(`http://localhost:${port}`); break; } catch (e) { if (i > 50) throw e; await new Promise((r) => setTimeout(r, 200)); }
-  await page.click("text=Try Aura Lee");
+  await page.setInputFiles("input[type=file]", song);
   await page.waitForSelector("g.note .degree");
   await page.locator("g.note").nth(8).click();
   await picture("chord", "Every chord named, with each singer's place in it.");
@@ -37,7 +37,14 @@ try {
   await picture("first pitch", "Practice finding your first note from the pitch pipe.");
   if (tracks) {
     await page.click("#tab-tracks");
-    await picture("learning tracks", "Play your learning tracks, and mix your own.");
+    await page.click("text=Original page");
+    const place = page.waitForResponse((r) => r.url().endsWith("/timing"));
+    await page.click(".whole");
+    await place;
+    await page.waitForTimeout(6000);
+    await page.click("#track-play");
+    await picture("learning tracks", "Play your learning tracks, and follow the words as they are sung.");
+    await page.click("text=Original page");
   }
   await page.click("#tab-check");
   await picture("check", "The app marks the notes it is unsure of, and you decide.");

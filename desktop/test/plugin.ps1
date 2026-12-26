@@ -28,7 +28,7 @@ for ($i = 0; $i -lt 30; $i++) { $about = Ask "/vocals"; if ($about.synthesizer.p
 $about | ConvertTo-Json -Depth 5
 if (-not $about.synthesizer.plugin) { throw "The app did not find the plugin or its own library." }
 if ($about.voices.known -notcontains "Danny") { throw "The app did not find the installed voice." }
-$sent = Ask "/vocals/handoffs?title=By%20the%20plugin" Post @{ InFile = "app/public/examples/aura-lee.barbershop"; ContentType = "application/octet-stream" }
+$sent = Ask "/vocals/handoffs?title=By%20the%20plugin" Post @{ InFile = "app/test/aura-lee.barbershop"; ContentType = "application/octet-stream" }
 Ask "/vocals/voices" Post @{ Body = '{"T": "Danny", "L": "Danny", "R": "Danny", "B": "Danny"}'; ContentType = "application/json" } | Out-Null
 Ask "/vocals/handoffs/$($sent.id)/sing" Post | Out-Null
 $began = Get-Date

@@ -38,6 +38,9 @@ export class ReaderProblem extends Error {}
 /** The endings a chord name can have after its root, such as "m7", and what each is called. */
 export interface ChordNames { types: { suffix: string; spoken: string }[]; known(name: string): boolean }
 
+/** Free sheet music of the Barbershop Harmony Society. The app brings no songs of its own. */
+const FREE_MUSIC = "https://www.barbershop.org/music/free-music-and-tags/free-sheet-music";
+
 export interface Services {
   /**
    * Names the chords of a corrected score. The app connects this to the analyzer, so that the viewer does not depend on it.
@@ -61,12 +64,12 @@ export interface Services {
   pdfAssets: string;
   /** Saves a file. Gives false when the person decides against it. Left out, the browser downloads the file. */
   save?(name: string, data: Blob): Promise<boolean>;
-  /** Songs to offer on the start screen. */
-  examples?: { title: string; about: string; load(): Promise<File[]> }[];
   /** Every version of the app, newest first, for the Help menu and the start screen. Left out, there is no Help menu. */
   versions?: Version[];
   /** Which build of the app this is, for "About". */
   version?(): Promise<string | null>;
+  /** Lets a person rate the app in the Store, for "About". */
+  review?: { available(): Promise<boolean>; open(): Promise<void> };
   /** The licenses and credits, for "About". */
   licenses?(): Promise<string>;
   /** Finds what an arranger would look at twice, for songs that an assistant rewrote, and how far each voice goes. Left out, nothing is checked. */
@@ -182,7 +185,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   const pagesButton = h("button", { class: "bar-button", "aria-pressed": "false", onclick: () => { showPages = !showPages; void drawPages(); } }, "Original page");
   const settingsButton = h("button", { class: "bar-button", hidden: true, onclick: () => singer?.settings() }, "Settings");
   const learningButton = h("button", { class: "bar-button", hidden: true, onclick: () => singer?.openTracks() }, "Make learning tracks");
-  const help = services.versions?.length ? helpButton({ root, versions: services.versions, build: async () => await services.version?.() ?? null, licenses: services.licenses,
+  const help = services.versions?.length ? helpButton({ root, versions: services.versions, build: async () => await services.version?.() ?? null, licenses: services.licenses, review: services.review,
     singingStatus: () => singer?.status ?? "", connect: services.connectClaude, save: async (name, data) => { if (services.save) return services.save(name, data); return put(name, new Uint8Array(await data.arrayBuffer()), data.type); } }) : null;
   const header = h("header", { class: "top" }, h("div", { class: "names" }, title, subtitle), h("div", { class: "actions" }, pagesButton, h("button", { class: "bar-button", onclick: () => picker.click() }, "Open"), saveButton, learningButton, settingsButton, help?.button));
 
@@ -1920,14 +1923,14 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
 
   // ---- The start screen
 
-  const version = help && h("p", { class: "hint" }, `${versionLine(services.versions![0])}. `, h("button", { class: "link", onclick: help.whatsNew }, "What's new"));
+  const version = help && h("p", { class: "hint" }, `${versionLine(services.versions![0])}. `, h("button", { class: "link", onclick: help.whatsNew }, "What's new"), " · ", h("button", { class: "link", onclick: help.guide }, "User guide"));
 
   const falling = ["D", "G", "C", "F"].map((root, i) => ({ id: `w${i}`, name: i < 3 ? `${root}7` : root, root, fifthsFromC: 2 - i, keyIndex: 0 }) as Chord);
   const picture = h("div", { class: "circle", "aria-hidden": "true", inert: true });
   picture.innerHTML = circleSvg({ keys: [{ tonic: "F", mode: "major", fifthsFromC: -1 }], chords: falling } as Analysis, falling[3], null);
   welcome.append(
     h("div", { class: "intro" }, h("h2", {}, "See and hear every chord"), h("p", {}, "Open a song to see its chords named, hear how each one is built, and follow the harmony around the circle of fifths."),
-      h("div", { class: "row" }, h("button", { class: "strong", onclick: () => picker.click() }, "Open a song"), ...(services.examples ?? []).map((e) => h("button", { class: "plain", title: e.about, onclick: () => void attempt(async () => open(await e.load())) }, `Try ${e.title}`))),
+      h("div", { class: "row" }, h("button", { class: "strong", onclick: () => picker.click() }, "Open a song"), h("a", { href: FREE_MUSIC, target: "_blank", rel: "noopener" }, "Find free barbershop music")),
       h("p", { class: "hint" }, `Opens ${services.readPages ? "PDFs, scanned pages, " : ""}saved projects and MusicXML. You can also drop files here.`), welcomeChoice, version), picture,
   );
   root.addEventListener("dragover", (e) => { e.preventDefault(); root.classList.add("dropping"); });

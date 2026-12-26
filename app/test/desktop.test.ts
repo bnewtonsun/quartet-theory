@@ -5,7 +5,7 @@ import { after, before, test } from "node:test";
 import { type Browser, chromium, type Page } from "playwright";
 import { preview, type PreviewServer } from "vite";
 
-const example = readFileSync(new URL("../public/examples/aura-lee.barbershop", import.meta.url)).toString("base64");
+const example = readFileSync(new URL("./aura-lee.barbershop", import.meta.url)).toString("base64");
 const sample = new URL("../../contract/sample/", import.meta.url).pathname;
 let server: PreviewServer, browser: Browser, page: Page;
 

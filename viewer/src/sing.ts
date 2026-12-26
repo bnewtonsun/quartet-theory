@@ -75,7 +75,9 @@ export interface Host {
   attempt(work: () => Promise<void>): Promise<void>;
 }
 
-const read = (name: string): string => { try { return localStorage.getItem(`barbershop.${name}`) ?? ""; } catch { return ""; } };
+/** What was kept under this name, or null when nothing ever was. */
+const kept = (name: string): string | null => { try { return localStorage.getItem(`barbershop.${name}`); } catch { return null; } };
+const read = (name: string): string => kept(name) ?? "";
 const write = (name: string, value: string): void => { try { localStorage.setItem(`barbershop.${name}`, value); } catch { /* It lasts for this visit only. */ } };
 const PAUSE = 1500, TRACKS = 17;
 const problem = (words: string): Error => Object.assign(new Error(words), { name: "SingProblem" });
@@ -97,8 +99,8 @@ export class Singer {
   private lost = false;
   /** The person wants the steps with the script, although the app could write the project. */
   private byScript = read("singByScript") === "yes";
-  /** Who sings: the plugin by itself, or the program, where the person exports. */
-  private byPlugin = read("singWith") === "plugin";
+  /** Who sings: the plugin by itself, or the program, where the person exports. Without a choice, the plugin. Up to 0.20 it was the program, and choosing that was kept as an empty text. */
+  private byPlugin = kept("singWith") === null || read("singWith") === "plugin";
   private busy = "";
   private made: Learning | null = null;
   /** Newer singing came in after the learning tracks were made. */
@@ -142,12 +144,12 @@ export class Singer {
   /** The setting for who sings. */
   private who(): HTMLElement {
     const one = (plugin: boolean, title: string, about: string): HTMLElement => {
-      const pick = h("input", { type: "radio", name: "sing-with", value: plugin ? "plugin" : "program", checked: this.byPlugin === plugin, onchange: () => { this.byPlugin = plugin; write("singWith", plugin ? "plugin" : ""); this.host.changed(); } });
+      const pick = h("input", { type: "radio", name: "sing-with", value: plugin ? "plugin" : "program", checked: this.byPlugin === plugin, onchange: () => { this.byPlugin = plugin; write("singWith", plugin ? "plugin" : "program"); this.host.changed(); } });
       return h("label", { class: "choice" }, pick, h("span", {}, h("strong", {}, title), h("small", {}, about)));
     };
     return h("fieldset", { class: "who" }, h("legend", {}, "How songs are sung"),
-      one(false, "In the Synthesizer V program", "You open each song there, can change it, and export the four tracks."),
-      one(true, "By the Synthesizer V plugin (new)", "The app does it all by itself, without opening the program."));
+      one(true, "By the Synthesizer V plugin", "The app does it all by itself, without opening the program."),
+      one(false, "In the Synthesizer V program", "You open each song there, can make your own changes to the tracks, and export them."));
   }
 
   settings(): void {

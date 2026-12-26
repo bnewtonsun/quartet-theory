@@ -53,7 +53,7 @@ nothing from it.
 You can see, change and delete all of this yourself, because it is on your PC. Uninstalling the Microsoft Store version removes the
 settings and the key. The installer from this project asks whether to remove them. Your songs stay in either case.
 
-For questions, or to report a problem, also with what the Claude check suggested, open an issue at
+For questions, or to report a problem, also with what the Claude check suggested, or to suggest something, open an issue at
 <https://github.com/bnewtonsun/quartet-theory/issues>. Issues are public.
 
 ## Run the app from its source

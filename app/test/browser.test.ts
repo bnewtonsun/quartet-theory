@@ -8,7 +8,7 @@ import { type Browser, chromium, type Page } from "playwright";
 import { preview, type PreviewServer } from "vite";
 
 const sample = new URL("../../contract/sample/", import.meta.url).pathname;
-const example = new URL("../public/examples/aura-lee.barbershop", import.meta.url).pathname;
+const example = new URL("./aura-lee.barbershop", import.meta.url).pathname;
 let server: PreviewServer, browser: Browser, address: string, reader: ChildProcess;
 const READER = "http://127.0.0.1:8769";
 const problems: string[] = [];
