@@ -229,3 +229,22 @@ test("every measure has a number that touches nothing, and a pickup has none", a
     await page.close();
   }
 });
+
+test("a triplet has its bracket and its 3 in the score and in the pictures in Check", async () => {
+  const page = await opened(example);
+  assert.equal(await page.locator(".sheet g.tuplet").count(), 0);
+  // The lead's first two quarter notes become a triplet of three.
+  const xml = strFromU8(unzipSync(new Uint8Array(readFileSync(example)))["score.musicxml"]);
+  const note = /<note id="n1L">.*?<\/note>/s.exec(xml)![0], second = /<note id="n2L">.*?<\/note>/s.exec(xml)![0], length = Number(/<duration>(\d+)/.exec(note)![1]);
+  const three = [note, second, second.replace('id="n2L"', 'id="n999L"')].map((n) => n.replace(/<duration>\d+/, `<duration>${length * 2}`).replace(/(<type>quarter<\/type>)/, "$1<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>"));
+  // Three times as many divisions, so that the lengths are whole numbers.
+  const finer = xml.replace(note, "NOTE1").replace(second, "NOTE2").replace(/<(divisions|duration)>(\d+)/g, (_, tag, n) => `<${tag}>${Number(n) * 3}`).replace("NOTE1", three[0]).replace("NOTE2", three[1] + three[2]);
+  await page.setInputFiles("input[type=file]", { name: "triplet.musicxml", mimeType: "text/xml", buffer: Buffer.from(finer) });
+  await page.waitForSelector(".sheet g.tuplet g.tupletNum");
+  assert.deepEqual(await page.locator(".sheet g.tuplet g.note").evaluateAll((all) => all.map((n) => n.id)), ["n1L", "n2L", "n999L"]);
+  assert.equal(await page.locator(".sheet g.tuplet g.tupletBracket").count(), 1);
+  await page.locator('[id="n2L"] .notehead').click();
+  await page.click(".members [aria-label$='the Lead note']");
+  await page.waitForSelector(".snippet g.tuplet g.tupletNum");
+  await page.close();
+});

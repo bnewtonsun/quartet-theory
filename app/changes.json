@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.17",
+    "date": "2026-12-26",
+    "title": "Faster singing, and triplets that look like triplets",
+    "changes": [
+      "Triplets have their bracket and their 3, on screen, in the pictures in Check and in the clean PDF, also in songs you already have. They were always played as triplets, but they looked like plain notes.",
+      "In the clean PDF, some signs were cut off, such as the fermata. They are now whole.",
+      "Singing with the Synthesizer V plugin takes a small part of the time. The app now lets the plugin prepare the whole song first and then records it once. It used to repeat each part, up to 57 times in one test.",
+      "All four parts are sung at the same time when your PC has enough memory, about 9 GB free. With less, fewer run side by side.",
+      "If a note can't be heard in the singing, the app plays that stretch again. If it still can't be heard, it names the part and the measure."
+    ]
+  },
+  {
     "version": "0.16",
     "date": "2026-12-25",
     "title": "Fewer doubtful chords, slurs, and clearer help when a song can't be sung",

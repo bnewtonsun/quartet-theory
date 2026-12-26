@@ -5,7 +5,7 @@ export interface Handoff {
   id: string; title: string; scoreSha256: string; state: "waiting" | "mixing" | "done" | "failed"; received: boolean;
   voices: string[]; found: string[]; revision: number; remarks: string[]; problem?: { message: string };
   /** While the plugin sings, or after it failed. */
-  singing?: { state: "singing"; singer: string; done: number; share: number } | { state: "failed"; problem: string };
+  singing?: { state: "singing"; shares: Record<string, number> } | { state: "failed"; problem: string };
 }
 /** The learning tracks of one song. `count` says how many are finished. */
 export interface Learning { state: "making" | "done" | "failed"; folder: string; count: number; problem?: string }
@@ -422,8 +422,8 @@ export class Singer {
       step(ready, "Choose the voices", say("The app remembers them for the next songs."), h("div", { class: "voices" }, ...s.voices.map((x) => this.chooser(x))),
         ...this.missing()),
       step(all && sung?.state !== "singing", "Let the plugin sing", ...(sung?.state === "singing" ? [
-        say(`Singing the ${this.host.nameOf(sung.singer)}, part ${sung.done + 1} of ${s.voices.length}. You can go on using the app.`),
-        h("div", { class: "singers" }, ...s.voices.map((x, i) => h("label", {}, h("span", {}, this.host.nameOf(x)), h("progress", { max: 100, value: i < sung.done ? 100 : i > sung.done ? 0 : sung.share })))), h("button", { class: "small", onclick: act(() => this.service.stop(s.id)) }, "Stop")] : [
+        say(`${s.voices.filter((x) => sung.shares[x] === 100).length} of ${s.voices.length} parts are finished. You can go on using the app.`),
+        h("div", { class: "singers" }, ...s.voices.map((x) => h("label", {}, h("span", {}, this.host.nameOf(x)), h("progress", { max: 100, value: sung.shares[x] ?? 0 })))), h("button", { class: "small", onclick: act(() => this.service.stop(s.id)) }, "Stop")] : [
         ...(sung ? [h("p", { class: "doubt" }, `${sung.problem} You can try again, or choose the Synthesizer V program under Settings.`)] : []),
         h("button", { class: all ? "small" : "strong", disabled: !ready, onclick: act(() => this.service.sing(s.id)) }, all || sung ? "Sing it again" : "Sing this song")])),
     ];

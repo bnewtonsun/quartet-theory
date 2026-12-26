@@ -7,6 +7,7 @@ import time
 import numpy as np
 import pytest
 
+import plugin_host
 import plugin_state
 import sing_with_plugin
 from test_service import SAVED, ask, send, settle, studio, validate, vocals_service  # noqa: F401
@@ -65,6 +66,7 @@ def after(v, sent, seconds=240):
 @built
 def test_the_plugin_sings_a_whole_song_in_time(studio, monkeypatch):  # noqa: F811
     monkeypatch.setenv("PRETEND_WORK", "1500")
+    monkeypatch.setenv("PRETEND_LATE", "170")  # the real one also begins some blocks late, and stays that late
     assert ask(studio, "GET", "")["synthesizer"]["plugin"] is True
     sent = send(studio)
     with pytest.raises(vocals_service.Problem, match="Choose a voice"): ask(studio, "POST", f"/handoffs/{sent['id']}/sing")
@@ -105,30 +107,114 @@ def test_a_plugin_that_fails_is_explained_and_one_that_hangs_is_ended(studio, mo
 
 
 @built
-def test_notes_that_never_come_are_named_and_do_not_stop_the_song(tmp_path, monkeypatch):
+def test_the_stretch_of_a_missing_note_is_played_again_and_otherwise_named(tmp_path, monkeypatch, capfd):
+    """The stand-in sings differently every time, louder or softer and with other breath. That alone is never a reason to play it again."""
     monkeypatch.setenv("PRETEND_WORK", "200")
-    monkeypatch.setenv("PRETEND_SILENT", "1")
-    files, remarks = sing_with_plugin.sing_all(write_project(SONG, VOICES, "/tmp", "Song"), "Song", tmp_path, unchanged=3)
-    assert len(files) == len(remarks) == len(VOICES) and "1 of " in remarks[0] and "could not be heard, at 0:" in remarks[0]
-    monkeypatch.setenv("PRETEND_SILENT", "4")  # too many to be sure early, but what there is gets saved
     project = write_project(SONG, VOICES, "/tmp", "Song")
-    files, remarks = sing_with_plugin.sing_all({**project, "tracks": project["tracks"][:1]}, "Song", tmp_path, unchanged=1, patience=20)
-    assert len(files) == 1 and "4 of " in remarks[0]
+    one = {**project, "tracks": project["tracks"][:1]}
+    recorded = lambda: capfd.readouterr().err.count(" notes, peak ")
+    files, missing = sing_with_plugin.sing_all(project, "Song", tmp_path / "a")
+    assert len(files) == len(VOICES) == recorded() and not missing, "each part is played once"
+    monkeypatch.setenv("PRETEND_DROP", "2")
+    assert sing_with_plugin.sing_all(one, "Song", tmp_path / "b")[1] == {} and recorded() == 3
+    monkeypatch.setenv("PRETEND_DROP", "0")
+    monkeypatch.setenv("PRETEND_SILENT", "1")
+    files, missing = sing_with_plugin.sing_all(one, "Song", tmp_path / "c")
+    assert len(files) == 1 and [len(x) for x in missing.values()] == [1] and recorded() == 1 + plugin_host.AGAIN
     monkeypatch.setenv("PRETEND_SILENT", "1000")
-    with pytest.raises(sing_with_plugin.Failed, match="stayed silent"): sing_with_plugin.sing_all({**project, "tracks": project["tracks"][:1]}, "Song", tmp_path, patience=5)
+    with pytest.raises(sing_with_plugin.Failed, match="stayed silent"): sing_with_plugin.sing_all(one, "Song", tmp_path / "d")
+
+
+def test_only_the_stretch_with_the_missing_note_is_replaced():
+    rate, spans = plugin_host.RATE, [(0, 1), (1, 2), (2.2, 3), (3, 4), (4.2, 5)]  # three phrases
+    notes = [(a, b, 60) for a, b in spans]
+
+    class Fake(plugin_host.Plugin):
+        def __init__(self, *missing): self.missing, self.made, self.ends = missing, 0, []
+
+        def settle(self, *_, **__): return True, True
+
+        def play(self, _, seconds, notes, going=None):
+            """Each playing has a loudness of its own, and misses some notes."""
+            self.made += 1
+            sound = np.zeros((2, int(seconds * rate)), dtype=np.float32)
+            for i, (a, b) in enumerate(spans):
+                if i not in self.missing[self.made - 1]: sound[:, int(a * rate):int(b * rate)] = self.made / 10
+            self.ends.append(next((x for x in range(0, sound.shape[1], 1000) if going(x)), None))
+            return sound, (0, 9)
+    level = lambda sound: [round(float(sound[0, int((a + b) / 2 * rate)]) * 10) for a, b in spans]
+    for missing, levels in (([()], [1] * 5), ([(3,), ()], [1, 1, 2, 2, 1]), ([(3,), (0, 3), (4,)], [1, 1, 3, 3, 1]), ([(1, 4), (1,), (4,)], [3, 3, 1, 1, 2]), ([(4,)] * 5, [1, 1, 1, 1, 0])):
+        plugin = Fake(*missing)
+        sound, there = plugin.sing({}, 5.5, notes)
+        assert level(sound) == levels and there == [x > 0 for x in levels] and plugin.made == min(len(missing), 1 + plugin_host.AGAIN)
+    plugin = Fake((0,), ())
+    plugin.sing({}, 5.5, notes)
+    assert plugin.ends[0] is None and 2 < plugin.ends[1] / rate < 2.2 + plugin_host.LONGER, "it does not play further than the stretch"
+    spans = [(i, i + .9) for i in range(20)]
+    notes = [(a, b, 60) for a, b in spans]
+    plugin = Fake(range(20), range(8), range(7, 14), (19,), (18, 19), (19,), ())
+    assert all(plugin.sing({}, 20, notes)[1]) and plugin.made == 4, "many missing notes mean that it was only too early"
+    plugin = Fake(range(20), range(20), range(20), (5,), (5,), (5,), ())
+    assert all(plugin.sing({}, 20, notes)[1]) and plugin.made == 7
+    spans, notes = spans[:5], notes[:5]
+    with pytest.raises(RuntimeError, match="silent"): Fake(*[range(5)] * 4).sing({}, 5.5, notes)
+
+
+def test_parts_run_side_by_side_as_the_computer_allows(tmp_path, monkeypatch):
+    s = sing_with_plugin
+    for cores, free, at_once in ((8, 20, 4), (8, 5.5, 2), (8, 1, 1), (4, 20, 2), (1, 20, 1)):
+        monkeypatch.setattr(s.os, "cpu_count", lambda: cores)
+        monkeypatch.setattr(s, "free_memory", lambda: free)
+        assert s.side_by_side(4) == at_once
+    monkeypatch.setattr(s, "find_plugin", lambda: "plugin")
+    project, running, most, tries = write_project(SONG, VOICES, "/tmp", "Song"), [], [], []
+
+    def sing(name, job, folder, stopped):
+        running.append(name)
+        time.sleep(.1)
+        most.append(len(running))
+        crowded = len(running) > 1
+        time.sleep(.1)
+        running.remove(name)
+        tries.append(name)
+        if name == "Lead" and crowded: raise s.Failed("The Synthesizer V plugin closed by itself.")
+        return []
+    monkeypatch.setattr(s, "sing_track", sing)
+    said = []
+    assert len(s.sing_all(project, "Song", tmp_path / "a", tell=lambda *x: said.append(x), at_once=4)[0]) == 4
+    assert max(most) == 4 and tries.count("Lead") == 2 and len(tries) == 5, "one that found no room is sung again, alone"
+    assert sorted(x for x in said if x[1]) == [(n, True) for n in ("Baritone", "Bass", "Lead", "Tenor")]
+    most.clear()
+    s.sing_all(project, "Song", tmp_path / "b", at_once=1)
+    assert max(most) == 1
+    with pytest.raises(s.Failed, match="You stopped it"): s.sing_all(project, "Song", tmp_path / "c", stopped=lambda: True)
+
+
+def test_a_missing_note_is_named_with_its_measure(studio):  # noqa: F811
+    send(studio)
+    song = json.loads((studio.private / "song.json").read_text())
+    part = song["parts"][0]["notes"]
+    last = next(m["measureId"] for m in reversed(song["order"]) if vocals_service.Fraction(m["at"]) <= vocals_service.Fraction(part[-1]["at"]))
+    said = studio.unheard("Tenor", [[1.0, part[0]["id"], "love"], [2.0, part[0]["id"], "-"], [9.0, part[-1]["id"], "+"]])
+    assert said.startswith("Tenor: 3 notes could not be heard, in measures 1 (love), ") and last.removeprefix("m") in said and said.endswith("sing the song again.")
 
 
 def test_singing_that_is_late_is_noticed():
-    from plugin_host import RATE, lateness
+    from plugin_host import RATE, delay, lateness
     notes = [(i * .5 + .5, i * .5 + 1, 60 + 4 * (i % 2)) for i in range(14)]
     t, sound = np.arange(RATE * 9) / RATE, np.zeros(RATE * 9)
     for a, b, pitch in notes:
         for k in range(1, 5): sound += np.where((t >= a + .05) & (t < b + .05), np.sin(2 * np.pi * 440 * 2 ** ((pitch - 69) / 12) * k * t) / k, 0)
     late, places = lateness(sound[None], notes)
     assert late == pytest.approx(.05, abs=.006) and places == 13
+    for more in (0, .046, .42, 1.5):  # also when it is late by more than a note
+        moved = np.concatenate([np.zeros(int(more * RATE)), sound])[None].astype(np.float32)
+        late, places = delay(moved, notes)
+        assert late == pytest.approx(.05 + more, abs=.006) and places >= 12
+    assert delay(np.zeros((1, RATE)), notes)[1] == 0
 
 
-def test_the_bar_moves_evenly_and_learns_from_the_part_before(tmp_path, monkeypatch):
+def test_the_bar_moves_evenly_and_learns_from_earlier_songs(tmp_path, monkeypatch):
     now = [100.0]
     monkeypatch.setattr(vocals_service.time, "monotonic", lambda: now[0])
     file, shares = tmp_path / "pace.json", []
@@ -139,25 +225,13 @@ def test_the_bar_moves_evenly_and_learns_from_the_part_before(tmp_path, monkeypa
         shares.append(pace.share())
         now[0] += 1
     steps = np.diff(shares)
-    assert shares[60] == 50 and steps.min() >= 0 and steps.max() <= 2 and 95 < shares[-1] < 100
+    assert shares[24] == 50 and steps.min() >= 0 and steps.max() <= 3 and 95 < shares[-1] < 100
     pace.finished()
-    pace.start()
-    now[0] += 150
-    assert pace.share() == 50
+    assert pace.share() == 100
     assert vocals_service.Pace(file, 40).pace * 40 == pytest.approx(150)
 
 
-def test_breath_that_differs_does_not_count_as_a_change_but_other_singing_does():
-    from plugin_host import RATE, SETTLED, largest_change
-    dice, t = np.random.default_rng(1), np.arange(RATE * 6) / RATE
-    voice = lambda level: ((.2 * np.sin(2 * np.pi * 220 * t + dice.uniform(0, 6)) + .02 * dice.standard_normal(len(t))) * level)[None]
-    other = np.where((t > 3) & (t < 4), .6, 1)
-    assert largest_change(voice(1), voice(1))[0] < SETTLED / 2 and largest_change(voice(1), voice(other))[:2] > (5 * SETTLED, 2)
-    assert largest_change(voice(0) * 0, voice(0) * 0)[0] == 0
-
-
 def test_a_library_that_may_not_run_from_the_apps_folder_is_copied(tmp_path, monkeypatch):
-    import plugin_host
     file, tried = tmp_path / "WindowsApps" / "app" / "host.dll", []
     file.parent.mkdir(parents=True)
     file.write_bytes(b"library")

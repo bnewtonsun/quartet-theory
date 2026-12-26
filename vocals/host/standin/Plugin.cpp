@@ -9,7 +9,7 @@ extern "C" int (*XSetErrorHandler(int (*)(void*, void*)))(void*, void*);
 #endif
 struct Tone { double from, to, hz, gain; int shape; };
 struct Pretend : AudioProcessor, private Thread {
-  CriticalSection lock; std::vector<Tone> tones; std::atomic<bool> ready{false}; String text; int layout = 0; int64 expected = -1, place = 0; Random dice; double noise = 0; int silent = 0, late = 0; std::atomic<bool> found{false};
+  CriticalSection lock; std::vector<Tone> tones; std::atomic<bool> ready{false}; String text; int layout = 0; int64 expected = -1, place = 0; Random dice; double noise = 0; int silent = 0, late = 0; std::atomic<int> drops{0}; int dropped = -1; double level = 1; std::atomic<bool> found{false};
   Pretend() : AudioProcessor(BusesProperties().withOutput("Out", AudioChannelSet::stereo(), true)), Thread("sing") {
    #if JUCE_LINUX
     XSetErrorHandler([](void*, void*) { return 0; });
@@ -18,11 +18,13 @@ struct Pretend : AudioProcessor, private Thread {
     noise = SystemStats::getEnvironmentVariable("PRETEND_NOISE", "0.5").getDoubleValue();
     silent = SystemStats::getEnvironmentVariable("PRETEND_SILENT", "0").getIntValue();
     late = SystemStats::getEnvironmentVariable("PRETEND_LATE", "40").getIntValue();  // milliseconds until it begins to sing
+    drops = SystemStats::getEnvironmentVariable("PRETEND_DROP", "0").getIntValue();  // how many recordings miss a note, another one each time
     layout = SystemStats::getEnvironmentVariable("PRETEND_LAYOUT", "0").getIntValue();
     text = "{\"version\": 182, \"library\": [], \"tracks\": [], \"time\": {\"meter\": [], \"tempo\": [{\"position\": 0, \"bpm\": 120}]}}"; }
   ~Pretend() override { stopThread(5000); }
   void run() override {
-    wait(SystemStats::getEnvironmentVariable("PRETEND_WORK", "2000").getIntValue());
+    // Busy, because the app sees by the processor time when the plugin is done
+    for (auto end = Time::getMillisecondCounterHiRes() + SystemStats::getEnvironmentVariable("PRETEND_WORK", "2000").getIntValue(); Time::getMillisecondCounterHiRes() < end;) if (threadShouldExit()) return;
     auto p = JSON::parse(text); std::vector<Tone> made;
     auto* tempo = p["time"]["tempo"].getArray();
     auto secs = [&](double b) { double s = 0; for (int i = 0; i < tempo->size(); ++i) { double a = (*tempo)[i]["position"], n = i + 1 < tempo->size() ? (double)(*tempo)[i+1]["position"] : 1e30;
@@ -48,14 +50,14 @@ struct Pretend : AudioProcessor, private Thread {
     if (!ready || !pos || !pos->getIsPlaying()) { expected = -1; return; }
     int64 now = pos->getTimeInSamples() ? *pos->getTimeInSamples() : 0;
     {  // Like the real one: the singing starts when a message has run, however far the host is by then, and stays that late
-      if (now != expected) { found = false; place = now; Timer::callAfterDelay(late, [this] { found = true; }); }
+      if (now != expected) { ScopedLock l(lock); dropped = drops > 0 && now == 0 && !tones.empty() ? dice.nextInt((int)tones.size()) : -1; if (dropped >= 0) --drops; level = .5 + dice.nextDouble() / 2; found = false; place = now; Timer::callAfterDelay(late, [this] { found = true; }); }
       expected = now + b.getNumSamples(); if (!found) return;
       now = place; place += b.getNumSamples(); }
     double at = now / getSampleRate(); ScopedLock l(lock);
-    for (auto& t : tones) for (int i = 0; i < b.getNumSamples(); ++i) { double s = at + i / getSampleRate(); if (s < t.from || s >= t.to) continue;
+    for (auto& t : tones) if (&t != tones.data() + dropped) for (int i = 0; i < b.getNumSamples(); ++i) { double s = at + i / getSampleRate(); if (s < t.from || s >= t.to) continue;
         double v = 0, f = jmin(1.0, (s - t.from) * 50, (t.to - s) * 50); for (int k = 1; k <= 1 + 3 * t.shape; ++k) v += std::sin(MathConstants<double>::twoPi * t.hz * k * s) / k;
         v += noise * (dice.nextDouble() - .5);
-        for (int c = 0; c < 2; ++c) b.addSample(c, i, float(v * f * t.gain)); }
+        for (int c = 0; c < 2; ++c) b.addSample(c, i, float(v * f * t.gain * level)); }
   }
   void getStateInformation(MemoryBlock& m) override {
     MemoryOutputStream o(m, false);

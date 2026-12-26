@@ -1,4 +1,4 @@
-"""Lets the Synthesizer V plugin sing a project, one track after the other: the app's way without the program's window.
+"""Lets the Synthesizer V plugin sing a project: the app's way without the program's window.
 
 Each track is sung in a process of its own (`sing_with_plugin.py <job.json>`), since a plugin that hangs or stops takes its
 process with it. `sing_all` starts them, watches them, and ends them with the app.
@@ -12,13 +12,14 @@ import sys
 import time
 import traceback
 import wave
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 STALLED = 120  # seconds without any news from the plugin before it is ended
-PATIENCE = 600  # seconds that one track may take
-LATE = .012  # seconds that the singing may be behind or ahead of the notes. Exports from the program itself measure within .005
+PATIENCE = 600  # seconds that the plugin may work on one track before it is recorded
+MEMORY, SPARE = 2.0, 1.2  # gigabytes: for each plugin (1.4 were measured with a song of 80 seconds, 2.0 with one of 3 minutes), and what stays free for the rest of the computer
 TAIL = 2  # seconds of sound after the last note
 
 
@@ -63,7 +64,7 @@ def song_length(project):
 
 def sing(job, tell):
     import numpy as np
-    from plugin_host import RATE, Plugin, keep_awake, lateness
+    from plugin_host import RATE, Plugin, keep_awake
     keep_awake()
     opened = time.monotonic()
     tell("opening the plugin")
@@ -76,33 +77,27 @@ def sing(job, tell):
     tell("giving the song to the plugin")
     plugin.put(project, lambda taken: outline(taken) == outline(project))
 
-    long = [(a, b, n["lyrics"]) for (a, b), n in zip(spans, notes) if b - a > .15]
+    order = sorted(range(len(notes)), key=lambda i: spans[i])
+    spans, notes = [spans[i] for i in order], [notes[i] for i in order]
+    passes, began, loads = 0, time.monotonic(), []
 
-    def heard(sound):
-        """The voice is worked out piece by piece, so a silent note may still come."""
-        mono = np.abs(sound).max(axis=0)
-        return [bool(mono[int((a + .3 * (b - a)) * RATE):int((a + .7 * (b - a)) * RATE) + 1].max(initial=0) > 1e-3) for a, b, _ in long]
-    passes, began = 0, time.monotonic()
+    def work():
+        """How busy the plugin was since the last line, for the log, in processor cores."""
+        text = " ".join(f"{sum(loads[i:i + 4]) / len(loads[i:i + 4]):.1f}" for i in range(0, len(loads), 4))
+        loads.clear()
+        return f", load every 2 s before it: {text}" if text else ""
     print(f"pass 0: the plugin had the song after {began - opened:.0f} s", flush=True)
 
-    def going(done): tell(f"singing, {done:.0%} of this pass")  # so that the app knows that the plugin is still working
+    def going(done): tell("the plugin is preparing the voice" if done is None else f"singing, {done:.0%} of this pass")  # so that the app knows that the plugin is still working
 
-    def after(sound, there, change):
+    def after(sound, there, late):
         nonlocal passes
         passes += 1
-        print(f"pass {passes} after {time.monotonic() - began:.0f} s: {sum(there)} of {len(there)} notes, change {'-' if change is None else '{:.3f} at {:.1f} s, loudness {:.2f} then {:.2f}'.format(*change)}, peak {np.abs(sound).max():.3f}", flush=True)
-    sound, there = plugin.sing(project, length, heard, job.get("patience", PATIENCE), going, after, **({"unchanged": job["unchanged"]} if "unchanged" in job else {}))
-    if silent := [x for x, ok in zip(long, there) if not ok]:
-        places = ", ".join(f"{a // 60:.0f}:{a % 60:02.0f}" + ("" if word in "+-" else f" ({word})") for a, _, word in silent[:5])
-        print(f"DOUBT {len(silent)} of {len(long)} notes could not be heard, at {places}{' and later' if len(silent) > 5 else ''}. Listen there, or sing the song again.", flush=True)
-    late, places = lateness(sound, sorted((a, b, n["pitch"]) for (a, b), n in zip(spans, notes)))
-    moved = abs(late) > LATE and places >= 10
-    print(f"pass taken: {1000 * late:.0f} ms behind the notes at {places} places{', moved back' if moved else ''}. All of it took {time.monotonic() - opened:.0f} s", flush=True)
-    if moved:
-        by, still = round(late * RATE), sound
-        sound = np.zeros_like(still)
-        if by > 0: sound[:, :-by] = still[:, by:]
-        else: sound[:, -by:] = still[:, :by]
+        busy = work()
+        print(f"pass {passes} after {time.monotonic() - began:.0f} s: {sum(there)} of {len(there)} notes, peak {np.abs(sound).max():.3f}, began {1000 * late[0]:.0f} ms late by {late[1]} places{busy}", flush=True)
+    sound, there = plugin.sing(project, length, [(a, b, n["pitch"]) for (a, b), n in zip(spans, notes)], PATIENCE, going, after, watch=loads.append)
+    if silent := [(round(a, 1), n["scriptData"]["barbershopId"], n["lyrics"]) for (a, _), n, ok in zip(spans, notes, there) if not ok]: print("MISSING " + json.dumps(silent), flush=True)
+    print(f"pass taken. All of it took {time.monotonic() - opened:.0f} s", flush=True)
     mono = np.clip(np.round(sound.mean(axis=0) * 8388607), -8388608, 8388607).astype("<i4")
     draft = Path(job["sound"]).with_suffix(".part")
     with wave.open(str(draft), "wb") as f:
@@ -187,26 +182,60 @@ def sing_track(name, job, folder, stopped):
         print(text[-3000:], file=sys.stderr)
         why = re.findall(r"^FAILED \w+: (.+)$", text, re.M)
         raise Failed(f"The Synthesizer V plugin could not sing this: {why[-1]}." if why else "The Synthesizer V plugin closed by itself.")
-    return re.findall(r"^DOUBT (.+)$", text, re.M)
+    return [note for line in re.findall(r"^MISSING (.+)$", text, re.M) for note in json.loads(line)]
 
 
-def sing_all(project, prefix, work, stopped=lambda: False, tell=lambda name, done: None, **more):
-    """Sings every track of a project from write_project.py. Returns the WAV files, {track name: file}, and remarks about
-    doubtful places. `tell` hears when a track starts, and how many are done. Raises Failed."""
-    plugin, out, remarks = find_plugin(), {}, []
+def free_memory():
+    """In gigabytes."""
+    if os.name != "nt": return os.sysconf("SC_AVPHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") / 2 ** 30
+    import ctypes
+
+    class Status(ctypes.Structure):  # MEMORYSTATUSEX
+        _fields_ = [("length", ctypes.c_uint32), ("load", ctypes.c_uint32)] + [(n, ctypes.c_uint64) for n in ("total", "free", "total_page", "free_page", "total_virtual", "free_virtual", "extended")]
+    now = Status()
+    now.length = ctypes.sizeof(now)
+    return now.free / 2 ** 30 if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(now)) else 0
+
+
+def side_by_side(tracks):
+    """How many plugins this computer can run at the same time. Each uses several processor cores."""
+    return max(1, min(tracks, (os.cpu_count() or 1) // 2, int((free_memory() - SPARE) / MEMORY)))
+
+
+def sing_all(project, prefix, work, stopped=lambda: False, tell=lambda name, done: None, at_once=None, **more):
+    """Sings every track of a project from write_project.py, several at the same time when the computer has room. Returns the WAV files, {track name: file},
+    and the notes that could not be heard, {track name: [(seconds, id, word)]}. `tell` hears when a track starts and when it is done. Raises Failed."""
+    plugin, tracks = find_plugin(), project["tracks"]
     if not plugin: raise Failed("The plugin of Synthesizer V Studio 2 was not found on this computer.")
-    for i, track in enumerate(project["tracks"]):
+    out, missing, failed, at_once = {}, {}, {}, at_once or side_by_side(len(tracks))
+    print(f"{time.strftime('%H:%M:%S')} {at_once} at a time, {free_memory():.1f} GB free, {os.cpu_count()} cores", file=sys.stderr, flush=True)
+
+    def one(i):
+        track = tracks[i]
         name, folder = track["name"], Path(work) / f"track-{i}"
-        folder.mkdir(parents=True)
+        if stopped(): raise Failed("You stopped it.")
         wanted = {r["groupID"] for r in track["groups"]}
         library = [g for g in project["library"] if g["uuid"] in wanted]
         if not any(g["notes"] for g in library): raise Failed(f"{name} has no notes.")
-        (folder / "project.json").write_text(json.dumps({**project, "tracks": [track], "library": library}), encoding="utf-8")
-        out[name] = Path(work) / f"{prefix}_{name}.wav"
-        tell(name, i)
-        try: remarks += [f"{name}: {x}" for x in sing_track(name, dict(plugin=str(plugin), project=str(folder / "project.json"), sound=str(out[name]), **more), folder, stopped)]
+        folder.mkdir(parents=True)
+        sound = Path(work) / f"{prefix}_{name}.wav"
+        tell(name, False)
+        try:
+            (folder / "project.json").write_text(json.dumps({**project, "tracks": [track], "library": library}), encoding="utf-8")
+            missing[name] = sing_track(name, dict(plugin=str(plugin), project=str(folder / "project.json"), sound=str(sound), **more), folder, stopped)
         finally: shutil.rmtree(folder, ignore_errors=True)
-    return out, remarks
+        out[name] = sound
+        tell(name, True)
+
+    def attempt(i):
+        try: one(i)
+        except Failed as why: failed[i] = why
+    with ThreadPoolExecutor(at_once) as pool: list(pool.map(attempt, range(len(tracks))))
+    again, failed = sorted(failed.items()), {}
+    for i, why in again:  # perhaps there was no room for all of them after all
+        if at_once == 1 or stopped(): raise why
+        one(i)
+    return out, {name: notes for name, notes in missing.items() if notes}
 
 
 if __name__ == "__main__": main()

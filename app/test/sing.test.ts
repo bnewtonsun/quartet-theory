@@ -207,7 +207,7 @@ test("the plugin sings by itself when it is chosen in the settings", { timeout: 
   assert.equal(await page.locator(".singers progress").count(), 4, "one bar for each singer");
   await page.click(".steps >> text=Stop");
   await page.click(".steps >> text=Sing this song");
-  await page.waitForSelector("text=part 2 of 4", { timeout: 120000 });
+  await page.waitForSelector("text=/[1-3] of 4 parts are finished/", { timeout: 120000 });
   if (process.env.KEEP) await page.screenshot({ path: join(process.env.KEEP, "singing.png") });
   await page.waitForFunction(() => (document.getElementById("instrument") as HTMLSelectElement).value === "tracks", undefined, { timeout: 200000 });
   assert.equal(await page.locator("#tempo").inputValue(), "160");

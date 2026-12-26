@@ -6,7 +6,7 @@
   "properties": {
     "contractVersion": {
       "enum": [
-        "0.20"
+        "0.21"
       ]
     },
     "id": {
@@ -59,27 +59,27 @@
             "state": {
               "const": "singing"
             },
-            "singer": {
-              "type": "string",
-              "description": "The singer whose part is being sung."
-            },
-            "done": {
-              "type": "integer",
-              "minimum": 0,
-              "description": "How many singers are finished."
-            },
-            "share": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 100,
-              "description": "How far this part is, in percent. An estimate from the time that earlier parts took. It only goes up, and never reaches 100. The parts are sung in the order of `voices`."
+            "shares": {
+              "type": "object",
+              "description": "How far the part of each singer is, in percent. An estimate from the time that earlier songs took. It only goes up, is 100 when the part is finished, and 0 while it waits. Several parts can be sung at the same time.",
+              "propertyNames": {
+                "enum": [
+                  "T",
+                  "L",
+                  "R",
+                  "B"
+                ]
+              },
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
             }
           },
           "required": [
             "state",
-            "singer",
-            "done",
-            "share"
+            "shares"
           ],
           "additionalProperties": false
         },

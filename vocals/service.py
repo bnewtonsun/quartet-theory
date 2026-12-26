@@ -15,7 +15,10 @@ import time
 import traceback
 import urllib.parse
 import zipfile
+from fractions import Fraction
 from pathlib import Path
+
+from lxml import etree
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -27,7 +30,7 @@ from library import SOUNDS as PLAYABLE, Library, Refusal  # noqa: E402
 from sing_with_plugin import Failed, song_length, ready as plugin_ready, sing_all  # noqa: E402
 from write_project import write_project  # noqa: E402
 
-CONTRACT = "0.20"
+CONTRACT = "0.21"
 PIPE = "vocals/pitch-pipe.mp3"  # in the project that the app sends for the learning tracks
 LOOK_AGAIN = 20  # seconds, since someone may install Synthesizer V while the app is open
 SCRIPT = HERE / "synthv/barbershop-sing.lua"
@@ -40,23 +43,24 @@ SINGER = re.compile(rf"(?<![a-z])({'|'.join(NAMES.values())})(?![a-z])", re.I)
 
 
 class Pace:
-    """How far a part is that the plugin sings. The plugin does not say, so this goes by the time that the part before it took,
-    also in an earlier song, for each second of music. Near the end it slows down, so that the bar never has to stop or go back."""
-    FIRST = 1.5  # what the first song took on one computer, for one that has not sung yet
+    """How far a part is that the plugin sings. The plugin does not say, so this goes by the time that a part of an earlier
+    song took, for each second of music. Near the end it slows down, so that the bar never has to stop or go back."""
+    FIRST = .6  # what four parts at the same time took on one computer, for one that has not sung yet
 
     def __init__(self, file, length):
-        self.file, self.length, self.began = file, max(length, 1), None
+        self.file, self.length, self.began, self.done = file, max(length, 1), None, False
         known = (read_json(file) or {}).get("pace")
         self.pace = known if isinstance(known, (int, float)) and known > 0 else self.FIRST
 
     def start(self): self.began = time.monotonic()
 
     def finished(self):
-        self.pace = max(time.monotonic() - self.began, .1) / self.length
+        self.done, self.pace = True, max(time.monotonic() - self.began, .1) / self.length
         try: self.file.write_text(json.dumps(dict(pace=round(self.pace, 3))), encoding="utf-8")
         except OSError: pass  # only an estimate
 
     def share(self):
+        if self.done: return 100
         if self.began is None: return 0
         part = (time.monotonic() - self.began) / (self.pace * self.length)
         return int(100 * (part if part < .8 else .98 - .18 * math.exp(-(part - .8) / .18)))
@@ -330,7 +334,7 @@ class Vocals:
     def public(self):
         h, receipt = self.handoff, read_json(self.home / "received.json") or {}
         out = {k: h[k] for k in ("contractVersion", "id", "title", "scoreSha256", "state", "voices", "found", "remarks", "revision", "problem", "singing") if k in h}
-        if (now := h.get("singing") or {}).get("state") == "singing": out["singing"] = now | dict(share=self.pace.share())
+        if (now := h.get("singing") or {}).get("state") == "singing": out["singing"] = now | dict(shares={v: p.share() for v, p in self.paces.items()})
         # Synthesizer V may have run an older song file, or the script from before receipts, so tracks also count as an arrival.
         return out | dict(received=receipt.get("code") == h["code"] or bool(h.get("project")) or h["state"] in ("mixing", "done"))
 
@@ -370,26 +374,23 @@ class Vocals:
             if (h.get("singing") or {}).get("state") == "singing": raise Problem(409, "busy", "This song is being sung already.")
             if self.studio()["problem"] or not plugin_ready(): raise Problem(422, "no-plugin", "The plugin of Synthesizer V Studio 2 was not found on this computer. Install it with the installer of Synthesizer V.")
             project = write_project(read_json(self.private / "song.json"), self.cast(h), self.exports, safe(h["title"]))
-            mine = h["singing"] = dict(state="singing", done=0, share=0, singer=h["voices"][0])
+            mine = h["singing"] = dict(state="singing")
             h.pop("problem", None)
-            self.pace = Pace(self.private / "pace.json", song_length(project))
-        threading.Thread(target=self.sing_now, args=(h, mine, project, self.pace), daemon=True).start()
+            self.paces = {v: Pace(self.private / "pace-side-by-side.json", song_length(project)) for v in h["voices"]}
+        threading.Thread(target=self.sing_now, args=(h, mine, project, self.paces), daemon=True).start()
         return self.public()
 
-    def sing_now(self, h, mine, project, pace):
+    def sing_now(self, h, mine, project, paces):
         ids, work = {NAMES.get(v, v): v for v in h["voices"]}, self.private / f"singing-{secrets.token_hex(4)}"
         stopped = lambda: self.handoff is not h or h.get("singing") is not mine
 
         def tell(name, done):
-            with self.lock:
-                if done: pace.finished()
-                pace.start()
-                mine.update(singer=ids[name], done=done)
+            with self.lock: paces[ids[name]].finished() if done else paces[ids[name]].start()
         problem, remarks = None, []
         try:
-            made, remarks = sing_all(project, safe(h["title"]), work, stopped, tell)
+            made, missing = sing_all(project, safe(h["title"]), work, stopped, tell)
             if stopped(): return
-            pace.finished()
+            remarks = [self.unheard(name, notes) for name, notes in missing.items()]
             self.exports.mkdir(parents=True, exist_ok=True)
             for path in made.values():
                 os.utime(path)
@@ -406,6 +407,20 @@ class Vocals:
                 h.pop("singing")
                 h["remarks"] = [r for r in h["remarks"] if r not in h.get("doubts", [])] + remarks
                 h["doubts"] = remarks
+
+    def unheard(self, name, notes):
+        """Which notes of a part are missing in the singing, by measure."""
+        song = read_json(self.private / "song.json")
+        with zipfile.ZipFile(self.private / "project.barbershop") as z:
+            score = next(x for x in ("corrected/score.musicxml", "score.musicxml") if x in z.namelist())
+            numbers = {m.get("id"): m.get("number") for m in etree.fromstring(z.read(score)).iter("measure")}
+        starts = [(Fraction(m["at"]), numbers.get(m["measureId"])) for m in song["order"]]
+        begins = {n["id"]: Fraction(n["at"]) for p in song["parts"] for n in p["notes"]}
+        places = {}
+        for _, id, word in notes: places.setdefault([number for at, number in starts if at <= begins[id]][-1], []).append(word if word not in "+-" else "")
+        said = [f"{number}" + (f" ({', '.join(filter(None, words))})" if any(words) else "") for number, words in list(places.items())[:8]]
+        return (f"{name}: {len(notes)} note{'s' if len(notes) > 1 else ''} could not be heard, in measure{'s' if len(said) > 1 else ''} {', '.join(said)}"
+                + (" and later" if len(places) > 8 else "") + ". Listen there, or let the plugin sing the song again.")
 
     # Taking the tracks back
 

@@ -11,11 +11,15 @@ import plugin_state
 
 RATE, BLOCK, QUARTER = 44100, 2048, 705600000  # the host waits a moment after each block, so short ones make a pass slow
 LIBRARY = "singing_host.dll" if os.name == "nt" else "libsinging_host.so"
-SETTLED = .02  # of the loudest moment. Two passes of the real plugin differ by 0 to .01, and by .04 when one starts 12 ms later
-START = 150  # milliseconds that the song stands still after the first 32 samples. The plugin begins to sing when it is ready, however far
-# the song is by then, and stays that late. Without this wait, the parts of a whole song came 20 to 70 ms late, each by another amount
-UNCHANGED = 45  # seconds without a new note, after which more passes are pointless
-ENOUGH = .8  # of the notes, that are heard before that counts. With fewer, all of the patience is used
+START = 150  # milliseconds that the song stands still after the first 32 samples. The plugin begins to sing when it is ready, a few blocks later (0.05 to 0.4 s
+# on one computer), and stays that late to the end. `delay` measures it. The wait keeps it small
+LONGER = 2  # seconds that are recorded after the end, so that late singing is not cut off
+AGAIN = 3  # times that a stretch with a missing note is played again, at most
+EARLY = .1  # of the notes. When more are missing, and more than five, the plugin only paused in its work (seen when several ran at once), so that playing doesn't count, up to AGAIN times
+REST = .06  # seconds without a note, where a stretch can begin or end
+BUSY = .2  # of one processor core. Above it, the plugin is still working out the voice
+CALM = 3  # seconds below that, before the plugin counts as finished
+BEGIN = 6  # seconds that the plugin may take to begin with the work. It began at once in all six trials
 GOING = c.CFUNCTYPE(c.c_int, c.c_int64)
 
 
@@ -46,16 +50,26 @@ def load(path=None):
     return lib
 
 
-def largest_change(a, b):
-    """(how much, where it starts in seconds, the loudness there in a and in b). How much the loudness of two passes differs in the second where it differs most, as a share of the loudest moment. Comparing the waves
-    themselves does not work, since breath and the exact phase are never the same twice."""
-    size, second = RATE // 20, 20
-    a, b = (np.sqrt((x[:, :x.shape[1] // size * size].reshape(len(x), -1, size) ** 2).mean(axis=(0, 2))) for x in (a, b))
-    top = max(a.max(initial=0), b.max(initial=0))
-    if top <= 1e-4: return 0.0, 0.0, 0.0, 0.0
-    apart = np.abs(a - b) / top
-    at = max(range(0, max(len(apart) - second // 2, 1), second // 2), key=lambda i: apart[i:i + second].mean())
-    return tuple(float(x) for x in (apart[at:at + second].mean(), at / second, a[at:at + second].mean() / top, b[at:at + second].mean() / top))
+def heard(sound, spans):
+    """Whether there is any sound in the middle of each note. Notes too short to tell count as heard."""
+    loud = np.abs(sound).max(axis=0)
+    return [b - a <= .15 or bool(loud[int((a + .3 * (b - a)) * RATE):int((a + .7 * (b - a)) * RATE) + 1].max(initial=0) > 1e-3) for a, b in spans]
+
+
+def around(spans, there, seconds):
+    """The stretches with a missing note, [(start, end)] in seconds. They reach to the next rests, so that no note is cut."""
+    rests = [0.0] + [(b + start) / 2 for (_, b), (start, _) in zip(spans, spans[1:]) if start - b > REST] + [seconds]
+    return [(a, b) for a, b in zip(rests, rests[1:]) if any(not ok and x >= a and y <= b for (x, y), ok in zip(spans, there))]
+
+
+def put_in(sound, new, a, b, fade=RATE // 200):
+    """Replace a stretch of the recording, with a short fade at both ends."""
+    i, j = int(a * RATE), min(int(b * RATE), sound.shape[1])
+    part = np.ones(j - i, dtype=np.float32)
+    ramp = np.linspace(0, 1, fade, dtype=np.float32)
+    if i: part[:fade] = ramp
+    if j < sound.shape[1]: part[-fade:] = ramp[::-1]
+    sound[:, i:j] = sound[:, i:j] * (1 - part) + new[:, i:j] * part
 
 
 def lateness(sound, notes):
@@ -75,6 +89,31 @@ def lateness(sound, notes):
                 if abs(step) < 24: found.append(step * .005)
                 break
     return (float(np.median(found)), len(found)) if found else (0.0, 0)
+
+
+def delay(sound, notes, longest=2.0):
+    """(how many seconds the whole recording is late, from how many places). The plugin begins to sing when it is ready, which can be many
+    blocks after the song started, and keeps that distance to the end. First comes the shift where the pitches fit the notes best, then the exact moment.
+    `notes` are (start, end, pitch), in order."""
+    mono, size, hop = sound.mean(axis=0), 4096, RATE // 100
+    if len(mono) < size: return 0.0, 0
+    pitches = sorted({n[2] for n in notes})
+    if len(pitches) < 2: return 0.0, 0
+    t = np.arange(size) / RATE
+    waves = np.array([np.exp(-2j * np.pi * k * 440 * 2 ** ((p - 69) / 12) * t) * np.hanning(size) for p in pitches for k in range(1, 7)])
+    starts = np.arange(0, len(mono) - size, hop)
+    fit = np.zeros((len(pitches), len(starts)), dtype=np.float32)
+    for i in range(0, len(starts), 256):
+        frames = mono[starts[i:i + 256, None] + np.arange(size)]
+        fit[:, i:i + 256] = np.sqrt((np.abs(waves @ frames.T) ** 2).reshape(len(pitches), 6, -1).sum(axis=1))
+    fit -= fit.mean(axis=0)  # which pitch it is, and not how loud
+    spans = [(pitches.index(n[2]), int((n[0] * RATE - size / 2) / hop), int((n[1] * RATE - size / 2) / hop)) for n in notes if n[1] - n[0] > .1]
+    total = np.concatenate([np.zeros((len(pitches), 1), dtype=np.float64), np.cumsum(fit, axis=1, dtype=np.float64)], axis=1)
+    place = lambda x: min(max(x, 0), len(starts))
+    scores = [sum(total[p, place(b + s)] - total[p, place(a + s)] for p, a, b in spans) for s in range(-10, int(longest * 100))]
+    about = (int(np.argmax(scores)) - 10) * hop / RATE
+    more, places = lateness(sound, [(a + about, b + about, p) for a, b, p in notes])
+    return (about + more, places) if places >= 5 else (about, 0)
 
 
 def keep_awake():
@@ -119,8 +158,25 @@ class Plugin:
             if same(plugin_state.read(self.save())): return
             if time.monotonic() > stop: raise RuntimeError("the plugin did not take over the song")
 
+    def settle(self, longest, calm=CALM, begin=BEGIN, tell=None, watch=None):
+        """Let the plugin work with the song stopped, until it has nothing left to do. It works out all segments of the song by itself then,
+        so the recording needs no repeats. The sign is how much processor time this process uses. Gives back (whether it was busy at all, whether it became calm).
+        `watch` hears the load of each half second, in processor cores."""
+        began, quiet, worked = time.monotonic(), 0.0, False
+        while (now := time.monotonic()) - began < longest:
+            used = time.process_time()
+            self.run(.5)
+            took = time.monotonic() - now
+            load = (time.process_time() - used) / took
+            if watch: watch(load)
+            if tell: tell()
+            if load > BUSY: worked, quiet = True, 0.0
+            else: quiet += took
+            if quiet >= (calm if worked else max(calm, begin)): return worked, True
+        return worked, False
+
     def once(self, project, seconds, channels=2, going=None):
-        """One pass over the song, as it sounds right now: channels x samples."""
+        """Plays the song from the start and records it: channels x samples. Nothing is worked out anew for it. It ends early when `going(samples done)` is true."""
         marks = project["time"]["tempo"]
         at, bpm = (np.array(x, dtype=np.float64) for x in ([m["position"] / QUARTER for m in marks], [m["bpm"] for m in marks]))
         frames = int(seconds * RATE)
@@ -133,24 +189,50 @@ class Plugin:
         self.lib.host_sing(self.own, p(at, c.c_double), p(bpm, c.c_double), len(marks), frames, p(sound, c.c_float), channels, GOING(after_block))
         return sound
 
-    def sing(self, project, seconds, heard, patience=300, tell=None, after=lambda sound, heard, change: None, unchanged=UNCHANGED):
-        """The finished singing, and which notes are in it. The voice is worked out in the background, so passes over the song are
-        repeated until `heard(sound)`, a list with a yes or no for each note, is all yes and the loudness no longer changes.
-        In case the plugin never repeats itself, singing is also taken when nothing was added for `unchanged` seconds, and only silence is a failure. `after` hears about each pass."""
-        before, notes, stop, news = None, None, time.monotonic() + patience, 0
-        while True:
-            sound = self.once(project, seconds, going=lambda done: tell(done / RATE / seconds) if tell else None)
-            last, notes, now = notes, heard(sound), time.monotonic()
-            change = None if before is None else largest_change(before, sound)
-            if last is None or sum(notes) != sum(last): news = now
-            after(sound, notes, change)
-            if all(notes) and change is not None and change[0] < SETTLED: return sound, notes
-            if sum(notes) >= ENOUGH * len(notes) and now - news >= unchanged and change is not None: return sound, notes
-            if now > stop:
-                if any(notes): return sound, notes
-                raise RuntimeError("the plugin stayed silent")
-            before = sound
-            self.run(1)
+    def play(self, project, seconds, notes, going=None):
+        """One recording with the singing in its place, and how late it was, as `delay` tells it."""
+        sound = self.once(project, seconds + LONGER, going=going)
+        late, places = delay(sound, notes, LONGER)
+        if not places: late = round(late * RATE / BLOCK) * BLOCK / RATE  # too few places to be exact, but it is always a number of blocks
+        by, out = round(late * RATE), np.zeros((len(sound), int(seconds * RATE)), dtype=np.float32)
+        part = sound[:, max(by, 0):][:, :out.shape[1] - max(-by, 0)]
+        out[:, max(-by, 0):][:, :part.shape[1]] = part
+        return out, (late, places)
+
+    def sing(self, project, seconds, notes, patience=600, tell=None, after=lambda sound, there, late: None, watch=None):
+        """The singing, and whether each note is in it. The plugin first works out the voice while the song stands still, then the song is played once.
+        For a missing note, the plugin gets more time, and the stretch around the note is played again and put into the recording.
+        Recordings are never compared with each other: the plugin sings differently every time. `notes` are (start, end, pitch) in seconds, in order. `after` hears about each playing."""
+        spans = [n[:2] for n in notes]
+        going = lambda done: tell(done / RATE / seconds) if tell else None
+        wait = lambda **more: self.settle(patience, tell=(lambda: tell(None)) if tell else None, watch=watch, **more)
+        wait()
+        sound, late = self.play(project, seconds, notes, going)
+        there = heard(sound, spans)
+        after(sound, there, late)
+        again = early = 0
+        while not all(there) and again < AGAIN:
+            if early < AGAIN and there.count(False) > max(5, EARLY * len(there)):
+                early += 1
+                wait(calm=2 * CALM)
+            else:
+                again += 1
+                wait(begin=CALM)
+            stretches = around(spans, there, seconds)
+            end = int((stretches[-1][1] + LONGER) * RATE)
+
+            def until(done):
+                going(done)
+                return done >= end
+            new, late = self.play(project, seconds, notes, until)
+            now = heard(new, spans)
+            for a, b in stretches:
+                inside = [i for i, (x, y) in enumerate(spans) if x >= a and y <= b]
+                if sum(now[i] for i in inside) > sum(there[i] for i in inside): put_in(sound, new, a, b)
+            there = heard(sound, spans)
+            after(sound, there, late)
+        if not any(there): raise RuntimeError("the plugin stayed silent")
+        return sound, there
 
     def close(self):
         if self.own: self.lib.host_close(self.own)
