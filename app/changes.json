@@ -1,10 +1,11 @@
 [
   {
     "version": "0.25",
-    "date": null,
-    "title": "Connect Claude is simpler",
+    "date": "2026-12-27",
+    "title": "A new icon, and simpler steps for Connect Claude",
     "changes": [
       "Connect Claude: the plugin works in ordinary chats in the Claude app, and the steps now say that Claude has to be quit completely and started again first. The extension, the older way, is no longer offered. If you still use it, remove it in the Claude app and add the plugin.",
+      "The app has a new icon: a B♭7, a barbershop seventh chord, on the circle of fifths, with a tail that makes it a Q for Quartet.",
       "Microsoft Store version: the part that Claude starts is no longer a hidden second app, because the Store refused 0.24 for that. Nothing changes in how the app works."
     ]
   },

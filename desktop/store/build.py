@@ -18,6 +18,8 @@ def refusals(text, names):
     https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/app-package-requirements"""
     found = []
     if re.search(r'AppListEntry\s*=\s*"none"', text): found.append("an entry that is hidden from the Start menu, a \"headless app\"")
+    if text.count('Category="windows.appExecutionAlias"') > text.count("<Application "): found.append("more than one name for the command line in an entry")
+    if 'Subsystem="console"' in text and 'SupportsMultipleInstances="true"' not in text: found.append("a console command in an entry that does not say that it can run several times")
     first, *_, last = re.search(r'<Identity [^>]*Version="([\d.]+)"', text)[1].split(".")
     if first == "0" or last != "0": found.append("a version that begins with 0 or does not end with 0")
     if odd := [n for n in names if not n.isascii()]: found.append(f"names of files with special letters: {odd[:5]}")
