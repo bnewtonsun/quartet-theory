@@ -9,10 +9,16 @@ export interface CheckSong {
   xml: string;
   reading: Reading;
   edits: Edit[];
+  /** The word that each note has in the sung tracks, by note id, if there are any. */
+  sung?: Record<string, string>;
   /** Draws a page of the original, this many pixels wide. Pages count from 1. */
   page(number: number, width: number): Promise<HTMLCanvasElement>;
 }
-export interface CheckReport { dollars: number; checked: string[]; unchecked: string[]; remarks: { measureId?: string; message: string }[]; answers?: { measureId: string; message: string }[]; stopped?: string }
+export interface CheckReport { dollars: number; checked: string[]; unchecked: string[]; remarks: { measureId?: string; message: string }[]; answers?: { measureId?: string; message: string }[];
+  /** The sung tracks are out of date in what the hint is about. */
+  singAgain?: boolean;
+  /** The names of the changes that this check made. */
+  changed?: string[]; stopped?: string }
 export interface CheckOptions { key: string; scope: CheckScope; maxDollars: number; hint: string; signal: AbortSignal; onProgress(p: { done: number; total: number; dollars: number }): void }
 
 /** An error named "CheckProblem" has a message for the person. */
@@ -81,11 +87,11 @@ export async function askToCheck(root: HTMLElement, service: CheckPages, song: C
       option("all", "Every measure", all, all.measures > 0 && !only), option("doubtful", "Only the doubtful places", few, !all.measures && !only),
       h("div", { class: "choice" }, some, h("span", {}, h("strong", {}, "Only these measures"), which, cost)),
       h("label", { class: "field", for: "claude-hint" }, "A hint or a request for Claude (optional)", hint),
-      h("p", { class: "hint", id: "claude-hint-about" }, "Say what looks or sounds wrong, and where. Claude looks there closely and tells you what it found. It still goes by what is printed."),
+      h("p", { class: "hint", id: "claude-hint-about" }, "Say what looks or sounds wrong, and where. Claude looks there closely and tells you what it found and changed. It still goes by what is printed. If the song has been sung, Claude also gets the words of these tracks."),
       h("label", { class: "field", for: "claude-limit" }, "Stop near this many dollars", limit),
       h("label", { class: "field", for: "claude-key" }, "Your Claude API key", key),
       h("p", { class: "hint" }, "The key is kept in this browser only, never in your saved songs. The costs are estimates, and they go to your own Claude account."),
-      h("p", { class: "hint" }, "Pictures of the music are sent to Anthropic, the company that makes Claude. It may keep them, and your hint, for up to 30 days."),
+      h("p", { class: "hint" }, "Pictures of the music are sent to Anthropic, the company that makes Claude. It may keep them, the words, and your hint, for up to 30 days."),
       h("div", { class: "row end" }, known ? h("button", { type: "button", class: "small", onclick: () => { storeKey(""); key.value = ""; key.focus(); } }, "Forget the key") : "",
         h("button", { type: "button", class: "plain", onclick: () => dialog.close() }, "Cancel"), h("button", { class: "strong" }, "Start the check")));
     const dialog = h("dialog", { class: "ask", "aria-labelledby": "ask-title", onclose: () => { dialog.remove(); resolve(answer); } }, h("h2", { id: "ask-title" }, "Check the notes with Claude"),

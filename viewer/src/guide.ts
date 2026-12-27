@@ -104,9 +104,9 @@ export const GUIDE: Topic[] = [
       "Look at the estimated cost, set the amount at which it should stop, enter your key and choose **Start the check**."] },
       "In our trials a whole song cost between 25 cents and about $1.30. The app shows its estimate before it starts. The limit is approximate, because work under way is still finished."] },
     { title: "Afterward", body: [
-      ["**Claude about your hint** says what it found, if you gave it a hint.", "**Suggested by Claude** holds its questions. Nothing changes until you answer.", "**Changed by Claude** lists what it corrected, with **Show** and **Undo** for each.", "**Good to know** holds remarks that it could not turn into a correction."]] },
+      ["**Claude about your hint** says what it found and what it changed, if you gave it a hint. If the page is right and only the singing is out of date, it tells you to sing the song again.", "**Changed by the last check** lists what the newest check corrected, with **Show** and **Undo** for each.", "**Suggested by Claude** holds its questions. Nothing changes until you answer.", "**Changed by Claude before** lists the corrections of older checks.", "**Good to know** holds remarks that it could not turn into a correction."]] },
     { title: "What is sent", body: [
-      "Pictures of the music, with any names or notes on them, the notes that were read, and your hint go to Anthropic. Anthropic may keep them for up to 30 days. Your key stays in the settings on this PC and is sent only to Anthropic. **Forget the key** removes it."] },
+      "Pictures of the music, with any names or notes on them, the notes and words that were read, the words of the sung tracks, and your hint go to Anthropic. Anthropic may keep them for up to 30 days. Your key stays in the settings on this PC and is sent only to Anthropic. **Forget the key** removes it."] },
   ] },
   { id: "first", title: "First pitch", entries: [
     { title: "Find your first note from the pitch pipe", body: [{ steps: [
@@ -150,7 +150,8 @@ export const GUIDE: Topic[] = [
   ] },
   { id: "connect", title: "Connect Claude", entries: [
     { title: "Ask in your own words", body: [
-      "The Claude app on your PC can work on the song that is open here. It uses your normal Claude plan and no key. Set it up once with **Connect Claude** in the menu. Then keep this app open, start a new chat in the Claude app, and ask."] },
+      "The Claude app on your PC can work on the song that is open here. It uses your normal Claude plan and no key. Set it up once with **Connect Claude** in the menu. Then keep this app open, start a new Cowork task in the Claude app on this PC, and ask.",
+      "What you set up is a plugin. It works in Cowork and Claude Code. In ordinary chats it works only in some versions of the Claude app. **Connect Claude** also shows an older way that works there."] },
     { title: "What you can ask", body: [
       ["**About the music**: “Why is this chord a seventh?”", "**Small changes**: “Swap the lead and the baritone in measure 12.” Each one shows in the music at once, and is listed in Check with an Undo button.",
         "**A folder**: “Make song files from everything in Documents, Sheet music.” Claude opens one song after another, compares it with the page, and saves a song file beside it. At the end it says which measures are still doubtful.",
@@ -185,7 +186,8 @@ export const GUIDE: Topic[] = [
     { title: "The song can't be sung", body: [
       "The message names the measure and the part. If the notes there don't add up, choose **Fix it myself** or, with your own key, **Have Claude fix it**. If a note stays silent in the singing, “About how it is sung” says where. Singing the song again often helps."] },
     { title: "Claude doesn't find the app", body: [
-      "Keep this app open with a song in it, and start a new chat in the Claude app. If the extension did not install, open **Connect Claude** in the menu and add it by hand."] },
+      ["Keep this app open with a song in it.", "In the Claude app, open Customize, then Plugins, and see whether Quartet Theory is there and turned on. If not, add it again with **Connect Claude** in the menu.", "Close the Claude app completely, start it again, and ask in a new Cowork task, not in an ordinary chat.", "If you moved this app or changed PCs, save the plugin again and replace the old one."],
+      "If that doesn't help, use the older way that **Connect Claude** shows at the end."] },
     { title: "A virus scanner stops the app", body: [
       "New programs are sometimes stopped only because few people have them yet. Go on only with a copy from the Microsoft Store or from this project. If a part was removed, the app says which. Restore it in your virus scanner, or install the app again. Your songs stay."] },
     { title: "Report a problem or suggest something", body: [

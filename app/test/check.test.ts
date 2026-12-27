@@ -20,6 +20,7 @@ after(async () => { await browser?.close(); await server?.close(); });
 const shown = (asked: Asked, measure: string, singer: string): string | undefined => new RegExp(`^${measure}, [^]*?^${singer}: (.*)$`, "m").exec(asked.texts[0])?.[1];
 /** Sees a wrong first note for the tenor in measure 2, which it is sure of, and one for the lead in measure 5, which it is not. */
 const answers = (asked: Asked): object => {
+  if (asked.kind === "answer") return { answer: "The page shows <b>other</b> words.", singAgain: false };
   if (asked.kind === "choose") return { choices: [1, 2].map((question) => {
     const part = new RegExp(`Question ${question}, (\\w+)[^]*?A: (.*)`).exec(asked.texts.join("\n"));
     return { question, answer: part?.[1] === "tenor" ? (part[2].includes("G#5") ? "A" : "B") : "neither" };
@@ -28,7 +29,7 @@ const answers = (asked: Asked): object => {
     const line = shown(asked, measure, singer);
     return line ? [{ measure, singer, seen: `The first note is another one. <img src=x>`, printed: line.replace(/ [A-G][#b]*\d/, ` ${to}`) }] : [];
   });
-  return { differences, other: shown(asked, "m2", "T") ? "The words are smudged here." : "", ...(asked.texts[0].includes("<hint>") ? { answer: "The page shows <b>other</b> words." } : {}) };
+  return { differences, other: shown(asked, "m2", "T") ? "The words are smudged here." : "", ...(asked.texts[0].includes("<hint>") ? { found: "The page shows other words." } : {}) };
 };
 
 test("a check corrects what it is sure of, asks about the rest, and keeps the key out of the project", async () => {
@@ -63,14 +64,14 @@ test("a check corrects what it is sure of, asks about the rest, and keeps the ke
     await page.click("text=Start the check");
     await page.waitForSelector(".notice:has-text('Claude checked 1 measure for')");
     assert.match(claude.asked[0].texts[0], /<hint>\nThe bass should sing Hint here\.\n<\/hint>/);
-    assert.match(await page.locator("#panel-body").innerText(), /Claude about your hint\s+Near measure 3\s+The page shows <b>other<\/b> words\./);
+    assert.match(await page.locator("#panel-body").innerText(), /Claude about your hint\s+The page shows <b>other<\/b> words\./);
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/answer.png` });
     await page.click("text=Check again");
     await page.click("text=Every measure");
     await page.click("text=Start the check");
     await page.waitForSelector(".notice:has-text('It made 1 correction')");
     assert.ok(!(await page.locator("#panel-body").innerText()).includes("about your hint"), "a check without a hint clears the old answer");
-    assert.match(await page.locator(".notice").innerText(), /It made 1 correction, which you can look through or leave\. It has 1 question for you/);
+    assert.match(await page.locator(".notice").innerText(), /It made 1 correction, listed under "Changed by the last check"\. It has 1 question for you/);
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/after.png` });
     assert.match(await page.locator(".notice").innerText(), /at the top of "Check"/);
     assert.match(await page.locator("#panel-body").innerText(), /^\d+ questions? for you[^]*?Suggested by Claude \(1\)/);
@@ -88,7 +89,7 @@ test("a check corrects what it is sure of, asks about the rest, and keeps the ke
     await page.click("text=Commit this recommendation");
     await page.locator(".steps-bar >> text=Back to the list").or(page.locator(".tally")).first().waitFor();
     if (await page.locator(".steps-bar").count()) await page.click("text=Back to the list");
-    await page.locator("summary", { hasText: "Changed by Claude" }).click();
+    await page.locator("summary", { hasText: "Changed by the last check (1)" }).click();
     await page.locator(".ai >> text=Undo").click();
     await page.waitForFunction(() => !document.querySelector(".ai"));
 

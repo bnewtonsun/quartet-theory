@@ -74,17 +74,33 @@ ${SIGNS}
 
 Answer A or B when the page clearly shows it. Answer "neither" when both are wrong or the print does not settle it.`;
 
-/** Goes along with the first look when the person has said what to look for. */
-export const withHint = (hint: string): string => `The person who uses the program has added this for you:
+/** How the app gives words to singers who have none of their own. */
+const SHARING = `Words that are printed once for several singers are listed with only one of them, and that is complete. When the song is sung, a singer without words of their own sings those of the singer who moves in the same rhythm, usually the one on the same staff. So such a line is no mistake.`;
+
+/** Goes along with the first look when the person has said what to look for. `around` has the words of these measures and their neighbors. */
+export const withHint = (hint: string, around: string, elsewhere: string[], sung: string): string => `The person who uses the program has added this for you:
 <hint>
 ${hint}
 </hint>
 It tells you where to look and what may be wrong. The person hears or sees a mistake but may name it wrongly, so look closely at these places and at what is next to them. Still report only what is printed. If the page does not show what the person says, change nothing for that reason.
-If it is about the words of a singer, list the words that this singer sings in that singer's own line, also when they are printed once for several singers. Here, that counts as a difference. A singer without printed words of their own sings those of the singer who moves in the same rhythm, usually the one on the same staff, and not those of a singer who enters at another time.
-In "answer", tell the person in one or two plain sentences what you found about this in these measures: what is printed, and whether the reading needs a change. Do not promise anything else. Leave it empty if it has nothing to do with these measures.`;
+
+${SHARING} Write shared words into such a singer's own line only if the person asks for just that, or if the singer who moves in the same rhythm has other words on the page than this singer. Then it counts as a difference, and you give the whole line with the words.
+${elsewhere.length ? `\nThis check also looks at ${elsewhere.join(", ")}, in other pictures. Leave what the hint says about them to those.\n` : ""}${around ? `\nThe words of the measures around, as they were read:\n${around}\n` : ""}${sung ? `\nThe song has been sung by the app, and the person has probably listened to that recording. It can be older than the reading, and made by older rules. In these measures it has these words:\n${sung}\nIf the recording is wrong and the reading is right, there is nothing to correct in the reading.\n` : ""}
+In "found", note in one or two sentences what is printed about this in these measures and how that compares with the reading${sung ? " and with the recording" : ""}. A colleague will write the answer to the person from it, once it is known what was changed, so do not say that you changed anything. Leave it empty if the hint has nothing to do with these measures.`;
 
 /** Goes along with the second look then. It does not repeat the hint, so that this look stays independent. */
-export const SHARED_WORDS = `Here, words that are printed once for several singers may be listed with each singer who sings them. If two readings differ only because one lists words where the other has none, pick the one with the words if this singer does sing exactly these words on these notes, and otherwise the one without.`;
+export const SHARED_WORDS = `Here, words that are printed once for several singers may be listed with each singer who sings them. If two readings differ only because one lists words where the other has none, pick the one with the words if this singer sings these words on these notes. That they are printed at another singer, or could be listed only there, does not count against it.`;
+
+const ANSWER = `A person has asked for a check of the notes and words that a program has read from sheet music for four barbershop singers (T tenor, L lead, R baritone, B bass), and has added a hint. The check is done. You get the hint, what was found on the page, what was changed, and the reading as it is now. Answer the person.
+
+${SHARING}
+
+- Write two to four plain sentences for someone who does not read music well. Name the singers by their part and measures by their number, as in "measure 12".
+- Say first whether what the person noticed is wrong in the song, and what is printed.
+- Say what was changed. Go only by the list of changes. If it is empty, say that nothing was changed, and why nothing had to be, or what is still open. Never say that something needs to be added or changed without saying that it was not done and that the person can do it with "Fix the words" or "Fix" in the Chord tab.
+- Suggestions wait for the person's answer in the Check tab.
+- If you get the words of a recording: the person has probably heard that. When it has other words than the reading as it is now, taking shared words into account, the recording is out of date. Then say that the song has to be sung again to hear it right, and set "singAgain" to true. Otherwise it is false.
+- Say it if something could not be found out. Do not guess.`;
 
 const WORDS = `You proofread the words of a song for four singers, which a program has read from sheet music. You get them as text, without the page. Someone will look at the page wherever you say so.
 
@@ -114,7 +130,8 @@ export interface OtherSigns { measure: string; seen: string; printed: string }
 export interface Choice { question: number; answer: "A" | "B" | "neither" }
 
 const DIFFERENCES = object({ differences: list({ measure: string, singer: { type: "string", enum: ["T", "L", "R", "B"] }, seen: string, printed: string }), signs: list({ measure: string, seen: string, printed: string }), other: string });
-const ANSWERED = object({ ...(DIFFERENCES.properties as Record<string, unknown>), answer: string });
+const ANSWERED = object({ ...(DIFFERENCES.properties as Record<string, unknown>), found: string });
+const REPLY = object({ answer: string, singAgain: { type: "boolean" } });
 const CHOICES = object({ choices: list({ question: { type: "integer" }, answer: { type: "string", enum: ["A", "B", "neither"] } }) });
 
 /** A syllable that looks wrong in the words alone. `better` is there when it would be misspelled even if it is printed so. */
@@ -144,9 +161,13 @@ export class Claude {
     this.client = new Anthropic({ apiKey: settings.key, baseURL: settings.baseURL, dangerouslyAllowBrowser: true, maxRetries: 4 });
   }
 
-  look(question: Question, hint = ""): Promise<{ value: { differences: Difference[]; signs?: OtherSigns[]; other: string; answer?: string }; model: string }> {
-    return hint ? this.ask(LOOK, ANSWERED, [{ ...question, text: `${question.text}\n\n${withHint(hint)}` }]) : this.ask(LOOK, DIFFERENCES, [question]);
+  /** `hint` is what `withHint` makes. */
+  look(question: Question, hint = ""): Promise<{ value: { differences: Difference[]; signs?: OtherSigns[]; other: string; found?: string }; model: string }> {
+    return hint ? this.ask(LOOK, ANSWERED, [{ ...question, text: `${question.text}\n\n${hint}` }]) : this.ask(LOOK, DIFFERENCES, [question]);
   }
+
+  /** Answers the person's hint, once it is known what the check has changed. */
+  answer(text: string): Promise<{ value: { answer: string; singAgain: boolean }; model: string }> { return this.ask(ANSWER, REPLY, [{ text }]); }
 
   choose(questions: Question[]): Promise<{ value: { choices: Choice[] }; model: string }> { return this.ask(CHOOSE, CHOICES, questions); }
 

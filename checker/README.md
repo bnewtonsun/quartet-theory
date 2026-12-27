@@ -35,10 +35,17 @@ const { edits, report } = await check(song, { key, scope: "all", maxDollars: 2, 
 `song` holds the reader's score and report, every correction so far, and a function that draws a page. Add `edits` to `corrections.json` as they are.
 `scope` is `"doubtful"` for only the measures with unsettled doubts or lengths that do not add up, `"all"`, or `{ measures: [ids] }` for the ones named. A `CheckProblem` has a message for the person.
 
-`hint` holds what the person thinks is wrong, in their own words. It goes along with the first look, and Claude's answer is in `report.answers`.
-Without a hint, Claude ignores in which singer's line a shared word is listed, because the score lists it only once. With one, it can write the
-word into the line of the singer who is meant. The second look gets this rule but not the hint, so it stays independent. Claude still
-reports only what is printed.
+`hint` holds what the person thinks is wrong, in their own words. It goes along with the first look, together with the words of the
+neighboring measures, the measures that are in other pictures, and the words of the recording (`song.sung`), if there is one.
+When everything is done, one more request without a picture writes the answer in
+`report.answers`. It gets the hint, what was found and what was really changed, so it cannot promise a change that was not made. If only the
+recording is out of date, `report.singAgain` is true.
+
+Claude is told that a word printed once for several singers is listed with only one of them, and that the others borrow it when the song is sung. So
+it writes such a word into a singer's own line only if the person asks for just that, or if the singer would otherwise borrow the wrong word. The
+second look gets a rule for this but not the hint, so it stays independent. Claude still reports only what is printed.
+
+`report.changed` names the changes that this check made, each by its `group`, or by its `id` if it has none.
 
 ## Key, privacy and cost
 

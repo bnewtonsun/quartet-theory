@@ -1270,23 +1270,26 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     else out.push(h("p", { class: "hint" }, project!.reading ? "Every doubtful note is settled. That does not prove that every note is right." : "There is no list of doubtful notes for this file."));
     const answers = report()?.answers ?? [];
     if (answers.length) out.push(h("section", { class: "asked" }, h("h3", {}, "Claude about your hint"), h("ul", { class: "items" }, ...answers.map((a) => {
-      const m = measureOf(a.measureId);
-      return h("li", { class: "remark" }, h("strong", {}, m < 0 ? "From Claude" : `Near measure ${music!.score.measures[m].number}`), h("p", {}, a.message));
-    }))));
-    if (asked.length) out.push(h("section", { class: "asked" }, h("h3", {}, `Suggested by Claude (${asked.length})`), h("p", { class: "hint" }, "Claude was not sure, so nothing changes until you answer."), h("ul", { class: "items" }, ...asked.map(row))));
-    if (waiting.length) out.push(h("section", { class: "unsure" }, h("h3", {}, `Doubtful since the page was read (${waiting.length})`), h("ul", { class: "items" }, ...waiting.map(row))));
-
-    const byAi = aiChanges(project!.edits), notices = music!.items.filter((i) => i.kind === "notice" && !i.settled), done = music!.items.filter((i) => i.settled), remarks = report()?.remarks ?? [];
-    if (byAi.length) {
-      const words = byAi.filter((p) => p.edits.every((e) => e.field === "lyric")), notes = byAi.filter((p) => !words.includes(p));
-      const list = (title: string, all: Proposal[]): (Node | false)[] => [all.length > 0 && h("h4", {}, `${title} (${all.length})`), all.length > 0 && h("ul", { class: "items" }, ...alike(all, music!.score).map((ps) => {
+      const m = a.measureId ? measureOf(a.measureId) : -1;
+      return h("li", { class: "remark" }, m >= 0 && h("strong", {}, `Near measure ${music!.score.measures[m].number}`), h("p", {}, a.message));
+    })), report()?.singAgain && singer?.shown && h("button", { class: "small", onclick: () => { tab = "sing"; drawPanel(); } }, "Go to Sing")));
+    const recent = new Set(report()?.changed), byAi = aiChanges(project!.edits), justNow = byAi.filter((p) => recent.has(p.name)), before = byAi.filter((p) => !recent.has(p.name));
+    const changed = (all: Proposal[]): (Node | false)[] => {
+      const words = all.filter((p) => p.edits.every((e) => e.field === "lyric")), notes = all.filter((p) => !words.includes(p));
+      const list = (title: string, some: Proposal[]): (Node | false)[] => [some.length > 0 && h("h4", {}, `${title} (${some.length})`), some.length > 0 && h("ul", { class: "items" }, ...alike(some, music!.score).map((ps) => {
         const edits = ps.flatMap((p) => p.edits), ids = [...new Set(edits.flatMap((e) => (e.noteId ? [e.noteId] : [])))];
         return h("li", { class: "ai" }, h("div", {}, h("strong", {}, whereIs(edits)), h("p", {}, pretty2(inWords(edits))), edits[0].reason && h("small", {}, edits[0].reason)),
           h("div", { class: "acts" }, h("button", { class: "small", onclick: () => showPlace(ids, measureWith(edits), true) }, "Show"),
             h("button", { class: "small", onclick: () => void attempt(() => change(project!.edits.map((x) => (edits.includes(x) ? { ...x, status: "undone" as const } : x)))) }, "Undo")));
       }))];
-      out.push(fold("changed", `Changed by Claude (${byAi.length})`, h("p", { class: "hint" }, "You don't have to do anything here. Claude was sure of these. Changed notes have a dashed blue ring in the music, and changed words are blue."), ...list("Notes", notes), ...list("Words", words)));
-    }
+      return [h("p", { class: "hint" }, "You don't have to do anything here. Claude was sure of these. Changed notes have a dashed blue ring in the music, and changed words are blue."), ...list("Notes", notes), ...list("Words", words)];
+    };
+    if (justNow.length) out.push(fold("recent", `Changed by the last check (${justNow.length})`, ...changed(justNow)));
+    if (asked.length) out.push(h("section", { class: "asked" }, h("h3", {}, `Suggested by Claude (${asked.length})`), h("p", { class: "hint" }, "Claude was not sure, so nothing changes until you answer."), h("ul", { class: "items" }, ...asked.map(row))));
+    if (waiting.length) out.push(h("section", { class: "unsure" }, h("h3", {}, `Doubtful since the page was read (${waiting.length})`), h("ul", { class: "items" }, ...waiting.map(row))));
+
+    const notices = music!.items.filter((i) => i.kind === "notice" && !i.settled), done = music!.items.filter((i) => i.settled), remarks = report()?.remarks ?? [];
+    if (before.length) out.push(fold("changed", `${justNow.length ? "Changed by Claude before" : "Changed by Claude"} (${before.length})`, ...changed(before)));
     const version = versionOf(project!);
     if (version) out.push(fold("version", `How this version was made (${version.changes.length})`, h("p", { class: "hint" }, `Made from “${version.madeFrom.title}”, which is unchanged in its own file.`), h("ul", { class: "items" }, ...version.changes.map((c, i) => h("li", { class: "ai" }, h("div", {}, h("strong", {}, c.reason), h("p", {}, c.steps.join("; "))),
       i === version.changes.length - 1 && past.length > 0 && h("div", { class: "acts" }, h("button", { class: "small", onclick: () => void attempt(stepBack) }, "Undo")))))));
@@ -1360,7 +1363,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   async function checkWithAi(only?: string): Promise<void> {
     const service = services.checkPages!, p = project!, shown = pages!;
     stopSound();
-    const song = { xml: p.xml, reading: p.reading!, edits: p.edits, page: (n: number, width: number) => shown.page(n, width) };
+    const song = { xml: p.xml, reading: p.reading!, edits: p.edits, ...(tracks ? { sung: tracks.words } : {}), page: (n: number, width: number) => shown.page(n, width) };
     const choice = await askToCheck(root, service, song, music!.score.measures.filter((m) => !m.pickup), only);
     if (!choice) return;
     let found;
@@ -1372,14 +1375,15 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     const { edits, report: r } = found;
     p.extras = { ...p.extras, [REPORT]: new TextEncoder().encode(`${JSON.stringify(r, null, 1)}\n`) };
     [itemKey, fromChord, chord, noteId] = [null, false, null, null];
+    if (r.answers?.length) unfolded.add("recent"); else unfolded.delete("recent"); // a hint is about something, so what came of it is in plain sight
     await change([...p.edits, ...edits]);
     unsaved = true;
     tab = "check";
     drawPanel();
     panel.querySelector(".body")!.scrollTop = 0;
     const fixed = aiChanges(edits).length, asks = alike(openProposals(edits), music!.score).length, many = (n: number, one: string): string => `${n} ${n === 1 ? one : `${one}s`}`;
-    tell([r.stopped, `Claude checked ${many(r.checked.length, "measure")} for ${dollars(r.dollars)}.`, fixed ? `It made ${many(fixed, "correction")}, which you can look through or leave.` : "It corrected nothing.", asks ? `It has ${many(asks, "question")} for you, at the top of "Check".` : "It has no questions for you.",
-      r.answers?.length ? 'What it says about your hint is in "Check".' : "", r.unchecked.length ? `${many(r.unchecked.length, "measure")} could not be checked.` : ""].filter(Boolean).join(" "));
+    tell([r.stopped, `Claude checked ${many(r.checked.length, "measure")} for ${dollars(r.dollars)}.`, fixed ? `It made ${many(fixed, "correction")}, listed under "Changed by the last check".` : "It corrected nothing.", asks ? `It has ${many(asks, "question")} for you, at the top of "Check".` : "It has no questions for you.",
+      r.answers?.length ? 'What it says about your hint is in "Check".' : "", r.singAgain ? "To hear it right, sing the song again." : "", r.unchecked.length ? `${many(r.unchecked.length, "measure")} could not be checked.` : ""].filter(Boolean).join(" "));
   }
 
   function itemView(item: Item): Node[] {
@@ -1663,6 +1667,8 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     if (singing) await choose(player.instrument); // lets go of the older singing
     project!.extras = { ...Object.fromEntries(Object.entries(project!.extras).filter(([name]) => !name.startsWith(SUNG))), ...files };
     tracks = sung;
+    const last = report();
+    if (last?.singAgain) project!.extras[REPORT] = new TextEncoder().encode(`${JSON.stringify({ ...last, singAgain: undefined }, null, 1)}\n`); // done now
     unsaved = true;
     paintSounds();
     if (!on) { await choose("tracks"); paintSounds(); }

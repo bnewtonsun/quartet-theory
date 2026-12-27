@@ -1,6 +1,6 @@
 /** The check itself: which measures to look at, two looks at each difference, and the corrections that follow. */
 import { corrections, Names, signCorrections, ties, type Verdict } from "./changes.ts";
-import { CheckProblem, Claude, type Difference, guess, MODEL, type OddWord, type OtherSigns, type Question, type Settings, SHARED_WORDS, stopper } from "./claude.ts";
+import { CheckProblem, Claude, type Difference, guess, MODEL, type OddWord, type OtherSigns, type Question, type Settings, SHARED_WORDS, stopper, withHint } from "./claude.ts";
 import { DOUBT, type Edit, isApplied, isPerson, type Reading } from "./contract.ts";
 import { type Region, regions } from "./layout.ts";
 import { lengthOf, type Printed, readLine, sameWord, writeLine } from "./line.ts";
@@ -14,6 +14,8 @@ export interface Song {
   reading: Reading;
   /** Every correction so far, by a person or an AI. */
   edits: Edit[];
+  /** The word that each note has in the app's own recording, by note id, if the song has been sung. */
+  sung?: Record<string, string>;
   /** Draws a page of the original file, this many pixels wide. Pages count from 1. */
   page(number: number, width: number): Promise<HTMLCanvasElement>;
 }
@@ -35,7 +37,11 @@ export interface Report {
   /** Things the person should know that are not corrections. */
   remarks: { measureId?: string; message: string }[];
   /** What Claude says about the person's hint. */
-  answers?: { measureId: string; message: string }[];
+  answers?: { measureId?: string; message: string }[];
+  /** The recording is out of date in what the hint is about, so the song has to be sung again to hear it right. */
+  singAgain?: boolean;
+  /** The changes of this check, each by its `group`, or by its `id` if it has none. */
+  changed?: string[];
   /** Why the check ended early, if it did. */
   stopped?: string;
 }
@@ -181,6 +187,14 @@ export async function check(song: Song, options: Options): Promise<Result> {
     return cut(await song.page(region.page, PAGE_WIDTH), region, names, pictureWidth(region), options.newCanvas);
   }
 
+  /** What the recording has in a measure. Whole words, so a word of two syllables is there twice. */
+  const recorded = (measure: string): string => singers.flatMap((v) => {
+    const words = now.line(measure, v.id).map((n) => song.sung?.[n.id]).filter(Boolean);
+    return words.length ? [`${names.get(measure)} ${v.id}: ${words.join(" | ")}`] : [];
+  }).join("\n");
+  /** What each look found out about the hint, and differences that the second look did not confirm. */
+  const findings: { measure: Measure; text: string }[] = [], kept: string[] = [];
+
   /** First look: the reading beside the page. `left` gets every line that Claude did not simply accept. */
   async function look(region: Region, left: Set<string>): Promise<{ notes: Doubt[]; signs: SignDoubt[] }> {
     const measures = region.places.map((x) => byName.get(names.get(x.measure)!)!);
@@ -188,11 +202,12 @@ export async function check(song: Song, options: Options): Promise<Result> {
       const line = lineOf(m, v.id);
       return line === null ? [`${v.id}: two notes at once, leave this line out`] : [`${v.id}: ${line}`, warning(m, v.id), oddities(m, v.id)].filter(Boolean);
     })].join("\n")).join("\n\n");
-    const { value } = await claude.look({ picture: await picture(region), text: `The program's reading:\n\n${text}` }, hint);
+    const { value } = await claude.look({ picture: await picture(region), text: `The program's reading:\n\n${text}` },
+      hint && withHint(hint, wordsOf({ ...p, regions: [region] }), p.regions.filter((r) => r !== region).flatMap((r) => r.places.map((x) => names.get(x.measure)!)).slice(0, 40), measures.map((m) => recorded(m.id)).filter(Boolean).join("\n")));
     const inWords = (words: string): string => words.trim().replace(/\bm(?=\d)/g, "measure ");
     const named = (words: string): Measure => [...words.matchAll(/\bm\w+/g)].map(([name]) => byName.get(name)).find((m) => m && measures.includes(m)) ?? measures[0];
     if (value.other.trim()) say(named(value.other), inWords(value.other));
-    if (value.answer?.trim()) (report.answers ??= []).push({ measureId: named(value.answer).id, message: inWords(value.answer) });
+    if (value.found?.trim()) findings.push({ measure: named(value.found), text: value.found.trim() });
     const doubts = new Map<string, Doubt>();
     for (const d of value.differences) {
       left.add(`${byName.get(d.measure)?.id}/${d.singer}`);
@@ -254,6 +269,7 @@ export async function check(song: Song, options: Options): Promise<Result> {
       const answer = given !== page && "singer" in doubt && now.misfit(doubt.measure, doubt.singer)?.kind === "long" ? "neither" : given;
       if (answer !== page && answer !== "neither") { // on a closer look, the reading was right
         if ("singer" in doubt) compared.add(`${doubt.measure.id}/${doubt.singer}`);
+        kept.push(`${names.get(doubt.measure.id)}: ${doubt.seen}`);
         return [];
       }
       const verdict: Verdict = { sure: answer === page, confidence: answer === page ? SURE : SPLIT, reason: doubt.seen, model };
@@ -354,12 +370,37 @@ export async function check(song: Song, options: Options): Promise<Result> {
       : `The scanner found notes and rests for only ${beats(ticks)} of the ${beats(full)} quarter notes that the ${nameOf(v)} has here, and Claude could not settle it. Compare the lengths with the page.`);
   }
 
+  const changes = edits.filter((e) => e.op !== "confirm"), made = changes.filter(isApplied);
+  if (made.length) report.changed = [...new Set(made.map((e) => e.group ?? e.id))];
+  if (hint && report.checked.length) await reply();
+
+  /** One answer to the hint for the whole check. If it cannot be had, what the looks found has to do. */
+  async function reply(): Promise<void> {
+    const at = new Map(score.measures.map((m, i) => [m, i]));
+    findings.sort((a, b) => at.get(a.measure)! - at.get(b.measure)!);
+    const noteOf = (e: Edit) => now.notes.get(e.noteId ?? "") ?? score.notes.get(e.noteId ?? ""); // a deleted note is only in the score
+    const measureOf = (e: Edit): string => names.get(e.at?.measureId ?? noteOf(e)?.measure ?? "") ?? "", singerOf = (e: Edit): string => e.voice ?? noteOf(e)?.singer ?? "";
+    const list = (title: string, all: string[]): string => `${title}:\n${all.length ? [...new Set(all)].map((x) => `- ${x}`).join("\n") : "- none"}`;
+    const said = (e: Edit): string => `${measureOf(e)} ${singerOf(e)}: ${e.op === "set" ? `${e.field} from "${e.before ?? ""}" to "${e.after ?? ""}"` : `${e.op} a note ${e.after ?? ""}`}`;
+    const looked = score.measures.filter((m) => report.checked.includes(m.id) && (typeof options.scope === "object" || findings.some((f) => f.measure === m) || made.some((e) => measureOf(e) === names.get(m.id)))).slice(0, 12);
+    const text = [`<hint>\n${hint}\n</hint>`, list("Found on the page", findings.map((f) => `${names.get(f.measure.id)}: ${f.text}`)), list("Changed", made.map(said)), list("Suggested, not changed", changes.filter((e) => e.status === "proposed").map(said)),
+      list("Thought to differ at first, but a closer look showed that the reading is right", kept), list("Could not be looked at", report.unchecked.map((id) => names.get(id) ?? id)),
+      `The reading as it is now:\n${looked.map((m) => singers.map((v) => `${names.get(m.id)} ${v.id}: ${lineOf(m, v.id) ?? "two notes at once"}`).join("\n")).join("\n")}`,
+      song.sung ? `Words in the recording:\n${looked.map((m) => recorded(m.id)).filter(Boolean).join("\n")}` : "The app has not sung this song yet."].join("\n\n");
+    const inWords = (words: string): string => words.trim().replace(/\bm(?=\d)/g, "measure ");
+    try {
+      if (ended || claude.dollars >= options.maxDollars) throw new Error("No more requests.");
+      const { value } = await claude.answer(text);
+      report.answers = [{ message: inWords(value.answer) }];
+      if (value.singAgain && song.sung) report.singAgain = true;
+    } catch { if (findings.length) report.answers = findings.map((f) => ({ measureId: f.measure.id, message: inWords(f.text) })); }
+  }
+
   const place = new Map(score.measures.map((m, i) => [m.id, i]));
   const byPlace = (a: string | undefined, b: string | undefined): number => (place.get(a ?? "") ?? -1) - (place.get(b ?? "") ?? -1);
   report.checked.sort(byPlace);
   report.unchecked.sort(byPlace);
   report.remarks.sort((a, b) => byPlace(a.measureId, b.measureId));
-  report.answers?.sort((a, b) => byPlace(a.measureId, b.measureId));
   report.dollars = Math.round(claude.dollars * 1e4) / 1e4;
   if (ended) report.stopped = ended.message;
   return { edits, report };

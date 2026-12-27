@@ -101,7 +101,7 @@ def handler_with(module, vocals, assistant=None):
             else:
                 # Names can have letters that a header can't.
                 self.more_headers = {k: urllib.parse.quote(v) for k, v in (headers[0] if headers else {}).items()}
-                try: self.answer(status, body, "application/octet-stream" if headers else "application/json")
+                try: self.answer(status, body, "application/octet-stream" if isinstance(body, bytes) else "application/json")
                 finally: self.more_headers = {}
             return True
 
