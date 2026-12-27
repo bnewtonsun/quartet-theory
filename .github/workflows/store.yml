@@ -58,17 +58,18 @@ jobs:
           New-ItemProperty $policy -Name "Barbershop.exe" -Value "--remote-debugging-port=9333" | Out-Null
           Add-AppxPackage C:/app.msix
           Get-AppxPackage $env:APP | Format-List Name, Version, PackageFamilyName, InstallLocation, SignatureKind, Status
-          Get-ChildItem "$env:LOCALAPPDATA/Microsoft/WindowsApps/Barbershop.exe"
+          Get-ChildItem "$env:LOCALAPPDATA/Microsoft/WindowsApps/quartet-theory-claude.exe"
+          desktop/test/start.ps1 $env:APP C:/start.exe
       - name: Use the app
         shell: pwsh
         working-directory: app
-        run: node ../desktop/test/window.mjs "$env:LOCALAPPDATA/Microsoft/WindowsApps/Barbershop.exe" ../results --packaged
+        run: node ../desktop/test/window.mjs C:/start.exe ../results --packaged
       - name: Send a song to a stand-in for Synthesizer V, and take the singing back
         if: "!cancelled()"
         shell: powershell
         run: |
           python -m pip install --quiet -r vocals/requirements.txt -r contract/requirements.txt lupa
-          Start-Process "$env:LOCALAPPDATA/Microsoft/WindowsApps/Barbershop.exe"
+          Start-Process C:/start.exe
           $at = "http://127.0.0.1:8765/api"
           function Ask($path, $method = "Get", $more = @{}) { Invoke-RestMethod "$at$path" -Method $method -TimeoutSec 60 @more }
           for ($i = 0; $i -lt 240; $i++) { try { Ask "/app" | Out-Null; break } catch { Start-Sleep 2 } }
@@ -93,7 +94,7 @@ jobs:
       - name: Sing with a stand-in for the Synthesizer V plugin
         if: "!cancelled()"
         shell: powershell
-        run: desktop/test/plugin.ps1 "$env:LOCALAPPDATA/Microsoft/WindowsApps/Barbershop.exe"
+        run: desktop/test/plugin.ps1 C:/start.exe
       - name: Uninstall
         if: "!cancelled()"
         shell: powershell

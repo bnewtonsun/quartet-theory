@@ -1,7 +1,7 @@
 [
   {
     "version": "0.25",
-    "date": "2026-12-27",
+    "date": null,
     "title": "Connect Claude is simpler",
     "changes": [
       "Connect Claude: the plugin works in ordinary chats in the Claude app, and the steps now say that Claude has to be quit completely and started again first. The extension, the older way, is no longer offered. If you still use it, remove it in the Claude app and add the plugin.",
