@@ -53,4 +53,6 @@ Open-File "by its program"; Start-Sleep 15; State "by-program"
 "--- closed, then with the file"; Get-Process claude -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 4
 Open-File $(if ($p) { "by its id" } else { "by its program" }); Start-Sleep 30; State "cold"
 "--- logs"
-Get-ChildItem "$env:APPDATA/Claude*", "$env:LOCALAPPDATA/Claude*", "$env:LOCALAPPDATA/Packages/Claude*" -Recurse -File -Filter *.log -ErrorAction SilentlyContinue | ForEach-Object { "== $($_.FullName)"; Get-Content $_ -Tail 60 }
+$homes = @("$env:LOCALAPPDATA\Claude", "$env:LOCALAPPDATA\Claude-Data", "$env:APPDATA\Claude", "$env:LOCALAPPDATA\Packages\Claude_pzs8sxrjxfjjc\LocalCache")
+foreach ($d in $homes) { if (Test-Path $d) { Get-ChildItem $d -Recurse -Depth 3 -Force -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch "Cache|vm_bundles|IndexedDB|Storage" } | ForEach-Object { "$($_.Length) $($_.FullName)" } } }
+foreach ($d in $homes) { Get-ChildItem $d -Recurse -File -Include *.log, claude_desktop_config.json -ErrorAction SilentlyContinue | Where-Object { $_.Name -notmatch "^0000" } | ForEach-Object { "== $($_.FullName)"; $f = [IO.File]::Open($_.FullName, "Open", "Read", "ReadWrite, Delete"); (New-Object IO.StreamReader($f)).ReadToEnd().Split("`n") | Select-Object -Last 120; $f.Close() } }
