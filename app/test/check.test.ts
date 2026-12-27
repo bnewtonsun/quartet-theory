@@ -28,7 +28,7 @@ const answers = (asked: Asked): object => {
     const line = shown(asked, measure, singer);
     return line ? [{ measure, singer, seen: `The first note is another one. <img src=x>`, printed: line.replace(/ [A-G][#b]*\d/, ` ${to}`) }] : [];
   });
-  return { differences, other: shown(asked, "m2", "T") ? "The words are smudged here." : "" };
+  return { differences, other: shown(asked, "m2", "T") ? "The words are smudged here." : "", ...(asked.texts[0].includes("<hint>") ? { answer: "The page shows <b>other</b> words." } : {}) };
 };
 
 test("a check corrects what it is sure of, asks about the rest, and keeps the key out of the project", async () => {
@@ -58,12 +58,18 @@ test("a check corrects what it is sure of, asks about the rest, and keeps the ke
     await page.click("text=Start the check");
     assert.match(await page.locator("#claude-measures-cost").innerText(), /no such measure/);
     await page.fill("#claude-measures", "3");
+    await page.fill("#claude-hint", "The bass should sing Hint here.");
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/hint.png`, fullPage: true });
     await page.click("text=Start the check");
     await page.waitForSelector(".notice:has-text('Claude checked 1 measure for')");
+    assert.match(claude.asked[0].texts[0], /<hint>\nThe bass should sing Hint here\.\n<\/hint>/);
+    assert.match(await page.locator("#panel-body").innerText(), /Claude about your hint\s+Near measure 3\s+The page shows <b>other<\/b> words\./);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/answer.png` });
     await page.click("text=Check again");
     await page.click("text=Every measure");
     await page.click("text=Start the check");
     await page.waitForSelector(".notice:has-text('It made 1 correction')");
+    assert.ok(!(await page.locator("#panel-body").innerText()).includes("about your hint"), "a check without a hint clears the old answer");
     assert.match(await page.locator(".notice").innerText(), /It made 1 correction, which you can look through or leave\. It has 1 question for you/);
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/after.png` });
     assert.match(await page.locator(".notice").innerText(), /at the top of "Check"/);

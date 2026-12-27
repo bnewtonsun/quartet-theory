@@ -179,6 +179,19 @@ try {
   await page.waitForSelector(".leaf .moment", { state: "attached" });
   picture("a learning track plays");
   await page.click("#track-play");
+  const window = () => page.evaluate(() => {
+    const at = document.querySelector(".page-view").getBoundingClientRect();
+    return { size: document.querySelector("[aria-label='Fit the original page to the width']").textContent, pixels: devicePixelRatio, at: `${(at.x + at.width / 2) / innerWidth} ${(at.y + Math.min(at.height, innerHeight - at.y) / 3) / innerHeight}` };
+  });
+  const small = await window();
+  screen("wheel", { "-Text": small.at });
+  await pause(1000);
+  const large = await window();
+  picture("the original page enlarged with the wheel");
+  assert.equal(large.pixels, small.pixels, "the whole window was enlarged");
+  assert.notEqual(large.size, small.size);
+  await page.click("[aria-label='Fit the original page to the width']");
+  step(`Ctrl and the mouse wheel enlarge only the original page, from ${small.size} to ${large.size}`);
   await page.click("text=Original page");
   step("the music lights up while a learning track plays");
   await page.click("text=Settings");

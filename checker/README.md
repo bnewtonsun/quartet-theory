@@ -33,6 +33,11 @@ const { edits, report } = await check(song, { key, scope: "all", maxDollars: 2, 
 `song` holds the reader's score and report, every correction so far, and a function that draws a page. Add `edits` to `corrections.json` as they are.
 `scope` is `"doubtful"` for only the measures with unsettled doubts or lengths that do not add up, `"all"`, or `{ measures: [ids] }` for the ones named. A `CheckProblem` has a message for the person.
 
+`hint` holds what the person thinks is wrong, in their own words. It goes along with the first look, and Claude's answer is in `report.answers`.
+Without a hint, Claude ignores in which singer's line a shared word is listed, because the score lists it only once. With one, it can write the
+word into the line of the singer who is meant. The second look gets this rule but not the hint, so it stays independent. Claude still
+reports only what is printed.
+
 ## Key, privacy and cost
 
 - The browser talks to the Claude API directly, with the person's own key. The key is in no correction, report or error message. The caller must keep it out of projects and logs.

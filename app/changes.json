@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.23",
+    "date": null,
+    "title": "Correct the words yourself or with a hint, and fewer question marks",
+    "changes": [
+      "Original page: the music now stays at the chord you chose when you open or close the page, and when you change the size of the music.",
+      "Original page: you can enlarge it with − and + above the page, or with Ctrl and the mouse wheel. Drag the page to move it.",
+      "“Fix the words” in the Chord tab shows all the singers as buttons, tells you which words the others sing on each note, and can copy the words of another singer. So you can correct who sings what without a Claude key.",
+      "You can give the Claude check a hint or a request, such as “In measure 72 the bass should sing ‘and’, not ‘Where’”. Claude looks there closely and tells you what it found, at the top of Check. With a hint it can also write words that are printed once for several singers into the line of the singer you mean, which it could not do before.",
+      "The Claude check no longer mistakes some words with an apostrophe, such as “where's”, for misread ones.",
+      "Common barbershop chords no longer get an orange name with a question mark only because the same notes can have a second name, or because a note is passing by. In one song we checked, 33 orange names became 5. Click a chord to see its other names."
+    ]
+  },
+  {
     "version": "0.22",
     "date": "2026-12-26",
     "title": "Singing always follows the newest rules",

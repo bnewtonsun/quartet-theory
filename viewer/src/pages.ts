@@ -35,6 +35,8 @@ export class Pages {
     const key = `${number}/${width}`;
     let found = this.drawn.get(key);
     if (!found) {
+      // A very sharp page takes much memory, so only the last one is kept.
+      if (width > 1700) for (const old of this.drawn.keys()) if (Number(old.split("/")[1]) > 1700) this.drawn.delete(old);
       found = (async () => {
         const page = await this.pdf.getPage(number);
         const viewport = page.getViewport({ scale: width / page.getViewport({ scale: 1 }).width });

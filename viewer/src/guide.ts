@@ -45,7 +45,7 @@ export const GUIDE: Topic[] = [
         "**Green behind a note** shows how loud it should be in its chord: the deeper the green, the louder."],
       "Use **−** and **+** at the bottom to change the size of the music. Drag the border of the panel to make it wider or narrower, and double-click the border for the usual width."] },
     { title: "The original page", body: [
-      "**Original page** at the top shows the printed page beside the music. The chosen chord is marked there. While the song plays, a blue band moves along and the pages turn by themselves. The button is there when the song came from a PDF or a picture."] },
+      "**Original page** at the top shows the printed page beside the music. The chosen chord is marked there. While the song plays, a blue band moves along and the pages turn by themselves. Use **−** and **+** above the page to change its size, or hold Ctrl and turn the mouse wheel. Drag an enlarged page to move it, and click the percentage to fit it to the width again. The button is there when the song came from a PDF or a picture."] },
     { title: "The tabs on the right", body: [
       ["**Chord** explains the chord you chose.", "**Check** lists the notes to look at. The number on it says how many questions are open.", "**First pitch** helps you find your first note from the pitch pipe.",
         "**Sing** has the song sung by Synthesizer V. It is there only when that program is found.", "**Tracks** plays the learning tracks of the song."]] },
@@ -84,7 +84,8 @@ export const GUIDE: Topic[] = [
       "Click the note in the music.", "In the Chord tab, press **Fix** beside the singer.", "Under “None of these?”, move the note with **Higher**, **Lower**, **♯** and **♭**, or change its length, its singer or its word.", "Listen, and press **Commit this alternative**. A new word is saved with **Change**."] },
       "“There is no note here” removes a note, and “Add a missing note” adds one. When a singer has no note in a chord, **Add** in the Chord tab does the same."] },
     { title: "Correct the words", body: [
-      "Click a word in the music, or choose **Fix the words** in the Chord tab. You see all the words of one singer in that measure, with a column for each verse. Write one syllable for each note, and leave a note empty when the syllable before it is held."] },
+      "Click a word in the music, or choose **Fix the words** in the Chord tab. You see all the words of one singer in that measure, with a column for each verse. Write one syllable for each note, and leave a note empty when the syllable before it is held.",
+      "Each singer can have words of their own. The printed words often stand there once for several singers, so a singer may have none here and still sing them. If a singer sings the wrong ones, choose that singer at the top and write the right ones, or press the name of another singer beside **Same words as**. Then commit them. No Claude key is needed for any of this."] },
     { title: "Correct repeats, tempo and loudness", body: [
       "Click a chord in the measure and choose **Repeats, tempo and loudness**. Tick the signs that are printed there. The app shows at once in which order the song is then sung. In the same place you can add or remove marks such as rit. or mf."] },
     { title: "A measure that doesn't add up", body: [
@@ -99,12 +100,13 @@ export const GUIDE: Topic[] = [
       "Get an API key from Anthropic, at platform.claude.com. This is separate from a Claude subscription, and you pay for what you use.",
       "Open a song that came from a PDF or a picture. At the end of the Check tab, choose **Set up a check**.",
       "Choose every measure, only the doubtful places, or only the measures you name, such as 81 or 85-87.",
+      "If you think something is wrong, say so under **A hint or a request for Claude**, such as “In measure 72 the bass should sing ‘and’, not ‘Where’”. Naming only those measures keeps it cheap.",
       "Look at the estimated cost, set the amount at which it should stop, enter your key and choose **Start the check**."] },
       "In our trials a whole song cost between 25 cents and about $1.30. The app shows its estimate before it starts. The limit is approximate, because work under way is still finished."] },
     { title: "Afterward", body: [
-      ["**Suggested by Claude** holds its questions. Nothing changes until you answer.", "**Changed by Claude** lists what it corrected, with **Show** and **Undo** for each.", "**Good to know** holds remarks that it could not turn into a correction."]] },
+      ["**Claude about your hint** says what it found, if you gave it a hint.", "**Suggested by Claude** holds its questions. Nothing changes until you answer.", "**Changed by Claude** lists what it corrected, with **Show** and **Undo** for each.", "**Good to know** holds remarks that it could not turn into a correction."]] },
     { title: "What is sent", body: [
-      "Pictures of the music, with any names or notes on them, and the notes that were read go to Anthropic. Anthropic may keep them for up to 30 days. Your key stays in the settings on this PC and is sent only to Anthropic. **Forget the key** removes it."] },
+      "Pictures of the music, with any names or notes on them, the notes that were read, and your hint go to Anthropic. Anthropic may keep them for up to 30 days. Your key stays in the settings on this PC and is sent only to Anthropic. **Forget the key** removes it."] },
   ] },
   { id: "first", title: "First pitch", entries: [
     { title: "Find your first note from the pitch pipe", body: [{ steps: [

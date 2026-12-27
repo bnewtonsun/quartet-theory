@@ -248,3 +248,21 @@ test("a common chord raises no question when nothing is known about the reading"
   assert.equal(a.chords[1].name, "G7");
   assert.deepEqual(a.suspectNotes, []);
 });
+
+test("a second name for the same notes does not put a chord in doubt, but is still offered", async () => {
+  const a = await analyze(score(["G4 C4 Bb3 E3", "A4 C4 F3 F2", "F4 D4 A3 C3", "G4 C4 Bb3 E3", "A4 C4 F3 F2"], -1));
+  assert.equal(a.chords[2].name, "F6");
+  assert.ok(sure(a)[2]);
+  assert.deepEqual(a.chords[2].alternatives.map((x) => x.name), ["Dm7"]);
+});
+
+test("a held bass under a passing chord does not put the chord in doubt", async () => {
+  const a = await analyze(score(["F4 F4 Db4 Ab3", { notes: "G4 Eb4 Bb3 Ab3", quarters: 1 }, "Ab4 Eb4 C4 Ab3"], -4));
+  assert.equal(a.chords[1].name, "Eb");
+  assert.ok(sure(a)[1]);
+});
+
+test("a voice that arrives half a beat late makes no chord of its own", async () => {
+  const a = await analyze(score(["B3 G3 D3 G2", { notes: "C4 G3 F#3 D3", quarters: 0.5 }, "C4 A3 F#3 D3", "B3 G3 D3 G2"], 1).replaceAll("<divisions>1<", "<divisions>2<").replaceAll(/<duration>([\d.]+)</g, (_, d) => `<duration>${Number(d) * 2}<`));
+  assert.deepEqual(names(a), ["G", "D7", "D7", "G"]);
+});

@@ -5,6 +5,9 @@ Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.For
 Add-Type @"
 using System; using System.Runtime.InteropServices;
 public static class Native {
+    [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] public static extern void mouse_event(int what, int x, int y, int amount, IntPtr more);
+    [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, int what, IntPtr more);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessageW(IntPtr window, int message, IntPtr more, IntPtr rest);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern int GetWindowThreadProcessId(IntPtr window, out int process);
@@ -59,6 +62,17 @@ switch ($Do) {
         $id = 0
         [Native]::GetWindowThreadProcessId([Native]::GetForegroundWindow(), [ref]$id) | Out-Null
         ConvertTo-Json -Compress @{ program = (Get-Process -Id $id -ErrorAction SilentlyContinue).ProcessName }
+    }
+    "wheel" {  # turns the wheel up with Ctrl held down. -Text is where in the app's page, as two parts of its width and height, such as "0.5 0.5"
+        $page = Find $AE::RootElement $AE::ClassNameProperty "Chrome_RenderWidgetHostHWND"
+        $box = $page.Current.BoundingRectangle
+        $part = $Text.Split(" ") | ForEach-Object { [double]::Parse($_, [cultureinfo]::InvariantCulture) }
+        [Native]::SetCursorPos([int]($box.X + $part[0] * $box.Width), [int]($box.Y + $part[1] * $box.Height)) | Out-Null
+        Start-Sleep -Milliseconds 300
+        [Native]::keybd_event(0x11, 0, 0, [IntPtr]::Zero)
+        for ($i = 0; $i -lt 3; $i++) { [Native]::mouse_event(0x0800, 0, 0, 120, [IntPtr]::Zero); Start-Sleep -Milliseconds 150 }
+        [Native]::keybd_event(0x11, 0, 2, [IntPtr]::Zero)
+        ConvertTo-Json -Compress @{ x = $box.X; y = $box.Y; width = $box.Width; height = $box.Height }
     }
     "close" {
         (Get-Process Barbershop).CloseMainWindow() | Out-Null

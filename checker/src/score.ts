@@ -44,7 +44,7 @@ export interface Score {
 }
 
 type Node = Record<string, unknown>;
-const parser = new XMLParser({ preserveOrder: true, ignoreAttributes: false, attributeNamePrefix: "", parseTagValue: false, parseAttributeValue: false, trimValues: false });
+const parser = new XMLParser({ preserveOrder: true, ignoreAttributes: false, attributeNamePrefix: "", parseTagValue: false, parseAttributeValue: false, trimValues: false, htmlEntities: true });
 const tag = (n: Node): string => Object.keys(n).find((k) => k !== ":@") ?? "";
 const kids = (n: Node | undefined, name?: string): Node[] => {
   const all = n ? n[tag(n)] : [];

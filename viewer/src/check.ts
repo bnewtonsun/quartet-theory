@@ -12,8 +12,8 @@ export interface CheckSong {
   /** Draws a page of the original, this many pixels wide. Pages count from 1. */
   page(number: number, width: number): Promise<HTMLCanvasElement>;
 }
-export interface CheckReport { dollars: number; checked: string[]; unchecked: string[]; remarks: { measureId?: string; message: string }[]; stopped?: string }
-export interface CheckOptions { key: string; scope: CheckScope; maxDollars: number; signal: AbortSignal; onProgress(p: { done: number; total: number; dollars: number }): void }
+export interface CheckReport { dollars: number; checked: string[]; unchecked: string[]; remarks: { measureId?: string; message: string }[]; answers?: { measureId: string; message: string }[]; stopped?: string }
+export interface CheckOptions { key: string; scope: CheckScope; maxDollars: number; hint: string; signal: AbortSignal; onProgress(p: { done: number; total: number; dollars: number }): void }
 
 /** An error named "CheckProblem" has a message for the person. */
 export interface CheckPages {
@@ -31,7 +31,7 @@ const storeKey = (key: string): void => { try { if (key) localStorage.setItem(KE
 
 export const dollars = (n: number): string => `$${n < 0.01 && n > 0 ? "0.01" : n.toFixed(2)}`;
 
-interface Choice { key: string; scope: CheckScope; maxDollars: number }
+interface Choice { key: string; scope: CheckScope; maxDollars: number; hint: string }
 
 /** The ids of measures that a person names by their printed numbers, as in "81, 85-87". Null when one of them does not exist. */
 export function namedMeasures(text: string, measures: { id: string; number: string }[]): string[] | null {
@@ -50,6 +50,7 @@ export async function askToCheck(root: HTMLElement, service: CheckPages, song: C
   const known = storedKey();
   const key = h("input", { type: "password", id: "claude-key", autocomplete: "off", spellcheck: "false", required: true, value: known, placeholder: "sk-ant-..." });
   const limit = h("input", { type: "number", id: "claude-limit", min: "0.1", max: "100", step: "0.01", required: true });
+  const hint = h("textarea", { id: "claude-hint", rows: "3", maxlength: "600", placeholder: "Such as: In measure 72 the bass should sing “and”, not “Where”.", "aria-describedby": "claude-hint-about" });
   const limitFor = (d: number): void => { limit.value = Math.max(0.5, Math.ceil(d * 4) / 2).toFixed(2); };
   const option = (scope: "all" | "doubtful", title: string, e: { measures: number; dollars: number }, on: boolean): HTMLElement =>
     h("label", { class: "choice" }, h("input", { type: "radio", name: "scope", value: scope, checked: on, disabled: !e.measures, onchange: () => limitFor(e.dollars) }),
@@ -74,15 +75,17 @@ export async function askToCheck(root: HTMLElement, service: CheckPages, song: C
       if (some.checked && !ids) { cost.textContent = which.value.trim() ? "This song has no such measure" : "Type the number of at least one measure"; which.focus(); return; }
       const scope: CheckScope = ids ? { measures: ids } : new FormData(form).get("scope") === "doubtful" ? "doubtful" : "all";
       storeKey(key.value.trim());
-      answer = { key: key.value.trim(), scope, maxDollars: Number(limit.value) };
+      answer = { key: key.value.trim(), scope, maxDollars: Number(limit.value), hint: hint.value.trim() };
       dialog.close();
     } },
       option("all", "Every measure", all, all.measures > 0 && !only), option("doubtful", "Only the doubtful places", few, !all.measures && !only),
       h("div", { class: "choice" }, some, h("span", {}, h("strong", {}, "Only these measures"), which, cost)),
+      h("label", { class: "field", for: "claude-hint" }, "A hint or a request for Claude (optional)", hint),
+      h("p", { class: "hint", id: "claude-hint-about" }, "Say what looks or sounds wrong, and where. Claude looks there closely and tells you what it found. It still goes by what is printed."),
       h("label", { class: "field", for: "claude-limit" }, "Stop near this many dollars", limit),
       h("label", { class: "field", for: "claude-key" }, "Your Claude API key", key),
       h("p", { class: "hint" }, "The key is kept in this browser only, never in your saved songs. The costs are estimates, and they go to your own Claude account."),
-      h("p", { class: "hint" }, "Pictures of the music are sent to Anthropic, the company that makes Claude. It may keep them for up to 30 days."),
+      h("p", { class: "hint" }, "Pictures of the music are sent to Anthropic, the company that makes Claude. It may keep them, and your hint, for up to 30 days."),
       h("div", { class: "row end" }, known ? h("button", { type: "button", class: "small", onclick: () => { storeKey(""); key.value = ""; key.focus(); } }, "Forget the key") : "",
         h("button", { type: "button", class: "plain", onclick: () => dialog.close() }, "Cancel"), h("button", { class: "strong" }, "Start the check")));
     const dialog = h("dialog", { class: "ask", "aria-labelledby": "ask-title", onclose: () => { dialog.remove(); resolve(answer); } }, h("h2", { id: "ask-title" }, "Check the notes with Claude"),

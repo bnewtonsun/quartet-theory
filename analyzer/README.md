@@ -31,8 +31,17 @@ A root is spelled the way the arranger printed it when all the notes agree. Othe
 is going, and failing that it is the usual one for the key.
 
 `confidence` compares the best reading of the whole piece with the best one that names this chord differently. It is about
-the theory only and takes the notes as correct. A plainer chord on the same root does not lower it: C7 is not in doubt because
-C would fit too. The app shows a name below 80% in orange with a question mark, apart from any doubt about the notes.
+the theory only and takes the notes as correct. It answers one question: could this be
+another chord? So these do not lower it:
+
+- another chord on the same root, such as C beside C7
+- another name for the same three or more notes, such as Cm6 for F9 without its root. The next chord decides which name is
+  shown, and the others stay in `alternatives` with their own share
+- F#dim beside D7, which is the same chord without its root
+- "no chord", which gets a share when notes pass by over a held bass
+
+One voice that arrives up to half a beat late makes no chord of its own.
+ The app shows a name below 80% in orange with a question mark, apart from any doubt about the notes.
 
 ## The first pitch
 
@@ -90,14 +99,14 @@ Measured on 2026-12-24.
 | --- | --- |
 | Two barbershop arrangements with a singer's pencilled chord names, 294 moments | Same name for 250 before any changes. The differences led to rule changes, and it is now 274. That second number is not an independent test |
 | Weights tuned on one of those arrangements and tried on the other | Same name for 274 of the 275 moments where the pencilled name covers every sung note, the same as with weights tuned on both. The rules themselves were written after seeing both |
-| The first check, where confidence is 80% or more (274 moments) | Same name for 264. The other 10 are half-diminished chords named from the bass, pencil slips, a misprint, and another name for the same notes |
+| The first check, where confidence is 80% or more (all 294 moments since 2026-12-26) | Same name for 274. The other 20 are listed below |
 | Every chord type in all 12 keys | All named correctly. Seven types share their notes with another chord, so for those the test only requires the right name among the choices |
 | The hand-made contract sample | Same names, roles, spellings and motion |
-| Bach chorales against expert analyses, 112 chorales not used for tuning | Same root 85.9% of the time, or 93% where confidence is 80% or more (86% of the time). Before the last change it was 86.6%, or 97% for 69% of the time. The main key matches in 98 of 112 |
+| Bach chorales against expert analyses, 112 chorales not used for tuning | Same root 85.8% of the time, or 88% where confidence is 80% or more (95% of the time). With the stricter confidence before 2026-12-26 it was 93% for 86% of the time. The main key matches in 98 of 112 |
 | music21 as a second analyzer, 70 chorales and 5 barbershop songs | Same root for 4,004 of 4,007 chords with one clear root |
 | Real misreadings: 48 made-up scans read by the reader, 10,687 notes, 42 with a wrong pitch | The reader itself marks 29. Harmony warnings about notes it was sure of marked 3 more, and also 80 right notes. They were dropped on 2026-12-25, so 13 stay unmarked instead of 10, and right notes questioned by the harmony fell from 84 to 4 |
 | Five real songs, 2,979 notes, all checked | Harmony warnings about right notes fell from 39 to 1 |
-| One note misread on purpose, 273 times in 5 barbershop songs, without a reading | 28% are pointed at. 45% are pointed at or sit in a chord below 80% confidence, as do 8% of correct notes |
+| One note misread on purpose, 273 times in 5 barbershop songs, without a reading | 26% are pointed at. 30% are pointed at or sit in a chord below 80% confidence, as do 1% of correct notes. With the stricter confidence it was 45% and 8% |
 
 The 20 pencilled names that still differ:
 

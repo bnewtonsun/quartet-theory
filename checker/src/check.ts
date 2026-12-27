@@ -1,6 +1,6 @@
 /** The check itself: which measures to look at, two looks at each difference, and the corrections that follow. */
 import { corrections, Names, signCorrections, ties, type Verdict } from "./changes.ts";
-import { CheckProblem, Claude, type Difference, guess, MODEL, type OtherSigns, type Question, type Settings, stopper } from "./claude.ts";
+import { CheckProblem, Claude, type Difference, guess, MODEL, type OtherSigns, type Question, type Settings, SHARED_WORDS, stopper } from "./claude.ts";
 import { DOUBT, type Edit, isApplied, isPerson, type Reading } from "./contract.ts";
 import { type Region, regions } from "./layout.ts";
 import { lengthOf, type Printed, readLine, sameWord, writeLine } from "./line.ts";
@@ -34,6 +34,8 @@ export interface Report {
   unchecked: string[];
   /** Things the person should know that are not corrections. */
   remarks: { measureId?: string; message: string }[];
+  /** What Claude says about the person's hint. */
+  answers?: { measureId: string; message: string }[];
   /** Why the check ended early, if it did. */
   stopped?: string;
 }
@@ -44,6 +46,8 @@ export interface Options extends Settings {
   scope: Scope;
   /** No new request is sent once the cost so far, with a generous guess for the requests under way, passes this. */
   maxDollars: number;
+  /** What the person thinks is wrong, or wants Claude to look at, in their own words. */
+  hint?: string;
   onProgress?: (p: Progress) => void;
   /** For use outside a browser. */
   newCanvas?: NewCanvas;
@@ -110,6 +114,7 @@ export async function check(song: Song, options: Options): Promise<Result> {
   const settled: { doubt: Doubt; verdict: Verdict }[] = [];
   /** Lines of singers, as "m2/T": those with an open question, and those whose whole line Claude has compared with the page. */
   const asked = new Set<string>(), compared = new Set<string>();
+  const hint = (options.hint ?? "").replace(/<\/?hint>/gi, "").trim();
   const newNames = new Names(score.notes.keys(), song.edits), edits: Edit[] = [];
   for (const id of p.missing) report.remarks.push({ measureId: id, message: "The place of this measure on the page is not known, so Claude could not look at it." });
 
@@ -137,9 +142,11 @@ export async function check(song: Song, options: Options): Promise<Result> {
       const line = lineOf(m, v.id);
       return line === null ? [`${v.id}: two notes at once, leave this line out`] : [`${v.id}: ${line}`, warning(m, v.id)].filter(Boolean);
     })].join("\n")).join("\n\n");
-    const { value } = await claude.look({ picture: await picture(region), text: `The program's reading:\n\n${text}` });
-    const other = value.other.trim(), named = [...other.matchAll(/\bm\w+/g)].map(([name]) => byName.get(name)).find((m) => m && measures.includes(m));
-    if (other) say(named ?? measures[0], other.replace(/\bm(?=\d)/g, "measure "));
+    const { value } = await claude.look({ picture: await picture(region), text: `The program's reading:\n\n${text}` }, hint);
+    const inWords = (words: string): string => words.trim().replace(/\bm(?=\d)/g, "measure ");
+    const named = (words: string): Measure => [...words.matchAll(/\bm\w+/g)].map(([name]) => byName.get(name)).find((m) => m && measures.includes(m)) ?? measures[0];
+    if (value.other.trim()) say(named(value.other), inWords(value.other));
+    if (value.answer?.trim()) (report.answers ??= []).push({ measureId: named(value.answer).id, message: inWords(value.answer) });
     const doubts = new Map<string, Doubt>();
     for (const d of value.differences) {
       left.add(`${byName.get(d.measure)?.id}/${d.singer}`);
@@ -193,6 +200,7 @@ export async function check(song: Song, options: Options): Promise<Result> {
       });
       questions.push({ picture: await picture({ ...region, area: [left, region.area[1], right - left, region.area[3]], places: [place] }), text: `${about(mine[0].measure)}.\n${lines.join("\n")}` });
     }
+    if (hint) questions[0].text = `${SHARED_WORDS}\n\n${questions[0].text}`;
     const { value, model } = await claude.choose(questions);
     return order.flatMap(({ doubt, page }, i) => {
       const given = value.choices.find((c) => c.question === i + 1)?.answer ?? "neither";
@@ -301,6 +309,7 @@ export async function check(song: Song, options: Options): Promise<Result> {
   report.checked.sort(byPlace);
   report.unchecked.sort(byPlace);
   report.remarks.sort((a, b) => byPlace(a.measureId, b.measureId));
+  report.answers?.sort((a, b) => byPlace(a.measureId, b.measureId));
   report.dollars = Math.round(claude.dollars * 1e4) / 1e4;
   if (ended) report.stopped = ended.message;
   return { edits, report };

@@ -248,3 +248,49 @@ test("a triplet has its bracket and its 3 in the score and in the pictures in Ch
   await page.waitForSelector(".snippet g.tuplet g.tupletNum");
   await page.close();
 });
+
+test("the music keeps the chosen chord in view beside the original page, which can be enlarged", async () => {
+  const page = await opened(example);
+  await page.setViewportSize({ width: 1200, height: 560 });
+  const seen = (what: string, view: string): Promise<boolean> => page.evaluate(([what, view]) => { const a = document.querySelector(what)?.getBoundingClientRect(), b = document.querySelector(view)!.getBoundingClientRect(); return a !== undefined && a.top >= b.top - 1 && a.bottom <= b.bottom + 1 && a.right > b.left && a.left < b.right; }, [what, view]);
+  const calm = (): Promise<void> => page.waitForTimeout(700);
+  await page.locator("g.notehead").last().click();
+  await page.locator(".sheet").evaluate((el) => el.scrollTo(0, 0));
+  assert.equal(await seen(".band", ".sheet"), false);
+  await page.click("text=Original page");
+  await page.waitForSelector(".leaf .spot");
+  await calm();
+  assert.ok(await seen(".band", ".sheet"), "the chord is in view when the page opens");
+  const width = (): Promise<number> => page.locator(".leaf canvas").evaluate((el) => el.getBoundingClientRect().width), before = await width();
+  for (let i = 0; i < 4; i++) await page.click("[aria-label='Larger original page']");
+  assert.ok(Math.abs((await width()) / before - 1.25 ** 4) < 0.02);
+  assert.ok(await seen(".leaf .spot", ".page-view"), "the marked note stays in view");
+  await page.click("[aria-label^='Fit the original page']");
+  assert.ok(Math.abs((await width()) / before - 1) < 0.05);
+  await page.click("text=Original page");
+  await calm();
+  assert.ok(await seen(".band", ".sheet"), "and when it closes");
+  await page.click("[aria-label='Larger music']");
+  await calm();
+  assert.ok(await seen(".band", ".sheet"), "and in another size");
+  await page.close();
+});
+
+test("a singer can get words of their own, or those of another singer", async () => {
+  const page = await opened(example);
+  await page.locator("g.syl").first().click();
+  const field = page.locator(".words input").first(), lead = await page.locator(".words input").evaluateAll((all) => all.map((el) => (el as HTMLInputElement).value));
+  await page.click(".whose >> text=Bass");
+  assert.equal(await field.inputValue(), "");
+  assert.equal(await page.locator(".theirs").first().textContent(), `Lead: ${lead[0]}`);
+  await page.locator(".body form").getByRole("button", { name: "Lead" }).click();
+  assert.equal(await field.inputValue(), lead[0]);
+  await field.fill("Doo");
+  await page.click("text=Commit these words");
+  await page.waitForFunction(() => [...document.querySelectorAll("g.syl")].some((g) => g.textContent!.trim() === "Doo"));
+  const edits = JSON.parse(strFromU8(unzipSync(await saved(page, "project"))["corrections.json"])).edits as { noteId: string; field: string; after: string; by: { kind: string } }[];
+  const doo = edits.find((e) => e.after === "Doo")!;
+  assert.ok(doo.noteId.endsWith("B") && doo.field === "lyric" && doo.by.kind === "person");
+  assert.ok(edits.every((e) => e.noteId.endsWith("B")), "the lead keeps its words");
+  await page.close();
+});

@@ -37,7 +37,7 @@ nothing from it.
 - **Synthesizer V, if you have it.** To find your voices, the app reads the list of voices that Synthesizer V keeps on your PC, and the
   projects you opened last there. That stays on your PC too.
 - **The optional Claude check.** Only when you start one, the app sends pictures of the music, with any names or notes printed or
-  written on them, and the notes it read to Anthropic, with your own Anthropic key. The connection is encrypted. What Anthropic
+  written on them, the notes it read, and the hint you type for Claude, if any, to Anthropic, with your own Anthropic key. The connection is encrypted. What Anthropic
   does with them is in [its privacy policy](https://www.anthropic.com/legal/privacy) and your agreement with Anthropic. Without a
   check, it sends nothing.
 - **The Claude app, if you connect it.** Only when you ask Claude about your songs there, the app hands it the notes, words and

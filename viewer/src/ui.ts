@@ -145,7 +145,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   let lit: { on: string[]; wanted?: string } | null = null;
   let bpm = 0;
   /** The sung tracks of the open project, and whether they are the chosen sound. */
-  let fromChord = false, shownPlace = "";
+  let fromChord = false, shownPlace = "", toBring = false;
   /** The question that the panel shows: empty for the list, null on the other tabs. */
   let shownQuestion: string | null = null, listScroll = 0;
   /** The folded parts of the to-do list that are open. */
@@ -190,7 +190,12 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   const header = h("header", { class: "top" }, h("div", { class: "names" }, title, subtitle), h("div", { class: "actions" }, pagesButton, h("button", { class: "bar-button", onclick: () => picker.click() }, "Open"), saveButton, learningButton, settingsButton, help?.button));
 
   const sheet = h("div", { class: "sheet", tabindex: 0, role: "group", "aria-label": "Score. Use the left and right arrow keys to move from chord to chord, and Enter to hear one." });
-  const facsimile = h("div", { class: "facsimile", hidden: true });
+  let pageZoom = 1;
+  const leaf = h("div", { class: "leaf" }), pageView = h("div", { class: "page-view" }, leaf), pager = h("div", { class: "row" });
+  const pageSize = h("button", { class: "small", title: "Fit the page to the width", "aria-label": "Fit the original page to the width", onclick: () => zoomPage(1) }, "100%");
+  const facsimile = h("div", { class: "facsimile", hidden: true },
+    h("div", { class: "row pager" }, pager, h("div", { class: "row", role: "group", "aria-label": "Size of the original page" },
+      h("button", { class: "small", "aria-label": "Smaller original page", onclick: () => zoomPage(pageZoom / 1.25) }, "−"), pageSize, h("button", { class: "small", "aria-label": "Larger original page", onclick: () => zoomPage(pageZoom * 1.25) }, "+"))), pageView);
   const stage = h("div", { class: "stage" }, sheet, facsimile);
   const panel = h("aside", { class: "panel", "aria-label": "Chord and notes to check" });
   const transport = h("footer", { class: "transport" });
@@ -426,8 +431,13 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
 
   // ---- The score
 
-  async function drawScore(): Promise<void> {
+  /** Draws the music anew, for example in another size, and keeps the place. `bring` shows what is highlighted even if it was out of view. */
+  async function drawScore(bring = false): Promise<void> {
     if (!music) return;
+    toBring ||= bring;
+    const inView = (el: Element | null | undefined): boolean => { const at = el?.getBoundingClientRect(), view = sheet.getBoundingClientRect(); return at !== undefined && at.bottom > view.top && at.top < view.bottom; };
+    const highlighted = (): Element | null => sheet.querySelector(".asking") ?? sheet.querySelector(".band");
+    const wanted = toBring || inView(highlighted()), top = [...sheet.querySelectorAll("g.measure")].find((m) => inView(m)), from = top && top.getBoundingClientRect().top - sheet.getBoundingClientRect().top;
     const mine = ++drawTurn, width = Math.max(340, sheet.clientWidth - 24);
     const place = async (size: number): Promise<boolean> => {
       const svg = await draw(music!.xml, { width, scale: 42 * size, labels: music!.marks.labels });
@@ -441,6 +451,14 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     if (near) sheet.scrollTop = 0;
     annotate(sheet.querySelector("svg")!, drawn());
     highlight(false);
+    followQuestion(false);
+    if (near) return;
+    toBring = false;
+    const target = wanted ? highlighted() : null, again = top && sheet.querySelector(`[id="${top.id}"]`);
+    if (target) {
+      const at = target.getBoundingClientRect(), view = sheet.getBoundingClientRect();
+      if (at.top < view.top + 10 || at.bottom > view.bottom - 10) sheet.scrollBy({ top: at.top - view.top - Math.max(40, (view.height - at.height) / 2), behavior: "instant" });
+    } else if (again) sheet.scrollBy({ top: again.getBoundingClientRect().top - sheet.getBoundingClientRect().top - from!, behavior: "instant" });
   }
 
   /** Draws the music as large as it can be while the measures from the start to `reach` stay in view, on one line where they fit. */
@@ -871,11 +889,11 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   }
 
   /** Follows the question that is open in the panel. */
-  function followQuestion(): void {
+  function followQuestion(scroll = true): void {
     const task = tab === "check" && !adding ? openTasks().find((t) => t.key === itemKey) : undefined, item = tab === "check" && !adding ? currentItem() : null;
     const ids = task ? task.items.flatMap((i) => i.noteIds) : item?.noteIds ?? [], measure = tab === "check" && adding ? adding.measure : task?.items[0].measure ?? item?.measure ?? -1;
     const place = `${measure}/${ids.join()}`;
-    showPlace(ids, measure, place !== shownPlace);
+    showPlace(ids, measure, scroll && place !== shownPlace);
     shownPlace = place;
   }
 
@@ -964,7 +982,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
       if (signing === here) out.push(...signsView(here));
       if (showLevels && c.balance) out.push(h("p", { class: "explanation" }, h("strong", {}, "Balance: "), pretty2(c.balance)));
       if (c.root !== null && (sure < CHORD_DOUBT * 100 || shaky || c.alternatives.length)) out.push(h("div", { class: sure < CHORD_DOUBT * 100 || shaky ? "doubt" : "other" },
-        h("p", {}, shaky ? "A note here is doubtful, so this name may change." : sure < CHORD_DOUBT * 100 ? `This name is a best guess, ${sure}% sure.` : c.fromCorrection ? "You named this chord. The app would have said:" : `${sure}% sure of this name.`),
+        h("p", {}, shaky ? "A note here is doubtful, so this name may change." : sure < CHORD_DOUBT * 100 ? `This name is a best guess, ${sure}% sure.` : c.fromCorrection ? "You named this chord. The app would have said:" : "This name fits best here. It could also be heard as:"),
         c.alternatives.length > 0 && h("ul", {}, ...c.alternatives.map((a) => h("li", {}, h("strong", {}, pretty(a.name)), ` ${Math.round(a.confidence * 100)}%. ${a.reason}`)))));
     }
     if (chord && services.chordNames) out.push(...nameEditor(chord, services.chordNames));
@@ -984,10 +1002,18 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     const verses = Math.min(9, Math.max(1, ...line.map((n) => n.lyrics.length), playOrder(score.measures.map((m) => m.signs)).filter((m) => m === measure).length));
     const go = (by: number): void => { if (score.measures[measure + by]) { wording = { measure: measure + by, voice }; drawPanel(); } };
     const fields: { id: string; verse: number; was: string; input: HTMLInputElement }[] = [];
+    const others = score.voices.filter((v) => v.id !== voice).map((v) => ({ name: v.name, notes: score.notes.filter((n) => n.measure === measure && n.voice === v.id && n.pitch) })).filter((o) => o.notes.some((n) => n.lyrics.some((l) => l?.text)));
+    const theirs = (o: typeof others[number], start: number, verse: number): string => o.notes.find((n) => n.start === start)?.lyrics[verse]?.text ?? "";
+    const copy = (o: typeof others[number]): void => {
+      for (const f of fields) { const start = line.find((n) => n.id === f.id)!.start; f.input.value = theirs(o, start, f.verse - 1); }
+      live.textContent = `The words of the ${o.name.toLowerCase()} are filled in. Commit them to keep them.`;
+      fields[0]?.input.focus();
+    };
     const rows = line.map((n) => h("tr", {}, h("th", { scope: "row" }, pretty(pitchName(n.pitch!)), h("small", {}, ` ${lengthName(lengthOf(score, n))}`)), ...Array.from({ length: verses }, (_, i) => {
       const was = n.lyrics[i]?.text ?? "", input = h("input", { id: `words-${n.id}-${i + 1}`, type: "text", value: was, autocomplete: "off", spellcheck: "false", "aria-label": `Word on ${spokenPitch(pitchName(n.pitch!))}${verses > 1 ? `, verse ${i + 1}` : ""}` });
       fields.push({ id: n.id, verse: i + 1, was, input });
-      return h("td", {}, input);
+      const heard = was || n.tieStop ? [] : others.map((o) => [o.name, theirs(o, n.start, i)]).filter(([, word]) => word);
+      return h("td", {}, input, ...heard.map(([name, word]) => h("small", { class: "theirs" }, `${name}: ${word}`)));
     })));
     const save = (then: () => void): void => void attempt(async () => {
       const edits = fields.filter((f) => f.input.value.trim() !== f.was).reduce((all, f) => decide(score, all, f.id, { field: "lyric", value: f.input.value.trim(), verse: f.verse }), project!.edits);
@@ -996,11 +1022,13 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     });
     const place = printed(measure, line.map((n) => n.id));
     return [h("p", { class: "place" }, `Words in measure ${score.measures[measure].number}`, h("button", { class: "small", onclick: () => { wording = null; drawPanel(); } }, "Close")),
-      h("label", { class: "field", for: "words-singer" }, "Singer", (() => { const pick = h("select", { id: "words-singer", onchange: () => { wording = { measure, voice: pick.value }; drawPanel(); } }, ...score.voices.map((v) => h("option", { value: v.id, selected: v.id === voice }, v.name))); return pick; })()),
+      h("div", { class: "row whose", role: "group", "aria-label": "Whose words" }, ...score.voices.map((v) => h("button", { class: "small", "aria-pressed": String(v.id === voice), onclick: () => { wording = { measure, voice: v.id }; drawPanel(); } }, v.name))),
+      h("p", { class: "hint" }, "Each singer can have words of their own."),
       ...(place ? [place] : []),
       line.length ? h("form", { onsubmit: ((e: Event) => { e.preventDefault(); save(() => drawPanel()); }) as EventListener },
         h("table", { class: "members words" }, verses > 1 && h("thead", {}, h("tr", {}, h("td", {}), ...Array.from({ length: verses }, (_, i) => h("th", { scope: "col" }, `Verse ${i + 1}`)))), h("tbody", {}, ...rows)),
-        h("p", { class: "hint" }, "One syllable for each note. Leave a note empty when the syllable before it is held."),
+        h("p", { class: "hint" }, "One syllable for each note. An empty note goes on with the syllable before it, or takes the word that is printed for the others."),
+        others.length > 0 && h("div", { class: "row" }, h("span", {}, "Same words as"), ...others.map((o) => h("button", { class: "small", type: "button", onclick: () => copy(o) }, o.name))),
         h("div", { class: "row" }, h("button", { class: "strong" }, "Commit these words"), h("button", { class: "plain", type: "button", onclick: () => save(() => go(1)) }, "Commit and go on"))) : h("p", { class: "hint" }, "This singer has no notes here."),
       h("div", { class: "row" }, h("button", { class: "small", disabled: measure === 0, onclick: () => go(-1) }, "Measure before"), h("button", { class: "small", disabled: measure === score.measures.length - 1, onclick: () => go(1) }, "Next measure"))];
   }
@@ -1233,6 +1261,11 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     const out: Node[] = [h("h2", { class: "tally" }, open.length ? `${open.length} ${open.length === 1 ? "question" : "questions"} for you` : "Nothing needs your answer")];
     if (open.length) out.push(h("p", { class: "hint" }, "These notes have an orange ring in the music. Open a question to compare the notes with the printed page. You can leave any for later."));
     else out.push(h("p", { class: "hint" }, project!.reading ? "Every doubtful note is settled. That does not prove that every note is right." : "There is no list of doubtful notes for this file."));
+    const answers = report()?.answers ?? [];
+    if (answers.length) out.push(h("section", { class: "asked" }, h("h3", {}, "Claude about your hint"), h("ul", { class: "items" }, ...answers.map((a) => {
+      const m = measureOf(a.measureId);
+      return h("li", { class: "remark" }, h("strong", {}, m < 0 ? "From Claude" : `Near measure ${music!.score.measures[m].number}`), h("p", {}, a.message));
+    }))));
     if (asked.length) out.push(h("section", { class: "asked" }, h("h3", {}, `Suggested by Claude (${asked.length})`), h("p", { class: "hint" }, "Claude was not sure, so nothing changes until you answer."), h("ul", { class: "items" }, ...asked.map(row))));
     if (waiting.length) out.push(h("section", { class: "unsure" }, h("h3", {}, `Doubtful since the page was read (${waiting.length})`), h("ul", { class: "items" }, ...waiting.map(row))));
 
@@ -1339,7 +1372,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     panel.querySelector(".body")!.scrollTop = 0;
     const fixed = aiChanges(edits).length, asks = alike(openProposals(edits), music!.score).length, many = (n: number, one: string): string => `${n} ${n === 1 ? one : `${one}s`}`;
     tell([r.stopped, `Claude checked ${many(r.checked.length, "measure")} for ${dollars(r.dollars)}.`, fixed ? `It made ${many(fixed, "correction")}, which you can look through or leave.` : "It corrected nothing.", asks ? `It has ${many(asks, "question")} for you, at the top of "Check".` : "It has no questions for you.",
-      r.unchecked.length ? `${many(r.unchecked.length, "measure")} could not be checked.` : ""].filter(Boolean).join(" "));
+      r.answers?.length ? 'What it says about your hint is in "Check".' : "", r.unchecked.length ? `${many(r.unchecked.length, "measure")} could not be checked.` : ""].filter(Boolean).join(" "));
   }
 
   function itemView(item: Item): Node[] {
@@ -1491,46 +1524,81 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   async function drawPages(): Promise<void> {
     pagesButton.setAttribute("aria-pressed", String(showPages && pages !== null));
     const visible = showPages && pages !== null;
-    if (facsimile.hidden === visible) { facsimile.hidden = !visible; shownPage = 0; void drawScore(); }
+    if (facsimile.hidden === visible) { facsimile.hidden = !visible; shownPage = 0; void drawScore(true); }
     if (!visible || !music || !pages) return;
     const boxes = (chord?.members ?? []).map((m) => project!.reading?.notes[m.noteId]).filter((n) => n?.box && n.page);
     onPage ??= project!.reading ? placesOnPages(music.score, project!.reading) : () => null;
     const page = (chord && moment && onPage(moment)?.page) ?? boxes[0]?.page ?? (shownPage || 1);
-    if (page !== shownPage) {
-      shownPage = page;
-      const canvas = await pages.page(page, 1700);
-      if (page !== shownPage) return;
-      facsimile.replaceChildren(h("div", { class: "leaf" }, canvas), h("div", { class: "row pager" }, ...Array.from({ length: pages.count }, (_, i) => h("button", { class: "small", "aria-pressed": String(i + 1 === page), "aria-label": `Page ${i + 1}`, onclick: () => { chord = null; shownPage = i + 1; void turnTo(i + 1); } }, String(i + 1)))));
-      canvas.setAttribute("role", "img");
-      canvas.setAttribute("aria-label", `Page ${page} of the original`);
-    }
-    const leaf = facsimile.querySelector(".leaf");
-    if (!leaf) return;
+    if (page !== shownPage && !(await turnTo(page))) return;
     leaf.querySelectorAll(".spot").forEach((s) => s.remove());
     for (const n of boxes) if (n!.page === page) {
       const [x, y, w, hh] = n!.box!;
       leaf.append(h("span", { class: "spot", style: `left:${(x - w * 0.35) * 100}%;top:${(y - hh * 0.45) * 100}%;width:${w * 170}%;height:${hh * 190}%` }));
     }
-    leaf.querySelector(".spot")?.scrollIntoView({ block: "nearest" });
+    leaf.querySelector(".spot")?.scrollIntoView({ block: "nearest", inline: "nearest" });
     markMoment();
   }
   /** Colors the place on the original page that is sung at the moment, across all the parts with their words. */
   function markMoment(): void {
-    const leaf = facsimile.querySelector(".leaf"), at = chord && moment ? onPage?.(moment) ?? null : null;
-    let mark = leaf?.querySelector<HTMLElement>(".moment") ?? null;
+    const at = chord && moment ? onPage?.(moment) ?? null : null;
+    let mark = leaf.querySelector<HTMLElement>(".moment");
     if (at && at.page !== shownPage) { void drawPages(); return; }
-    if (!leaf || !at) { mark?.remove(); return; }
+    if (!at) { mark?.remove(); return; }
     if (!mark) leaf.append(mark = h("span", { class: "moment" }));
     const style = `left:${at.left * 100}%;top:${at.top * 100}%;width:${at.width * 100}%;height:${at.height * 100}%`;
     if (mark.getAttribute("style") === style) return;
     mark.setAttribute("style", style);
-    mark.scrollIntoView({ block: "nearest" });
+    mark.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
-  async function turnTo(page: number): Promise<void> {
-    const canvas = await pages!.page(page, 1700);
-    facsimile.querySelector(".leaf")?.replaceChildren(canvas);
-    facsimile.querySelectorAll(".pager button").forEach((b, i) => b.setAttribute("aria-pressed", String(i + 1 === page)));
+  /** Shows a page of the original. The answer is false when another page was asked for in the meantime. */
+  async function turnTo(page: number): Promise<boolean> {
+    shownPage = page;
+    const canvas = await pages!.page(page, sharpness());
+    if (page !== shownPage) return false;
+    canvas.setAttribute("role", "img");
+    canvas.setAttribute("aria-label", `Page ${page} of the original`);
+    leaf.replaceChildren(canvas);
+    pager.replaceChildren(...Array.from({ length: pages!.count }, (_, i) => h("button", { class: "small", "aria-pressed": String(i + 1 === page), "aria-label": `Page ${i + 1}`, onclick: () => { chord = null; void turnTo(i + 1); } }, String(i + 1))));
+    return true;
   }
+
+  /** How many dots wide a page is drawn: more when it is shown so large that it would look blurred. */
+  const sharpness = (): number => (pageView.clientWidth * pageZoom * devicePixelRatio > 1900 ? 3400 : 1700);
+
+  /** Changes the size of the original page. The place at `x` and `y` in the view stays where it is. */
+  function zoomPage(size: number, x?: number, y?: number): void {
+    const view = pageView.getBoundingClientRect(), before = leaf.getBoundingClientRect(), mark = leaf.querySelector(".spot, .moment")?.getBoundingClientRect();
+    const seen = mark && mark.right > view.left && mark.left < view.right && mark.bottom > view.top && mark.top < view.bottom;
+    x ??= seen ? (mark.left + mark.right) / 2 : (view.left + view.right) / 2;
+    y ??= seen ? (mark.top + mark.bottom) / 2 : (view.top + view.bottom) / 2;
+    const across = (x - before.left) / before.width, down = (y - before.top) / before.height;
+    pageZoom = Math.min(5, Math.max(1, size));
+    if (Math.abs(pageZoom - 1) < 0.01) pageZoom = 1;
+    leaf.style.width = `${pageZoom * 100}%`;
+    pageSize.textContent = `${Math.round(pageZoom * 100)}%`;
+    const now = leaf.getBoundingClientRect();
+    pageView.scrollBy({ left: now.left + across * now.width - x, top: now.top + down * now.height - y, behavior: "instant" });
+    const page = shownPage, canvas = leaf.querySelector("canvas");
+    if (canvas && canvas.width < sharpness()) void pages!.page(page, sharpness()).then((sharp) => {
+      if (page !== shownPage || !canvas.isConnected) return;
+      for (const name of ["role", "aria-label"]) sharp.setAttribute(name, canvas.getAttribute(name)!);
+      canvas.replaceWith(sharp);
+    }, () => {}); // the page is still there, only less sharp
+  }
+  pageView.addEventListener("wheel", (event) => {
+    if (!event.ctrlKey) return;
+    event.preventDefault();
+    zoomPage(pageZoom * Math.exp(-Math.sign(event.deltaY) * Math.min(100, Math.abs(event.deltaY)) / 500), event.clientX, event.clientY);
+  }, { passive: false });
+  // An enlarged page can be dragged with the mouse. A finger scrolls it anyway.
+  pageView.addEventListener("pointerdown", (event) => {
+    if (event.pointerType !== "mouse" || event.button !== 0 || !leaf.contains(event.target as Node)) return;
+    event.preventDefault();
+    pageView.setPointerCapture(event.pointerId);
+    pageView.classList.add("dragged");
+  });
+  pageView.addEventListener("pointermove", (event) => { if (pageView.classList.contains("dragged")) pageView.scrollBy({ left: -event.movementX, top: -event.movementY, behavior: "instant" }); });
+  pageView.addEventListener("lostpointercapture", () => pageView.classList.remove("dragged"));
 
   // ---- Finding the first note
 

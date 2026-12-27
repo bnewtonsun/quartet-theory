@@ -72,13 +72,16 @@
 .sheet .on > .notehead { fill: var(--red); color: var(--red); }
 .sheet .picked > .notehead { stroke: var(--red); stroke-width: 26; }
 
-.facsimile { overflow: auto; background: var(--porcelain); padding: 16px; border-left: 1px solid var(--line); }
-.leaf { position: relative; }
+.facsimile { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--porcelain); border-left: 1px solid var(--line); }
+.facsimile[hidden] { display: none; }
+.page-view { flex: 1; min-height: 0; overflow: auto; margin: 0 16px 16px; }
+.leaf { position: relative; cursor: grab; }
+.dragged .leaf { cursor: grabbing; }
 .leaf canvas { display: block; width: 100%; height: auto; background: #fff; }
 .moment { position: absolute; border-radius: 6px; background: #c4dcf7; mix-blend-mode: multiply; }
 .sheet .sung { fill: var(--red); color: var(--red); stroke: var(--red); stroke-width: 7; }
 .spot { position: absolute; border: 2px solid var(--red); border-radius: 50%; }
-.pager { padding-top: 12px; justify-content: center; }
+.pager { padding: 8px 16px; justify-content: space-between; }
 
 .panel { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; min-width: 0; background: var(--porcelain); }
 .tabs { display: flex; padding: 8px 12px 0; gap: 4px; }
@@ -143,6 +146,7 @@ a.plain { text-decoration: none; }
 .plain:hover, .small:hover { background: var(--blue-soft); }
 
 .words input { width: 100%; min-width: 70px; }
+.theirs { display: block; text-align: left; color: var(--muted); }
 .signs { display: grid; gap: 10px; padding: 12px; border-radius: 8px; background: var(--porcelain); }
 .signs fieldset { display: grid; gap: 6px; margin: 0; padding: 8px 12px 10px; border: 1px solid var(--line); border-radius: 6px; }
 .signs .sum { color: inherit; }
@@ -287,6 +291,7 @@ a.plain { text-decoration: none; }
 
 .sing-choice { max-width: 520px; margin-top: 18px; }
 .choice small { color: var(--muted); font-weight: 400; }
+.ask .field textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; padding: 9px; font: inherit; font-weight: 400; border: 1px solid #8a969e; border-radius: 6px; resize: vertical; }
 .ask .choice + .field { margin-top: 18px; }
 .choice input[type="text"] { display: block; width: 100%; height: auto; box-sizing: border-box; margin: 4px 0; padding: 7px 9px; font: inherit; border: 1px solid #8a969e; border-radius: 6px; }
 .ask .field .hint { display: block; margin-top: 4px; font-weight: 400; }
@@ -428,3 +433,4 @@ a.plain { text-decoration: none; }
   .own-mix { grid-row: 3; }
   .making, .track-foot { grid-column: 1 / -1; }
 }
+.words + .hint, .whose + .hint, .words ~ .row { margin: 10px 0; }

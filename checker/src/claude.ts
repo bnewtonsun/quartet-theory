@@ -73,6 +73,18 @@ ${SIGNS}
 
 Answer A or B when the page clearly shows it. Answer "neither" when both are wrong or the print does not settle it.`;
 
+/** Goes along with the first look when the person has said what to look for. */
+export const withHint = (hint: string): string => `The person who uses the program has added this for you:
+<hint>
+${hint}
+</hint>
+It tells you where to look and what may be wrong. The person hears or sees a mistake but may name it wrongly, so look closely at these places and at what is next to them. Still report only what is printed. If the page does not show what the person says, change nothing for that reason.
+If it is about the words of a singer, list the words that this singer sings in that singer's own line, also when they are printed once for several singers. Here, that counts as a difference. A singer without printed words of their own sings those of the singer who moves in the same rhythm, usually the one on the same staff, and not those of a singer who enters at another time.
+In "answer", tell the person in one or two plain sentences what you found about this in these measures: what is printed, and whether the reading needs a change. Do not promise anything else. Leave it empty if it has nothing to do with these measures.`;
+
+/** Goes along with the second look then. It does not repeat the hint, so that this look stays independent. */
+export const SHARED_WORDS = `Here, words that are printed once for several singers may be listed with each singer who sings them. If two readings differ only because one lists words where the other has none, pick the one with the words if this singer does sing exactly these words on these notes, and otherwise the one without.`;
+
 const list = (properties: Record<string, unknown>): Record<string, unknown> => ({ type: "array", items: { type: "object", properties, required: Object.keys(properties), additionalProperties: false } });
 const object = (properties: Record<string, unknown>): Record<string, unknown> => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
 const string = { type: "string" };
@@ -83,6 +95,7 @@ export interface OtherSigns { measure: string; seen: string; printed: string }
 export interface Choice { question: number; answer: "A" | "B" | "neither" }
 
 const DIFFERENCES = object({ differences: list({ measure: string, singer: { type: "string", enum: ["T", "L", "R", "B"] }, seen: string, printed: string }), signs: list({ measure: string, seen: string, printed: string }), other: string });
+const ANSWERED = object({ ...(DIFFERENCES.properties as Record<string, unknown>), answer: string });
 const CHOICES = object({ choices: list({ question: { type: "integer" }, answer: { type: "string", enum: ["A", "B", "neither"] } }) });
 
 export interface Question { picture: Picture; text: string }
@@ -107,7 +120,9 @@ export class Claude {
     this.client = new Anthropic({ apiKey: settings.key, baseURL: settings.baseURL, dangerouslyAllowBrowser: true, maxRetries: 4 });
   }
 
-  look(question: Question): Promise<{ value: { differences: Difference[]; signs?: OtherSigns[]; other: string }; model: string }> { return this.ask(LOOK, DIFFERENCES, [question]); }
+  look(question: Question, hint = ""): Promise<{ value: { differences: Difference[]; signs?: OtherSigns[]; other: string; answer?: string }; model: string }> {
+    return hint ? this.ask(LOOK, ANSWERED, [{ ...question, text: `${question.text}\n\n${withHint(hint)}` }]) : this.ask(LOOK, DIFFERENCES, [question]);
+  }
 
   choose(questions: Question[]): Promise<{ value: { choices: Choice[] }; model: string }> { return this.ask(CHOOSE, CHOICES, questions); }
 
