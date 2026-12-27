@@ -1,4 +1,4 @@
-/** The user guide in the Help menu. It is part of the app, so it opens without the internet. */
+/** The user guide in the menu. It is part of the app, so it opens without the internet. */
 import { h } from "./dom.ts";
 import { type Block, prose } from "./prose.ts";
 
@@ -25,7 +25,7 @@ export const GUIDE: Topic[] = [
   { id: "open", title: "Opening music", entries: [
     { title: "What you can open", body: [
       ["**PDF files**, from a notation program or a scanner.", "**Pictures of a page**, as PNG or JPEG.", "**Songs you saved** in this app. Their names end in .barbershop.", "**MusicXML files** from a notation program, also compressed ones (.mxl)."],
-      "Choose **Open**, or drop the file anywhere on the window. MIDI files can be saved but not opened."] },
+      "Open the menu with the three lines at the top and choose **Open**, or drop the file anywhere on the window. MIDI files can be saved but not opened."] },
     { title: "How long reading takes", body: [
       "The app reads a PDF or a picture page by page. Expect about a minute a page, and more on a slow PC. A window shows how far it is, and you can cancel. Save the song afterward, so that it never has to be read again."] },
     { title: "Getting a good reading", body: [
@@ -85,7 +85,7 @@ export const GUIDE: Topic[] = [
       "“There is no note here” removes a note, and “Add a missing note” adds one. When a singer has no note in a chord, **Add** in the Chord tab does the same."] },
     { title: "Correct the words", body: [
       "Click a word in the music, or choose **Fix the words** in the Chord tab. You see all the words of one singer in that measure, with a column for each verse. Write one syllable for each note, and leave a note empty when the syllable before it is held.",
-      "Each singer can have words of their own. The printed words often stand there once for several singers, so a singer may have none here and still sing them. If a singer sings the wrong ones, choose that singer at the top and write the right ones, or press the name of another singer beside **Same words as**. Then commit them. No Claude key is needed for any of this."] },
+      "Each singer can have words of their own. The printed words often stand there once for several singers, so a singer may have none here and still sing them. If a singer sings the wrong ones, choose that singer at the top and write the right ones, or press the name of another singer beside **Same words as**. Then commit them. To make a singer hold a syllable while the others go on to a new word, type _ on that note. No Claude key is needed for any of this."] },
     { title: "Correct repeats, tempo and loudness", body: [
       "Click a chord in the measure and choose **Repeats, tempo and loudness**. Tick the signs that are printed there. The app shows at once in which order the song is then sung. In the same place you can add or remove marks such as rit. or mf."] },
     { title: "A measure that doesn't add up", body: [
@@ -100,7 +100,7 @@ export const GUIDE: Topic[] = [
       "Get an API key from Anthropic, at platform.claude.com. This is separate from a Claude subscription, and you pay for what you use.",
       "Open a song that came from a PDF or a picture. At the end of the Check tab, choose **Set up a check**.",
       "Choose every measure, only the doubtful places, or only the measures you name, such as 81 or 85-87.",
-      "If you think something is wrong, say so under **A hint or a request for Claude**, such as “In measure 72 the bass should sing ‘and’, not ‘Where’”. Naming only those measures keeps it cheap.",
+      "If you think something is wrong, say so under **A hint or a request for Claude**, such as “In measure 12 the bass should sing ‘moon’, not ‘light’”. Naming only those measures keeps it cheap.",
       "Look at the estimated cost, set the amount at which it should stop, enter your key and choose **Start the check**."] },
       "In our trials a whole song cost between 25 cents and about $1.30. The app shows its estimate before it starts. The limit is approximate, because work under way is still finished."] },
     { title: "Afterward", body: [
@@ -124,20 +124,20 @@ export const GUIDE: Topic[] = [
   ] },
   { id: "sing", title: "Singing with Synthesizer V", entries: [
     { title: "What you need", body: [
-      "Synthesizer V Studio 2 Pro, version 2.1.1 or newer, with at least one voice that sings in English. It is made and sold by Dreamtonics, not by us. If the app finds it, there is a Sing tab. “About” in the Help menu says what was found.",
+      "Synthesizer V Studio 2 Pro, version 2.1.1 or newer, with at least one voice that sings in English. It is made and sold by Dreamtonics, not by us. If the app finds it, there is a Sing tab. “About” in the menu says what was found.",
       "The voices are synthetic. They are meant for practice, for hearing how the parts fit together, and not in place of singers."] },
     { title: "Before you begin", body: [
       "Settle the open questions in the Check tab first, above all measures that don't add up. The Sing tab names those. Set the tempo that you want in “Beats a minute”, and choose **Send to Synthesizer V**."] },
     { title: "Choose who sings", body: [
       "Choose a voice for each part. The app remembers them for the next songs. If a voice is missing, use it once for a track in Synthesizer V, save that project, and add it with **Add a voice from a project**. There are two ways to sing:"
       , ["**By the Synthesizer V plugin**: this is how it starts out. Press **Sing this song**, and the app does the rest. It takes a few minutes, depending on the song and your PC, and you can go on using the app. With about 9 GB of free memory, all four parts are sung at the same time.",
-        "**In the Synthesizer V program**: choose this under **Settings** at the top. It takes more steps, but you can make your own changes to the tracks, such as the timing, the pitch or the sound of a voice. The app writes the project and opens it there. Change what you like, then export the four tracks into the folder that is shown. The app picks them up by itself."]] },
+        "**In the Synthesizer V program**: choose this under **Settings** in the menu. It takes more steps, but you can make your own changes to the tracks, such as the timing, the pitch or the sound of a voice. The app writes the project and opens it there. Change what you like, then export the four tracks into the folder that is shown. The app picks them up by itself."]] },
     { title: "Listen and keep it", body: [
-      "The singing appears as **Sung tracks** under Sound. Save the song to keep it. If you correct notes later, send the song again so that the singing matches. “About how it is sung” lists anything that could not be sung as written."] },
+      "The singing appears as **Sung tracks** under Sound. Save the song to keep it. If you correct notes or want another tempo later, press **Sing it again** so that the singing matches. The tempo stands beside that button. In the Synthesizer V program, send the song again instead. “About how it is sung” lists anything that could not be sung as written."] },
   ] },
   { id: "tracks", title: "Learning tracks", entries: [
     { title: "Make them", body: [
-      "Once the song has been sung, choose **Make learning tracks** at the top. You get 17 MP3 files: the full mix, and four for each part.",
+      "Once the song has been sung, choose **Make learning tracks** in the Tracks tab, or use the last step in the Sing tab. You get 17 MP3 files: the full mix, and four for each part.",
       ["**Solo**: the part by itself.", "**Missing**: only the other three, so that you can sing yours.", "**Predominant**: the part louder than the others.", "**Left**: the part in the left ear and the others in the right."],
       "Each track begins with the key note on a pitch pipe. If it is the wrong note, choose the key in the First pitch tab first, and make the tracks again."] },
     { title: "Play them", body: [
@@ -150,7 +150,7 @@ export const GUIDE: Topic[] = [
   ] },
   { id: "connect", title: "Connect Claude", entries: [
     { title: "Ask in your own words", body: [
-      "The Claude app on your PC can work on the song that is open here. It uses your normal Claude plan and no key. Set it up once with **Connect Claude** in the Help menu. Then keep this app open, start a new chat in the Claude app, and ask."] },
+      "The Claude app on your PC can work on the song that is open here. It uses your normal Claude plan and no key. Set it up once with **Connect Claude** in the menu. Then keep this app open, start a new chat in the Claude app, and ask."] },
     { title: "What you can ask", body: [
       ["**About the music**: “Why is this chord a seventh?”", "**Small changes**: “Swap the lead and the baritone in measure 12.” Each one shows in the music at once, and is listed in Check with an Undo button.",
         "**A folder**: “Make song files from everything in Documents, Sheet music.” Claude opens one song after another, compares it with the page, and saves a song file beside it. At the end it says which measures are still doubtful.",
@@ -181,15 +181,15 @@ export const GUIDE: Topic[] = [
     { title: "There is no sound", body: [
       ["Make sure that the parts at the bottom are turned on. A part that is off is crossed out.", "Look at the volume in Windows, and at which speaker or headphones it uses.", "If “Sung tracks” is chosen under Sound, try another sound."]] },
     { title: "There is no Sing tab", body: [
-      "The app did not find Synthesizer V Studio 2 Pro, or its features are switched off. “About” in the Help menu says which. You can change it under **Settings**."] },
+      "The app did not find Synthesizer V Studio 2 Pro, or its features are switched off. “About” in the menu says which. You can change it under **Settings**."] },
     { title: "The song can't be sung", body: [
       "The message names the measure and the part. If the notes there don't add up, choose **Fix it myself** or, with your own key, **Have Claude fix it**. If a note stays silent in the singing, “About how it is sung” says where. Singing the song again often helps."] },
     { title: "Claude doesn't find the app", body: [
-      "Keep this app open with a song in it, and start a new chat in the Claude app. If the extension did not install, open **Connect Claude** in the Help menu and add it by hand."] },
+      "Keep this app open with a song in it, and start a new chat in the Claude app. If the extension did not install, open **Connect Claude** in the menu and add it by hand."] },
     { title: "A virus scanner stops the app", body: [
       "New programs are sometimes stopped only because few people have them yet. Go on only with a copy from the Microsoft Store or from this project. If a part was removed, the app says which. Restore it in your virus scanner, or install the app again. Your songs stay."] },
     { title: "Report a problem or suggest something", body: [
-      "Open **About** in the Help menu and choose **Report a problem or suggest something**. It leads to a page on GitHub, which needs a free account. Name the version that “About” shows. Everyone can read what is written there, so leave out private details, and don't attach music that is under copyright."] },
+      "Open **About** in the menu and choose **Report a problem or suggest something**. It leads to a page on GitHub, which needs a free account. Name the version that “About” shows. Everyone can read what is written there, so leave out private details, and don't attach music that is under copyright."] },
   ] },
   { id: "rights", title: "Copyright and AI", entries: [
     { title: "Respect copyright", body: [

@@ -7,6 +7,7 @@ import gzip
 import json
 import re
 import unicodedata
+from collections import Counter
 from functools import lru_cache
 from pathlib import Path
 
@@ -99,13 +100,14 @@ def look_up(word):
     """Every known way to say the word, as lists of sounds."""
     word, known = word.lower(), dictionary()
     if word in SHORT: return shortened(word)
+    if word not in known and word.endswith("in'") and word[:-1] + "g" in known:  # before the names that are spelled so, such as Lovin
+        return [s[:-1] + ["n"] for s in known[word[:-1] + "g"]]
     for form in (word, word.strip("'"), "'" + word.strip("'"), word.replace("'", "")):
         if form in known: return known[form]
     if held := re.fullmatch(r"([^aeiouy']*?)([mnl])\2+|(.+?)([a-z])\4\4+", word):  # "dmm" is a longer "dm", and "doooo" a longer "doo"
         start, letter = held[1] or held[3] or "", held[2] or held[4]
         for form in (start + letter * 2, start + letter):
             if form in known: return known[form]
-    if word.endswith("in'") and word[:-1] + "g" in known: return [s[:-1] + ["n"] for s in known[word[:-1] + "g"]]
     if word.endswith("'s") and look_up(word[:-2]):
         return [s + (["ax", "z"] if s[-1] in ("s", "z", "sh", "zh", "ch", "jh") else ["s"] if s[-1] in ("p", "t", "k", "f", "th") else ["z"]) for s in look_up(word[:-2])]
     return shortened(word)
@@ -130,6 +132,53 @@ def syllables(word, count):
         parts = divide(sounds)
         if len(parts) == count and all(set(p) & VOWELS for p in parts): return parts
     return [ways[0]] if ways and count == 1 else None
+
+
+def work_out(pieces):
+    """The sounds of each printed piece of a word that no dictionary has, and whether they are sure. None when they can't be told.
+
+    Sure are a word of two known ones, such as "moon-struck", and one with a letter too many or too few where it is cut, such as "run-ing".
+    Otherwise each piece sounds as it mostly does at that place in other words."""
+    pieces = [p.lower() for p in pieces]
+    word, count = "".join(pieces), len(pieces)
+    if found := syllables(word, count): return found, True
+    for i in range(1, count):
+        head, tail = "".join(pieces[:i]), "".join(pieces[i:])
+        ways = [head + tail[1:]] if head[-1] == tail[0] and head[-1] not in "aeiou" else [head + head[-1] + tail] if tail[0] in "aeiouy" and head[-1] not in "aeiouy'" else []
+        for way in ways:
+            if found := syllables(way, count): return found, True
+    for i in range(count - 1, 0, -1):
+        head, tail = "".join(pieces[:i]), "".join(pieces[i:])
+        if min(len(head), len(tail)) > 2 and (first := syllables(head, i)) and (second := syllables(tail, count - i)): return first + second, True
+    if count == 1: return None
+    out = [like_others(p, "start" if i == 0 else "end" if i == count - 1 else "middle", i > 0 and pieces[i - 1][-1] not in "aeiouy") for i, p in enumerate(pieces)]
+    return (out, False) if all(out) else None
+
+
+@lru_cache(maxsize=None)
+def like_others(piece, place, after_consonant):
+    """How a piece of a word mostly sounds at that place in the words of the dictionary. None when they don't agree."""
+    alone = [s for s in look_up(piece) if len(divide(s)) == 1 and set(s) & VOWELS]
+    if len(piece) >= 4 and alone: return alone[0]
+    found = Counter()
+    for word, ways in dictionary().items():
+        if len(word) <= len(piece) or "'" in word or not (word.startswith(piece) if place == "start" else word.endswith(piece) if place == "end" else piece in word[1:-1]): continue
+        parts = divide(ways[0])
+        if len(parts) < 2: continue
+        if place == "middle":
+            if len(parts) != 3 or not .2 < word.index(piece, 1) / len(word) < .6: continue
+            part = parts[1]
+        else: part = parts[0 if place == "start" else -1]
+        first = next((i for i, s in enumerate(part) if s in VOWELS), None)
+        if first is None: continue
+        if piece[0] in "aeiou": part = part[first:]
+        elif first == 0: continue
+        if piece[-1] in "aeiouy" and part[-1] not in VOWELS or piece[-1] not in "aeiouyrwh" and part[-1] in VOWELS: continue  # cut at another place
+        found[tuple(part)] += 1
+    if found:
+        best, times = found.most_common(1)[0]
+        if times >= 3 and times >= .4 * found.total(): return list(best)
+    return alone[0] if alone else None
 
 
 def spelled(words):

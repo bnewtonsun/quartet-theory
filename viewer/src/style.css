@@ -31,7 +31,16 @@
 .menu { position: fixed; inset: auto; margin: 0; padding: 6px; border: 1px solid var(--line); border-radius: 8px; background: #fff; box-shadow: 0 10px 30px #1c212633; width: min(330px, calc(100vw - 16px)); }
 .menu button { display: grid; width: 100%; padding: 8px 12px; border: 0; border-radius: 5px; background: none; text-align: left; }
 .menu button:hover, .menu button:focus-visible { background: var(--blue-soft); }
+.menu { overflow: auto; }
 .menu span { font-size: 14px; color: var(--muted); }
+.menu .part:not(:has(> :not([hidden]))) { display: none; }
+.menu .part { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+.menu [hidden] { display: none; }
+.menu summary { display: flex; align-items: center; justify-content: space-between; min-height: 40px; padding: 8px 12px; border-radius: 5px; list-style: none; cursor: pointer; }
+.menu summary::-webkit-details-marker { display: none; }
+.menu summary:hover, .menu summary:focus-visible { background: var(--blue-soft); }
+.menu details[open] > summary .icon { transform: scaleY(-1); }
+.menu details button { padding-left: 28px; }
 
 .notice { grid-row: 2; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 20px; background: var(--blue-soft); }
 .notice.bad { background: var(--amber-soft); }
@@ -434,3 +443,5 @@ a.plain { text-decoration: none; }
   .making, .track-foot { grid-column: 1 / -1; }
 }
 .words + .hint, .whose + .hint, .words ~ .row { margin: 10px 0; }
+#menu-button { padding: 4px 10px; }
+#menu-button .icon { width: 26px; height: 26px; }

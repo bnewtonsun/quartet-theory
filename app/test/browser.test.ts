@@ -35,7 +35,8 @@ async function opened(...files: string[]): Promise<Page> {
 const words = async (page: Page, selector: string): Promise<string[]> => (await page.locator(selector).allTextContents()).map((t) => t.trim());
 
 async function saved(page: Page, name: string): Promise<Buffer> {
-  await page.click(".actions >> text=Save");
+  await page.click("#menu-button");
+  await page.click("#save-menu summary");
   const [file] = await Promise.all([page.waitForEvent("download"), page.click(`#save-menu button:has-text("${name}")`)]);
   return readFileSync(await file.path());
 }
@@ -267,6 +268,12 @@ test("the music keeps the chosen chord in view beside the original page, which c
   assert.ok(await seen(".leaf .spot", ".page-view"), "the marked note stays in view");
   await page.click("[aria-label^='Fit the original page']");
   assert.ok(Math.abs((await width()) / before - 1) < 0.05);
+  await page.hover(".page-view");
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, -100);
+  await page.keyboard.up("Control");
+  await page.waitForFunction(() => document.querySelector("[aria-label^='Fit the original page']")!.textContent !== "100%");
+  await page.click("[aria-label^='Fit the original page']");
   await page.click("text=Original page");
   await calm();
   assert.ok(await seen(".band", ".sheet"), "and when it closes");
@@ -286,11 +293,13 @@ test("a singer can get words of their own, or those of another singer", async ()
   await page.locator(".body form").getByRole("button", { name: "Lead" }).click();
   assert.equal(await field.inputValue(), lead[0]);
   await field.fill("Doo");
+  await page.locator(".words input").nth(1).fill("_");
   await page.click("text=Commit these words");
   await page.waitForFunction(() => [...document.querySelectorAll("g.syl")].some((g) => g.textContent!.trim() === "Doo"));
   const edits = JSON.parse(strFromU8(unzipSync(await saved(page, "project"))["corrections.json"])).edits as { noteId: string; field: string; after: string; by: { kind: string } }[];
   const doo = edits.find((e) => e.after === "Doo")!;
   assert.ok(doo.noteId.endsWith("B") && doo.field === "lyric" && doo.by.kind === "person");
+  assert.ok(edits.some((e) => e.after === "_"), "a held syllable is kept");
   assert.ok(edits.every((e) => e.noteId.endsWith("B")), "the lead keeps its words");
   await page.close();
 });

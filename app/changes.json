@@ -1,15 +1,23 @@
 [
   {
     "version": "0.23",
-    "date": null,
+    "date": "2026-12-26",
     "title": "Correct the words yourself or with a hint, and fewer question marks",
     "changes": [
       "Original page: the music now stays at the chord you chose when you open or close the page, and when you change the size of the music.",
       "Original page: you can enlarge it with − and + above the page, or with Ctrl and the mouse wheel. Drag the page to move it.",
-      "“Fix the words” in the Chord tab shows all the singers as buttons, tells you which words the others sing on each note, and can copy the words of another singer. So you can correct who sings what without a Claude key.",
-      "You can give the Claude check a hint or a request, such as “In measure 72 the bass should sing ‘and’, not ‘Where’”. Claude looks there closely and tells you what it found, at the top of Check. With a hint it can also write words that are printed once for several singers into the line of the singer you mean, which it could not do before.",
-      "The Claude check no longer mistakes some words with an apostrophe, such as “where's”, for misread ones.",
-      "Common barbershop chords no longer get an orange name with a question mark only because the same notes can have a second name, or because a note is passing by. In one song we checked, 33 orange names became 5. Click a chord to see its other names."
+      "“Fix the words” in the Chord tab shows all the singers as buttons, tells you which words the others sing on each note, and can copy the words of another singer. Type _ on a note to have the singer hold the syllable before it. So you can correct who sings what without a Claude key.",
+      "There is one menu now, behind the three lines at the top. It holds Open, Save, Settings, Connect Claude, the user guide, What's new and About. “Make learning tracks” is in the Tracks tab, no longer at the top.",
+      "Sing tab: “Send the song again” is gone when the plugin sings, because “Sing it again” is enough. The tempo now stands beside that button. In the Synthesizer V program, sending again is part of the step where the song is opened.",
+      "You can give the Claude check a hint or a request, such as “In measure 12 the bass should sing ‘moon’, not ‘light’”. Claude looks there closely and tells you what it found, at the top of Check. With a hint it can also write words that are printed once for several singers into the line of the singer you mean, which it could not do before.",
+      "The Claude check no longer mistakes some words with an apostrophe, such as “there's”, for misread ones.",
+      "The Claude check now also reads all the words through as text, across lines and pages. It looks closely at the page wherever a word seems misread, missing or broken off. Where the page itself seems to have a spelling mistake, it suggests the right spelling and leaves the decision to you.",
+      "Common barbershop chords no longer get an orange name with a question mark only because the same notes can have a second name, or because a note is passing by. In one song we checked, 33 orange names became 5. Click a chord to see its other names.",
+      "Singing: a singer without printed words of their own now takes the words of the singer they move with. Before, the bass could hold the lead's “Where” while the tenor and baritone sang “and”. Sing a song again to get this; the PDF does not have to be read again.",
+      "Singing: a hyphen between two words, as in “mel - there's a mel - o - dy”, no longer joins them into a word that does not exist.",
+      "Reading a PDF: words above the tenor are no longer given to the bass of the line above, or left out, when they are printed a little further from the staff. This counts for songs that you read from now on.",
+      "Singing: words that no dictionary has are no longer left to Synthesizer V's guess when the app can work them out: two words in one, such as “moonstruck”, a spelling such as “runin'”, and made-up words such as “dinga”. Under About how it is sung you see which ones were sung as they are spelled.",
+      "Singing: “lovin'”, “fallin'” and other words with a dropped g keep the vowel of the full word. Before, some were said like a family name."
     ]
   },
   {

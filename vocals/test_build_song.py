@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from build_song import build
-from pronounce import syllables
+from pronounce import look_up, syllables, work_out
 
 CONTRACT = Path(__file__).resolve().parent.parent / "contract"
 LINES = {"T": ("P1", 1), "L": ("P1", 2), "R": ("P2", 1), "B": ("P2", 2)}
@@ -64,11 +64,11 @@ def write_project(folder, bars, settings=None, signs={}, unit=1):
 
 @pytest.fixture
 def song(tmp_path):
-    def make(bars, settings=None, signs={}):
+    def make(bars, settings=None, signs={}, unit=1):
         """`bars` is {voice: [measure, ...]}. A voice that is left out sings the rhythm of the lead without printed words."""
         bars = {v: bars.get(v) or [" ".join(t.split(":")[0].split("/")[0] for t in b.split()) for b in bars["L"]] for v in LINES}
         folder = tmp_path / "project"
-        write_project(folder, bars, settings, signs)
+        write_project(folder, bars, settings, signs, unit)
         problems, report = build(folder, tmp_path / "song.json")
         assert problems == []
         data = json.loads((tmp_path / "song.json").read_text())
@@ -274,6 +274,52 @@ def test_a_singer_with_one_word_of_their_own_still_shares_the_others(song):
     assert sung(song({"L": [lead], "T": ["1:love 1 1 1:me"]})[1]["T"]) == ["love", "-", "-", "me"]
     assert sung(song({"L": [lead, lead], "T": ["1:love 1:me 1:so 1:well", "1 1 1 1:doo"]})[1]["T"])[4:] == ["-", "-", "-", "doo"]
     assert sung(song({"L": [lead, lead], "T": ["1:love/slur 1/unslur 1:so 1:well", "1 1 1 1:doo"]})[1]["T"])[4:] == ["doo", "dah", "dee", "doo"]
+
+
+def test_a_singer_without_words_shares_those_that_fall_on_their_notes(song):
+    """The lead has other words than the rest, and the bass, with no words of its own, moves with the baritone."""
+    sung = lambda part: [n.get("word", "-") for n in part]
+    bars = {"L": ["r3 1:when/tie 1 1:will 1:you 1:stay"], "T": ["3:stay 1:and/tie/slur 2 2/unslur"], "R": ["3:stay 1:and/tie/slur 2 2/unslur"], "B": ["3 1/tie 4"]}
+    assert sung(song(bars, unit=2)[1]["B"]) == ["stay", "and"]
+    assert sung(song({**bars, "B": ["3 1 2 2"]}, unit=2)[1]["B"]) == ["stay", "and", "-", "-"], "a note where only the lead has a word goes on"
+    # Both lines fit as well: the words of most singers, then those at the same staff.
+    alike = {"L": ["1:love 1:me 1:ten 1:der"], "R": ["1:doo 1:dah 1:doo 1:dah"]}
+    assert [sung(song(alike)[1][v])[0] for v in "TB"] == ["love", "doo"]
+    assert sung(song({**alike, "T": alike["R"]})[1]["B"])[0] == "doo"
+
+
+def test_an_underscore_goes_on_with_the_syllable_before(song):
+    sung = lambda part: [n.get("word", "-") for n in part]
+    lead = "1:when 1:will 1:you 1:stay"
+    parts = song({"L": [lead], "T": ["1 1:_ 1:_ 1"], "B": ["1:oh 1:_ 1 1:stay"]})[1]
+    assert sung(parts["T"]) == ["when", "-", "-", "stay"] and sung(parts["L"]) == lead.replace("1:", "").split()
+    assert sung(parts["B"])[:2] == ["oh", "-"] and "_" not in sung(parts["R"])
+
+
+def test_a_word_that_no_dictionary_has_is_worked_out(song):
+    """Two known words, a letter too many or too few where the word is cut, or pieces that sound as they do in other words."""
+    said = lambda word: (found := work_out(word.split("-"))) and (" | ".join(map(" ".join, found[0])), found[1])
+    assert said("moon-struck") == ("m uw n | s t r ah k", True)
+    assert said("mel-there's") == ("m eh ll | dh eh r z", True), "a hyphen between two words"
+    assert said("run-in'") == said("runn-in'") == ("r ah | n ih n", True)
+    assert said("ding-a") == ("d ih ng | ax", False)
+    assert said("zz-yx") is None and work_out(["zzyx"]) is None
+    _, parts, report = song({"L": ["2:ding/begin 2:a/end", "2:moon/begin 2:struck/end"]})
+    assert dict(report)["words sung as they are spelled"] == ["dinga"] and "unknown words" not in report
+    assert all(n["phonemes"] for n in parts["L"])
+
+
+def test_dropping_a_g_does_not_change_the_vowel():
+    """The dictionary has names such as Lovin, which are said in another way."""
+    assert [" ".join(look_up(w)[0]) for w in ("lovin'", "fallin'", "singin'")] == ["l ah v ih n", "f aa l ih n", "s ih ng ih n"]
+
+
+def test_the_end_of_a_word_that_is_printed_for_another_singer_goes_on(song):
+    """As at the start of a new line, where only one of two rows of words has the last syllable."""
+    bars = {"L": ["2:mel/begin 2:o/middle", "4:dy/end"], "T": ["2:mel/begin 2:o/middle", "4"]}
+    _, parts, report = song(bars)
+    assert [(n["word"], n.get("syllable", 1)) for n in parts["T"]] == [("melody", 1), ("melody", 2), ("melody", 3)]
+    assert not {"unknown words", "words sung as they are spelled"} & set(report)
 
 
 def test_a_letter_alone_is_a_beat_unless_it_spells_something(song):

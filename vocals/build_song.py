@@ -22,7 +22,7 @@ import validate  # noqa: E402
 from edits import apply_edits, read_voices, semis  # noqa: E402
 from song import Slight, clock, fits, placed  # noqa: E402
 
-from pronounce import BEATS, HUMS, SINGABLE, VOWELS, begins_with_vowel, clean, look_up, shape, spelled, syllables  # noqa: E402
+from pronounce import BEATS, HUMS, SINGABLE, VOWELS, begins_with_vowel, clean, look_up, shape, spelled, syllables, work_out  # noqa: E402
 
 VERSION, SLIDING = "0.7", "0.12"  # only a song with slides needs the newer script
 BPM = 80  # when neither the score nor the settings give a tempo
@@ -83,7 +83,7 @@ def read_touches(path):
                 small = False
                 for lyric in el.iter("lyric"):
                     text = "".join(x.text or "" for x in lyric.iter("text"))
-                    if clean(text): found["lyrics"].setdefault(k, {})[lyric.get("number", "1")] = (clean(text), lyric.findtext("syllabic") or "single")
+                    if word := HOLD if text.strip() == HOLD else clean(text): found["lyrics"].setdefault(k, {})[lyric.get("number", "1")] = (word, lyric.findtext("syllabic") or "single")
                 if next(el.iter("fermata"), None) is not None: found["touch"][k].add("fermata")
                 found["touch"][k] |= {x.tag for x in el.iterfind("notations/articulations/*")}
                 if any(x.get("type") == "start" for tag in ("slide", "glissando") for x in el.iter(tag)): found["touch"][k].add("slide")
@@ -167,6 +167,9 @@ def sing(voice, schedule, passes, skips, report):
     return out
 
 
+HOLD = "_"  # typed in place of a word: go on with the syllable before, whatever the others sing
+
+
 def printed_words(sung, lyrics):
     """Join the printed syllables of one singer. {start: (word, syllable, how many, text)}
 
@@ -179,7 +182,8 @@ def printed_words(sung, lyrics):
         verse = str(n["pass"]) if str(n["pass"]) in there else min(there, default=None)
         for k in n["noteIds"]:
             if verse in lyrics.get(k, {}):
-                found.append((n["start"], *lyrics[k][verse]))
+                if lyrics[k][verse][0] == HOLD: n["held"] = True
+                else: found.append((n["start"], *lyrics[k][verse]))
                 break
     groups, run = [], []
     for at, text, kind in found:
@@ -191,7 +195,7 @@ def printed_words(sung, lyrics):
             groups.append(run)
             run = []
     if run: groups.append(run)
-    return {at: ("".join(t for _, t in g), i + 1, len(g), text) for g in join_pieces(groups) for i, (at, text) in enumerate(g)}
+    return {at: ("".join(t for _, t in g), i + 1, len(g), text, tuple(t for _, t in g)) for g in join_pieces(groups) for i, (at, text) in enumerate(g)}
 
 
 def join_pieces(groups):
@@ -216,6 +220,19 @@ def join_pieces(groups):
     return groups
 
 
+def lenders_for(voice, notes, printed):
+    """Whose words a singer shares in one measure, the best first. When the others sing different words at the same time, it is the one whose
+    words fall on this singer's notes, and nobody who sings something else: a held "and" does not go with "When will you come"."""
+    order = sorted(printed, key=lambda v: "LTRB".find(v) % 9)
+    differ = lambda a, b: any(at in printed[b] and word.lower() != printed[b][at].lower() for at, word in printed[a].items())
+    if not any(differ(a, b) for a in order for b in order): return order
+    starts = {n["start"] for n in notes}
+    fits = lambda v: sum(1 if at in starts else -1 for at in printed[v])
+    agree = lambda v: sum(bool(printed[o]) and not differ(v, o) for o in order)
+    first = max([v for v in order if printed[v]], key=lambda v: (fits(v), agree(v), {voice, v} in ({"T", "L"}, {"R", "B"})))
+    return [first] + [v for v in order if v != first and not differ(first, v)]
+
+
 def shares_words(n, own, other, lines):
     """Whether a singer with words of their own in this measure sings the other's word on a note that has none. Mostly the words of all stand
     between the staves, and a singer gets their own only where they part from the others. Then the note is no longer syllable, unless a slur says so
@@ -230,28 +247,38 @@ def give_words(parts, lyrics, touch, report):
     for sung in parts.values():
         for n in sung: n.update(slurs=slurs, slurred="slurred" in touch[n["noteIds"][0]])
     printed = {v: printed_words(sung, lyrics) for v, sung in parts.items()}
-    lenders = sorted(parts, key=lambda v: "LTRB".find(v) % 9)
+    bars = defaultdict(lambda: {v: {} for v in parts})  # {(measure, pass): {singer: {start: syllable}}}
+    for v, sung in parts.items():
+        for n in sung:
+            if n["start"] in printed[v]: bars[n["place"][0], n["pass"]][v][n["start"]] = printed[v][n["start"]][3]
     for voice, sung in parts.items():
         own = printed[voice]
-        with_words = {(n["place"][0], n["pass"]) for n in sung if n["start"] in own}
+        with_words = {(n["place"][0], n["pass"]) for n in sung if n["start"] in own or "held" in n}
         before = last = None
+        run = []  # the notes that sing the word so far
+        notes = defaultdict(list)
+        for n in sung: notes[n["place"][0], n["pass"]].append(n)
+        lenders = {bar: lenders_for(voice, there, {v: words for v, words in bars[bar].items() if v != voice}) for bar, there in notes.items()}
         for n in sung:
             lender = voice if n["start"] in own else None
-            if not lender:
+            if not lender and "held" not in n:
                 alone = (n["place"][0], n["pass"]) in with_words
-                lender = next((v for v in lenders if n["start"] in printed[v] and (not alone or shares_words(n, own, printed[v], sung))), None)
+                lender = next((v for v in lenders[n["place"][0], n["pass"]] if n["start"] in printed[v] and (not alone or shares_words(n, own, printed[v], sung))), None)
             joined = before and before["stop"] == n["start"]
             if lender:
-                word, syllable, count, text = printed[lender][n["start"]]
-                if syllable > 1 and last != (word, syllable - 1, count):  # the beginning of the word was not sung here
-                    sounds = syllables(word, count)
-                    n.update(word=text, syllable=1, sounds=sounds and sounds[syllable - 1])
+                word, syllable, count, text, pieces = printed[lender][n["start"]]
+                sounds, sure = work_out(pieces) or (None, False)
+                begun = syllable > 1 and last and [p.lower() for p in last[3]] == [p.lower() for p in pieces[:syllable - 1]] and last[1] == last[2] == syllable - 1
+                if begun:  # printed for this singer up to here, and the rest only for another one
+                    for i, m in enumerate(run): m.update(word=word, sounds=sounds and sounds[i], sure=sure, whole=word)
+                run = run + [n] if begun or syllable > 1 and last and last[:3] == (word, syllable - 1, count) else [n]
+                if syllable > 1 and len(run) == 1:  # the beginning of the word was not sung here
+                    n.update(word=text, syllable=1)
                     last = None
                 else:
-                    sounds = syllables(word, count)
-                    n.update(word=word, syllable=syllable, sounds=sounds and sounds[syllable - 1])
-                    last = (word, syllable, count)
-                if not sounds: report["unknown words"].append(word)
+                    n.update(word=word, syllable=syllable)
+                    last = (word, syllable, count, pieces)
+                n.update(sounds=sounds and sounds[syllable - 1], sure=sure, whole=word)
                 if lender != voice: n["wordFrom"] = lender
             elif joined and ("word" in before or "extends" in before): n["extends"] = True
             else:
@@ -259,6 +286,9 @@ def give_words(parts, lyrics, touch, report):
                 last = None
             before = n
         spoken = [n for n in sung if "word" in n]
+        for n in spoken:
+            if not n["sounds"]: report["unknown words"].append(n["whole"])
+            elif not n["sure"]: report["words sung as they are spelled"].append(n["whole"])
         for n, name in zip(spoken, spelled([n["word"] for n in spoken])):
             if name and n["word"].lower() in BEATS: n["sounds"] = look_up(n["word"])[-1]
         for n, after in zip(spoken, spoken[1:]):  # "thee" air, but "thuh" blackbird
@@ -347,7 +377,7 @@ def set_gaps(parts, touch, lyrics, short, adjustments, breath, seconds):
     for sung in parts.values():
         kinds = set()  # of the printed syllable in each verse, which can go on over several notes
         for n, after in zip(sung, sung[1:] + [None]):
-            kinds = {kind for k in n["noteIds"] for _, kind in lyrics.get(k, {}).values()} or kinds
+            kinds = {kind for k in n["noteIds"] for text, kind in lyrics.get(k, {}).values() if text != HOLD} or kinds
             wish = [a["phraseEnd"] for a in adjustments if "phraseEnd" in a and fits(a["where"], n)][-1:]
             finishes, joined = not after or "extends" not in after, after and after["start"] == n["stop"]
             if not after: n["phraseEnd"] = "end"

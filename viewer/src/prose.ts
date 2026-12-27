@@ -1,4 +1,4 @@
-/** Plain words for the Help menu, turned into elements. */
+/** Plain words for the help windows, turned into elements. */
 import { h } from "./dom.ts";
 
 /** A paragraph, a list, or steps to follow in order. Words between ** are bold. */

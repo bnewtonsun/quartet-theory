@@ -1,6 +1,6 @@
-/** The Help menu: the user guide, what changed in every version, and what this app is. */
+/** The windows for help: the user guide, what changed in every version, what this app is, and how to connect Claude. */
 import { ABOUT, CREDITS, type Part } from "./about.ts";
-import { h, icon } from "./dom.ts";
+import { h } from "./dom.ts";
 import { openGuide } from "./guide.ts";
 import { prose } from "./prose.ts";
 
@@ -51,8 +51,8 @@ const day = (date: string): string => new Date(`${date}T12:00:00`).toLocaleDateS
 const when = (v: Version): string => (v.date ? day(v.date) : "a test copy, not finished");
 export const versionLine = (v: Version): string => `Version ${v.version}, ${when(v)}`;
 
-/** The button for the bar at the top. Its menu and dialogs are added to the root. */
-export function helpButton(host: HelpHost): { button: HTMLElement; guide(): void; whatsNew(): void } {
+/** Opens each window. They are added to the root. */
+export function helpWindows(host: HelpHost): { guide(): void; whatsNew(): void; about(): void; connect: { available(): Promise<boolean>; open(): void } | null } {
   const { root, versions } = host;
 
   function show(id: string, title: string, ...content: (Node | false)[]): void {
@@ -122,17 +122,6 @@ export function helpButton(host: HelpHost): { button: HTMLElement; guide(): void
       h("p", { class: "hint" }, "When you ask, Claude gets the notes, words and chords it needs, and pictures of the printed page. In a folder that you name, it also gets the names of the music files. They go to Anthropic as part of your chat. Nothing is sent until you ask."));
   }
 
-  const menu = h("div", { class: "menu", id: "help-menu", popover: "auto" },
-    ...([["User guide", "How to use every part of the app", guide], ["What's new", "The changes in every version", whatsNew], ["About", "Who made this app, how AI was used, and your version", () => void about()]] as [string, string, () => void][])
-      .map(([name, text, act]) => h("button", { onclick: () => { menu.hidePopover(); act(); } }, h("strong", {}, name), h("span", {}, text))));
-  const button = h("button", { class: "bar-button always", popovertarget: "help-menu" }, "Help", icon("down"));
   const claude = host.connect;
-  void claude?.available().then((can) => { if (can) menu.append(h("button", { onclick: () => { menu.hidePopover(); void connect(claude); } }, h("strong", {}, "Connect Claude"), h("span", {}, "Ask for changes in your own words"))); });
-  menu.addEventListener("toggle", () => {
-    const at = button.getBoundingClientRect();
-    menu.style.top = `${at.bottom + 6}px`;
-    menu.style.right = `${Math.max(8, innerWidth - at.right)}px`;
-  });
-  root.append(menu);
-  return { button, guide, whatsNew };
+  return { guide, whatsNew, about: () => void about(), connect: claude ? { available: () => claude.available(), open: () => void connect(claude) } : null };
 }

@@ -47,7 +47,8 @@ async function theApp(browser, minutes) {
 }
 async function save(page, what, target) {
   for (let i = 0; ; i++) {
-    await page.click(".actions >> text=Save");
+    await page.click("#menu-button");
+    await page.click("#save-menu summary");
     await page.locator("#save-menu button", { hasText: what }).first().click();
     await pause(1000);
     // A slow PC may not be done with the file before, although it is there already. A person tries again.
@@ -137,14 +138,14 @@ try {
   await pause(1500);
   await page.click("[aria-label=Pause]");
   picture("a song");
-  await page.click(".top >> text=Help");
-  await page.click("#help-menu >> text=User guide");
+  await page.click("#menu-button");
+  await page.click("#menu >> text=User guide");
   await page.fill("#guide-search", "pitch pipe");
   await page.waitForSelector("dialog.guide .entry:visible >> text=Find your first note from the pitch pipe");
   picture("the user guide");
   await page.click("dialog.guide form button");
-  await page.click(".top >> text=Help");
-  await page.click("#help-menu >> text=About");
+  await page.click("#menu-button");
+  await page.click("#menu >> text=About");
   await page.waitForSelector("dialog >> text=Report a problem");
   assert.equal(await page.locator("dialog >> text=Rate and review in the Store").count(), process.argv.includes("--packaged") ? 1 : 0);
   picture("about");
@@ -179,22 +180,24 @@ try {
   await page.waitForSelector(".leaf .moment", { state: "attached" });
   picture("a learning track plays");
   await page.click("#track-play");
-  const window = () => page.evaluate(() => {
-    const at = document.querySelector(".page-view").getBoundingClientRect();
-    return { size: document.querySelector("[aria-label='Fit the original page to the width']").textContent, pixels: devicePixelRatio, at: `${(at.x + at.width / 2) / innerWidth} ${(at.y + Math.min(at.height, innerHeight - at.y) / 3) / innerHeight}` };
+  const looks = () => page.evaluate(() => {
+    const at = document.querySelector(".page-view").getBoundingClientRect(), ratio = devicePixelRatio;
+    return { size: document.querySelector("[aria-label='Fit the original page to the width']").textContent, ratio, turns: window.turns, at: `${Math.round((screenX + at.x + at.width / 2) * ratio)} ${Math.round((screenY + at.y + at.height / 3) * ratio)}` };
   });
-  const small = await window();
-  screen("wheel", { "-Text": small.at });
+  await page.evaluate(() => { window.turns = []; addEventListener("wheel", (e) => window.turns.push([e.ctrlKey, e.deltaY, e.clientX, e.clientY]), { capture: true, passive: true }); });
+  const small = await looks(), wheel = screen("wheel", { "-Text": small.at });
   await pause(1000);
-  const large = await window();
+  const large = await looks();
+  console.log(JSON.stringify({ small, wheel, large }));
   picture("the original page enlarged with the wheel");
-  assert.equal(large.pixels, small.pixels, "the whole window was enlarged");
+  assert.equal(large.ratio, small.ratio, "the whole window was enlarged");
   assert.notEqual(large.size, small.size);
   await page.click("[aria-label='Fit the original page to the width']");
   step(`Ctrl and the mouse wheel enlarge only the original page, from ${small.size} to ${large.size}`);
   await page.click("text=Original page");
   step("the music lights up while a learning track plays");
-  await page.click("text=Settings");
+  await page.click("#menu-button");
+  await page.click("#menu >> text=Settings");
   await page.click("#track-folders >> text=Change");
   await page.waitForSelector(".browse .folders button");
   const places = await page.locator(".browse .row button").allInnerTexts();

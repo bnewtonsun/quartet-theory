@@ -161,7 +161,8 @@ test("the app asks about tracks with a title that is only alike", async () => {
 
 test("the folder can be changed, and nothing is moved", async () => {
   mkdirSync(join(home, "Music/Chorus"), { recursive: true });
-  await page.click("text=Settings");
+  await page.click("#menu-button");
+  await page.click("#menu >> text=Settings");
   await page.click("#track-folders >> text=Change");
   await page.click(".browse .row >> text=Music");
   await page.click(".folders >> text=Chorus");
@@ -214,7 +215,8 @@ test("the chord and the words light up while a track plays, in the music and on 
 });
 
 test("all five tabs fit in the narrowest panel", async () => {
-  await page.click("text=Settings");
+  await page.click("#menu-button");
+  await page.click("#menu >> text=Settings");
   await page.check(".ask .choice input");
   await page.click(".ask >> text=Done");
   await page.focus(".border");

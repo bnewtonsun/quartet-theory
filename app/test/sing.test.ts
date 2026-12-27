@@ -45,7 +45,8 @@ test("without Synthesizer V nothing about singing is shown, and the settings say
   await start();
   const page = await opened(example);
   assert.deepEqual((await page.locator(".tabs button").allTextContents()).map((t) => t.replace(/^\d+/, "")), ["Chord", "Check", "First pitch", "Tracks"]);
-  await page.click("text=Settings");
+  await page.click("#menu-button");
+  await page.click("#menu >> text=Settings");
   assert.match(await page.locator(".ask .choice").innerText(), /was not found on this computer. Its features are hidden/);
   await page.check(".ask .choice input");
   await page.waitForSelector("#tab-sing");
@@ -61,11 +62,13 @@ test("without Synthesizer V nothing about singing is shown, and the settings say
 
 test("a song goes to Synthesizer V and comes back sung", { timeout: 180000 }, async () => {
   const page = await opened(example);
-  await page.click("text=Settings");
+  await page.click("#menu-button");
+  await page.click("#menu >> text=Settings");
   assert.ok(await page.isChecked(".ask .choice input"), "it is on without asking");
   if (process.env.SINGING_PLUGIN) await page.check("text=In the Synthesizer V program");
   await page.click(".ask >> text=Done");
-  await page.click(".top >> text=Learning tracks");
+  await page.click("#tab-tracks");
+  await page.click(".panel >> text=Make learning tracks");
   assert.match(await page.locator("dialog").innerText(), /Export the four voices from Synthesizer V first/);
   await page.click("dialog >> text=Go to the Sing tab");
   await page.fill("#sing-tempo", "120");
@@ -94,7 +97,8 @@ test("a song goes to Synthesizer V and comes back sung", { timeout: 180000 }, as
   await page.click("#tab-first");
   await page.selectOption("#pipe-model", "A");
   await page.selectOption("#first-key", { label: "F major" });
-  await page.click(".top >> text=Learning tracks");
+  await page.click("#tab-tracks");
+  await page.click(".panel >> text=Make learning tracks");
   await page.fill("#collection", "Test Chorus");
   assert.match(await page.locator("dialog").innerText(), /Each track begins with the key note, F, on a pitch pipe/);
   await page.evaluate(() => {  // a file that a page sends cannot be read from outside
@@ -114,7 +118,8 @@ test("a song goes to Synthesizer V and comes back sung", { timeout: 180000 }, as
   assert.equal(readdirSync(join(home, "Barbershop/Learning tracks/Aura Lee")).length, 17);
   if (process.env.KEEP) cpSync(join(home, "Barbershop/Learning tracks/Aura Lee"), join(process.env.KEEP, "tracks"), { recursive: true });
 
-  await page.click(".actions >> text=Save");
+  await page.click("#menu-button");
+  await page.click("#save-menu summary");
   const [file] = await Promise.all([page.waitForEvent("download"), page.click('#save-menu button:has-text("project")')]);
   const saved = join(home, "sung.barbershop");
   await file.saveAs(saved);
@@ -130,7 +135,8 @@ test("closing the app in between loses nothing", { timeout: 180000 }, async () =
   await before.click("#tab-sing");
   await before.waitForSelector(".steps");
   assert.equal(await before.locator("text=Add the singing to this song").count(), 0, "it is in the project already");
-  await before.click(".top >> text=Learning tracks");
+  await before.click("#tab-tracks");
+  await before.click(".panel >> text=Make them again");
   assert.match(await before.locator("dialog").innerText(), /All 17 are ready[^]*Learning tracks\/Aura Lee/);
   if (process.env.KEEP) await before.screenshot({ path: join(process.env.KEEP, "learning.png") });
   await before.click("dialog >> text=Close");
@@ -144,12 +150,14 @@ test("closing the app in between loses nothing", { timeout: 180000 }, async () =
   await page.waitForSelector("text=Checking and mixing", { timeout: 30000 });
   await page.waitForFunction(() => (document.getElementById("instrument") as HTMLSelectElement).value === "tracks", undefined, { timeout: 90000 });
 
-  await page.click("text=Settings");
+  await page.click("#menu-button");
+  await page.click("#menu >> text=Settings");
   await page.uncheck(".ask .choice input");
   await page.click(".ask >> text=Done");
   assert.equal(await page.locator("#tab-sing").count(), 0);
   assert.equal(await page.locator("#instrument").inputValue(), "tracks", "the tracks still play");
-  await page.click(".top >> text=Learning tracks");  // it needs only the singing, not Synthesizer V
+  await page.click("#tab-tracks");
+  await page.click(".panel >> text=Make them again");  // it needs only the singing, not Synthesizer V
   await page.click("dialog >> text=Make them again");
   await page.waitForSelector("dialog >> text=All 17 are ready", { timeout: 90000 });
   if (process.env.KEEP) await page.screenshot({ path: join(process.env.KEEP, "again.png") });
@@ -204,7 +212,8 @@ test("the plugin sings unless the person chose the program", async () => {
     await page.reload();
     await page.setInputFiles("input[type=file]", example);
     await page.waitForSelector("#tab-sing");
-    await page.click("text=Settings");
+    await page.click("#menu-button");
+    await page.click("#menu >> text=Settings");
     assert.equal(await page.locator("input[name=sing-with]:checked").getAttribute("value"), chosen, `kept as ${kept}`);
     if (kept === "plugin") { await page.check("text=In the Synthesizer V program"); assert.equal(await page.evaluate(() => localStorage.getItem("barbershop.singWith")), "program"); }
   }
@@ -220,16 +229,16 @@ test("the plugin sings by itself", { timeout: 300000, skip: !(process.env.SINGIN
   await page.reload();
   await page.setInputFiles("input[type=file]", example);
   await page.waitForSelector("#tab-sing");
-  await page.click("text=Settings");
+  await page.click("#menu-button");
+  await page.click("#menu >> text=Settings");
   assert.ok(await page.isChecked("text=By the Synthesizer V plugin"), "it is chosen without asking");
   if (process.env.KEEP) await page.screenshot({ path: join(process.env.KEEP, "who.png") });
   await page.click(".ask >> text=Done");
   await page.click("#tab-sing");
-  await page.click("text=Send the song again");
-  await page.fill("#sing-tempo", "160");
-  await page.click("text=Send to Synthesizer V");
+  assert.equal(await page.locator("text=Send the song again").count(), 0, "singing it again is enough");
+  await page.fill("#sing-again-tempo", "160");
   assert.equal(await page.inputValue("#voice-R"), "Liam", "the voices are remembered");
-  await page.click(".steps >> text=Sing this song");
+  await page.click(".steps >> text=/^Sing (it again|this song)$/");
   await page.waitForSelector(".steps progress");
   assert.equal(await page.locator(".singers progress").count(), 4, "one bar for each singer");
   await page.click(".steps >> text=Stop");
@@ -268,8 +277,8 @@ test("pages are never taken from an older version, and the app says when singing
     const page = await context.newPage();
     await page.goto(at);
     await page.getByText("The Synthesizer V steps could not start").waitFor({ timeout: 10000 });
-    await page.click(".top >> text=Help");
-    await page.click("#help-menu >> text=About");
+    await page.click("#menu-button");
+    await page.click("#menu >> text=About");
     assert.match(await page.locator("dialog").innerText(), /Synthesizer V[^]*could not start/);
     await page.click("dialog >> text=Close");
     assert.equal(await page.locator("#tab-sing").count(), 0);

@@ -1,7 +1,7 @@
 # What a person would do on the screen, for window.mjs. Prints one line of JSON.
 param([string]$Do, [string]$Title = "", [string]$Text = "", [string]$Button = "")
 $ErrorActionPreference = "Stop"
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, WindowsBase, System.Windows.Forms, System.Drawing
 Add-Type @"
 using System; using System.Runtime.InteropServices;
 public static class Native {
@@ -63,16 +63,17 @@ switch ($Do) {
         [Native]::GetWindowThreadProcessId([Native]::GetForegroundWindow(), [ref]$id) | Out-Null
         ConvertTo-Json -Compress @{ program = (Get-Process -Id $id -ErrorAction SilentlyContinue).ProcessName }
     }
-    "wheel" {  # turns the wheel up with Ctrl held down. -Text is where in the app's page, as two parts of its width and height, such as "0.5 0.5"
-        $page = Find $AE::RootElement $AE::ClassNameProperty "Chrome_RenderWidgetHostHWND"
-        $box = $page.Current.BoundingRectangle
-        $part = $Text.Split(" ") | ForEach-Object { [double]::Parse($_, [cultureinfo]::InvariantCulture) }
-        [Native]::SetCursorPos([int]($box.X + $part[0] * $box.Width), [int]($box.Y + $part[1] * $box.Height)) | Out-Null
-        Start-Sleep -Milliseconds 300
-        [Native]::keybd_event(0x11, 0, 0, [IntPtr]::Zero)
-        for ($i = 0; $i -lt 3; $i++) { [Native]::mouse_event(0x0800, 0, 0, 120, [IntPtr]::Zero); Start-Sleep -Milliseconds 150 }
-        [Native]::keybd_event(0x11, 0, 2, [IntPtr]::Zero)
-        ConvertTo-Json -Compress @{ x = $box.X; y = $box.Y; width = $box.Width; height = $box.Height }
+    "wheel" {  # turns the wheel up with Ctrl held down. -Text is the place on the screen, such as "400 300"
+        $x, $y = $Text.Split(" ") | ForEach-Object { [int]$_ }
+        [Native]::SetCursorPos($x, $y) | Out-Null
+        [Native]::mouse_event(0x0001, 1, 1, 0, [IntPtr]::Zero)  # a small move, so that the window knows where the mouse is
+        Start-Sleep -Milliseconds 500
+        [Native]::keybd_event(0x11, 0x1D, 0, [IntPtr]::Zero)
+        Start-Sleep -Milliseconds 100
+        for ($i = 0; $i -lt 3; $i++) { [Native]::mouse_event(0x0800, 0, 0, 120, [IntPtr]::Zero); Start-Sleep -Milliseconds 200 }
+        [Native]::keybd_event(0x11, 0x1D, 2, [IntPtr]::Zero)
+        $at = $AE::FromPoint((New-Object System.Windows.Point($x, $y))).Current
+        ConvertTo-Json -Compress @{ x = $x; y = $y; over = $at.Name; kind = $at.ClassName; program = (Get-Process -Id $at.ProcessId -ErrorAction SilentlyContinue).ProcessName }
     }
     "close" {
         (Get-Process Barbershop).CloseMainWindow() | Out-Null

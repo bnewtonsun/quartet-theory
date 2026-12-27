@@ -6,7 +6,7 @@ Lets a person ask the Claude app on the same PC about the song that is open in Q
 Claude app  --stdio-->  server.js  --HTTP-->  service.py (in app/serve.py)  <--asks for work--  the page, viewer/src/assistant.ts
 ```
 
-- `server.js` runs in the Claude app. It speaks the Model Context Protocol, needs no libraries, and finds the running app by its address. `app/extension.ts` packs it into `quartet-theory.mcpb`, which the app offers under Help, Connect Claude.
+- `server.js` runs in the Claude app. It speaks the Model Context Protocol, needs no libraries, and finds the running app by its address. `app/extension.ts` packs it into `quartet-theory.mcpb`, which the app offers under Connect Claude in its menu.
 - `claude_app.py` asks Windows whether the Claude app is there, and opens the extension in it when the person presses "Add to Claude". The Claude app asks before it installs anything. The steps by hand stay, because its install window has failed for some people ([mcpb issue 281](https://github.com/modelcontextprotocol/mcpb/issues/281)).
 - `service.py` passes requests to the page and answers back. It holds no music logic.
 - The page checks and carries out every request, because it holds the song with its unsaved corrections.

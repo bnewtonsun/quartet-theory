@@ -5,6 +5,8 @@ without it. It follows [the contract](../contract/README.md) and uses nothing el
 
 ## How it works
 
+0. **The words alone.** Claude reads the words of all singers as text, because a picture shows only a few measures. Whatever seems misread, missing or
+   broken off is pointed out in the first look. A syllable that seems misspelled although the page has it so is only ever proposed.
 1. **First look.** Claude gets an enlarged picture of one to four measures, with the reading of them written out, and lists the lines that differ.
 2. **Second look.** For each difference, Claude gets the measure alone, still larger, with both readings as A and B, and is not told which is whose.
    - It picks the page's version: the correction is applied.
@@ -45,7 +47,7 @@ reports only what is printed.
 - If a safety filter turns a page down by mistake, another Claude model answers.
 - `reason` and remarks are text written by an AI. Show them as text, never as HTML.
 - `maxDollars` stops new requests near the limit. Requests under way can still pass it a little.
-- Two real checks of a dense page of 32 measures cost $0.24 and $0.33, the second with many mistakes to settle. Four pages with 100 measures cost $1.13, and seven pages with 91 measures $1.32. One measure alone is estimated at $0.04. `estimate` is set a little above that.
+- Two real checks of a dense page of 32 measures cost $0.24 and $0.33, the second with many mistakes to settle. Four pages with 100 measures cost $1.13, and seven pages with 91 measures $1.32. One measure alone is estimated at $0.05, with the look at the words. `estimate` is set a little above that.
 
 ## Tests
 

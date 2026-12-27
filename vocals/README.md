@@ -64,7 +64,7 @@ Scripts can't choose a voice, save the project or export, so those steps are don
 - **m, n, ng and l** are held for 0.35 seconds at the end of a long phrase, and 0.6 seconds at the end of the song.
 - **Singers with the same syllable at the same time** get the same times. In short notes everything but the vowel shrinks.
 - **"The"** is "thee" before a vowel sound, such as "the air" or "the hour", and "thuh" elsewhere.
-- **Words** that are printed for one singer are sung by all who start a note with it. That also goes for a singer who has some words of their own in the measure, unless a slur is over the note or the words of the two differ nearby. The second time through a repeat has the words of the second verse, and a refrain that is printed once has the same words every time.
+- **Words** that are printed for one singer are sung by all who start a note with it. That also goes for a singer who has some words of their own in the measure, unless a slur is over the note or the words of the two differ nearby. When the others sing different words at the same time, a singer without words takes those that fall on their own notes, so a bass that moves with the baritone sings the baritone's words. `_` in place of a word means: go on with the syllable before, and take nobody's word. The second time through a repeat has the words of the second verse, and a refrain that is printed once has the same words every time.
 
 Any of this can be changed for a word, a note or a singer in `vocals/settings.json`, as `contract/README.md` explains. The numbers are at the top of `build_song.py`.
 
@@ -88,6 +88,6 @@ The last four are made for every part.
 - A jump whose goal is not on the page is reported. Put the order in the settings.
 - The slides have only been tried with a stand-in for Synthesizer V.
 - Changes made by hand in Synthesizer V are noticed, and not yet read back into the settings.
-- Your own corrections go in `Barbershop/dictionary.json` in your user folder, in the format of a Synthesizer V dictionary. English only. The synthesizer pronounces words that are not in the dictionary by itself.
+- Your own corrections go in `Barbershop/dictionary.json` in your user folder, in the format of a Synthesizer V dictionary. English only. A word that no dictionary has is worked out from its printed pieces (`work_out` in `pronounce.py`): two known words, one letter too many or too few where the word is cut, or pieces that sound as they mostly do in other words. The app says which words it sang as they are spelled. Only the rest, mostly misread words, is left to the synthesizer.
 
 `python -m pytest` runs the tests. They use made-up tones and a stand-in for Synthesizer V.

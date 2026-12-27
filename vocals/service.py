@@ -36,7 +36,8 @@ PIPE = "vocals/pitch-pipe.mp3"  # in the project that the app sends for the lear
 LOOK_AGAIN = 20  # seconds, since someone may install Synthesizer V while the app is open
 SCRIPT = HERE / "synthv/barbershop-sing.lua"
 SCRIPT_VERSION = int(re.search(r"^local VERSION = (\d+)", SCRIPT.read_text(encoding="utf-8"), re.M)[1])
-REMARKS = {"unknown words": "Not in the dictionary, so perhaps misread on the page. Synthesizer V guesses how to say them"}
+REMARKS = {"unknown words": "Not in the dictionary, so perhaps misread on the page. Synthesizer V guesses how to say them",
+           "words sung as they are spelled": "Not in the dictionary, so the app sings them as they are spelled"}
 PATHS = {".mp3": "audio/mpeg", ".json": "application/json"}
 MAX_MEGABYTES = 300
 SETTLED, SETTLED_AGAIN = 3, 10  # seconds that the files must stay as they are. Longer when only some of them are new

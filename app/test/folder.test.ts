@@ -133,7 +133,6 @@ test("a rewriting makes a new version, can be undone, and leaves the original al
   const change = /code of this change is ([\w-]+)/.exec(await words("change_song", { song: mine, reason: "A word.", changes: [{ do: "word", note: id, word: "Oh" }] }))![1];
   await refused("undo_change", { song: mine, change: "v1" }, /Corrections were made after/);
   await words("undo_change", { song: mine, change });
-  await page.click(".top >> text=Open").catch(() => {});
   await words("open_song", { path: join(sheets, "Aura Lee.barbershop"), without_saving: true });
   assert.equal(await words("read_measures", { from: "1", to: "2" }), before);
   assert.deepEqual(problems, []);

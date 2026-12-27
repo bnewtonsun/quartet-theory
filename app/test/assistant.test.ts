@@ -87,7 +87,8 @@ test("Claude reads the open song, changes it, and the change can be seen, undone
   await page.click("#tab-check");
   await page.locator("summary", { hasText: "Changed because you asked Claude (2)" }).click();
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "list.png") });
-  await page.click(".actions >> text=Save");
+  await page.click("#menu-button");
+  await page.click("#save-menu summary");
   const [file] = await Promise.all([page.waitForEvent("download"), page.click('#save-menu button:has-text("project")')]), saved = join(home, "saved.barbershop");
   await file.saveAs(saved);
   const { contractVersion, edits } = JSON.parse(strFromU8(unzipSync(readFileSync(saved))["corrections.json"]));
@@ -101,8 +102,8 @@ test("a change waits while a window is open in the app, and the help says that C
   await page.evaluate(() => { const d = document.createElement("dialog"); d.id = "busy"; document.getElementById("app")!.append(d); d.showModal(); });
   assert.match((await use("change_song", { song, reason: "x", changes })).content[0].text!, /A window is open/);
   await page.evaluate(() => document.getElementById("busy")!.remove());
-  await page.click(".top >> text=Help");
-  await page.click("#help-menu >> text=Connect Claude");
+  await page.click("#menu-button");
+  await page.click("#menu >> text=Connect Claude");
   assert.match(await page.locator("dialog").innerText(), /It is connected. Claude last looked at your song at \d+:\d\d/);
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "connect.png") });
   const [file] = await Promise.all([page.waitForEvent("download"), page.click("text=Save the extension >> nth=-1")]);
@@ -111,8 +112,8 @@ test("a change waits while a window is open in the app, and the help says that C
   // Windows with the Claude app, which this computer is not.
   let handed = 0;
   await page.route("**/api/assistant/claude", (r) => (r.request().method() === "GET" ? r.fulfill({ json: { claude: "opens" } }) : (handed++, r.fulfill(handed === 1 ? { status: 204 } : { status: 500, json: {} }))));
-  await page.click(".top >> text=Help");
-  await page.click("#help-menu >> text=Connect Claude");
+  await page.click("#menu-button");
+  await page.click("#menu >> text=Connect Claude");
   assert.equal(await page.locator("text=Save the extension").isVisible(), false);
   await page.click("text=Add to Claude");
   await page.waitForSelector("dialog >> text=Confirm it there");

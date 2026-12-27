@@ -50,7 +50,7 @@ export async function askToCheck(root: HTMLElement, service: CheckPages, song: C
   const known = storedKey();
   const key = h("input", { type: "password", id: "claude-key", autocomplete: "off", spellcheck: "false", required: true, value: known, placeholder: "sk-ant-..." });
   const limit = h("input", { type: "number", id: "claude-limit", min: "0.1", max: "100", step: "0.01", required: true });
-  const hint = h("textarea", { id: "claude-hint", rows: "3", maxlength: "600", placeholder: "Such as: In measure 72 the bass should sing “and”, not “Where”.", "aria-describedby": "claude-hint-about" });
+  const hint = h("textarea", { id: "claude-hint", rows: "3", maxlength: "600", placeholder: "Such as: In measure 12 the bass should sing “moon”, not “light”.", "aria-describedby": "claude-hint-about" });
   const limitFor = (d: number): void => { limit.value = Math.max(0.5, Math.ceil(d * 4) / 2).toFixed(2); };
   const option = (scope: "all" | "doubtful", title: string, e: { measures: number; dollars: number }, on: boolean): HTMLElement =>
     h("label", { class: "choice" }, h("input", { type: "radio", name: "scope", value: scope, checked: on, disabled: !e.measures, onchange: () => limitFor(e.dollars) }),

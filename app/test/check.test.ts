@@ -92,7 +92,8 @@ test("a check corrects what it is sure of, asks about the rest, and keeps the ke
     await page.locator(".ai >> text=Undo").click();
     await page.waitForFunction(() => !document.querySelector(".ai"));
 
-    await page.click(".actions >> text=Save");
+    await page.click("#menu-button");
+    await page.click("#save-menu summary");
     const [file] = await Promise.all([page.waitForEvent("download"), page.click('#save-menu button:has-text("project")')]);
     const files = unzipSync(readFileSync(await file.path())), { edits } = JSON.parse(strFromU8(files["corrections.json"]));
     assert.ok(files["checker/report.json"]);

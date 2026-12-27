@@ -40,6 +40,7 @@ ${LAYOUT}
 ${FORM}
 
 How to work:
+- Sometimes a note below a line says that its words look odd. Then read these words on the page letter by letter. They can be printed exactly so.
 - Go measure by measure and singer by singer. For each note, find its line or space on the staff, look for an accidental, and look at the notehead, stem, flags, beams and dots. Then compare that with the reading.
 - The reading is mostly right, but a wrong note in it looks just as certain as a right one. Typical mistakes are a note one step off, a missed accidental or dot, a missed or invented note, a wrong length, two singers exchanged, a missed or invented tie, and a misread word.
 - Report only what is printed. Never correct a note because the chord or the melody seems odd. Arrangers write unusual notes on purpose.
@@ -85,6 +86,24 @@ In "answer", tell the person in one or two plain sentences what you found about 
 /** Goes along with the second look then. It does not repeat the hint, so that this look stays independent. */
 export const SHARED_WORDS = `Here, words that are printed once for several singers may be listed with each singer who sings them. If two readings differ only because one lists words where the other has none, pick the one with the words if this singer does sing exactly these words on these notes, and otherwise the one without.`;
 
+const WORDS = `You proofread the words of a song for four singers, which a program has read from sheet music. You get them as text, without the page. Someone will look at the page wherever you say so.
+
+Each line gives one singer (T tenor, L lead, R baritone, B bass) and the syllables of each measure, such as "m12 mel- o- dy". A "-" at the end means that the word goes on. "/" separates verses. Words that are printed once for several singers are listed with only one of them, so a singer without words in a measure is no mistake.
+
+Read each singer's words through as sentences, across the measures, and compare the singers and the repeats of a passage with each other.
+
+In "doubts", list the syllables that were probably misread, and the places where a syllable is probably missing or belongs to another place. Examples are letters that look alike ("mcl" for "mel"), a word that breaks off, a word that makes no sense there while another singer or a repeat has one that does, and a piece of a word among other words. For a missing syllable, name the measure where it should stand and leave "syllable" empty.
+
+In "spelling", list the syllables that look like plain spelling mistakes even if the page has them so, such as "der" in "won- der- der- ful" or "mooon". Give the whole syllable as it should be in "better", with the same capitals and punctuation and without the hyphen. Change as little as possible, and only when you are sure of the word that is meant. Do not list the same syllable in "doubts" too.
+
+These are no mistakes, and you leave them out:
+- Sung syllables without a meaning, such as doo, dm, bah, ding- a, wah, ooh.
+- Dialect and shortened words, such as 'bout, wanna, singin', and unusual but known spellings, names, and words in other languages.
+- Where a word is divided, a missing or extra hyphen, capitals, and punctuation. A word can also break off on purpose, as in "moon- oh the moon- light".
+- Unusual or wrong grammar.
+
+Most songs have few mistakes or none. Then the lists are empty. In "why", say in one short plain sentence what seems wrong.`;
+
 const list = (properties: Record<string, unknown>): Record<string, unknown> => ({ type: "array", items: { type: "object", properties, required: Object.keys(properties), additionalProperties: false } });
 const object = (properties: Record<string, unknown>): Record<string, unknown> => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
 const string = { type: "string" };
@@ -97,6 +116,11 @@ export interface Choice { question: number; answer: "A" | "B" | "neither" }
 const DIFFERENCES = object({ differences: list({ measure: string, singer: { type: "string", enum: ["T", "L", "R", "B"] }, seen: string, printed: string }), signs: list({ measure: string, seen: string, printed: string }), other: string });
 const ANSWERED = object({ ...(DIFFERENCES.properties as Record<string, unknown>), answer: string });
 const CHOICES = object({ choices: list({ question: { type: "integer" }, answer: { type: "string", enum: ["A", "B", "neither"] } }) });
+
+/** A syllable that looks wrong in the words alone. `better` is there when it would be misspelled even if it is printed so. */
+export interface OddWord { measure: string; singer: string; syllable: string; why: string; better?: string }
+const SINGER = { type: "string", enum: ["T", "L", "R", "B"] };
+const ODD_WORDS = object({ doubts: list({ measure: string, singer: SINGER, syllable: string, why: string }), spelling: list({ measure: string, singer: SINGER, syllable: string, better: string, why: string }) });
 
 export interface Question { picture: Picture; text: string }
 
@@ -126,7 +150,10 @@ export class Claude {
 
   choose(questions: Question[]): Promise<{ value: { choices: Choice[] }; model: string }> { return this.ask(CHOOSE, CHOICES, questions); }
 
-  private async ask<T>(system: string, schema: Record<string, unknown>, questions: Question[]): Promise<{ value: T; model: string }> {
+  /** Reads the words alone, as text. */
+  words(text: string): Promise<{ value: { doubts: OddWord[]; spelling: OddWord[] }; model: string }> { return this.ask(WORDS, ODD_WORDS, [{ text }]); }
+
+  private async ask<T>(system: string, schema: Record<string, unknown>, questions: (Omit<Question, "picture"> & Partial<Question>)[]): Promise<{ value: T; model: string }> {
     for (let again = false; ; again = true) {
       const stream = this.client.beta.messages.stream({
         model: this.model,
@@ -137,7 +164,7 @@ export class Claude {
         output_config: { effort: this.settings.effort ?? "medium", format: { type: "json_schema", schema } },
         system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
         messages: [{ role: "user", content: questions.flatMap((q) => [
-          { type: "image" as const, source: { type: "base64" as const, media_type: "image/png" as const, data: q.picture.data } },
+          ...(q.picture ? [{ type: "image" as const, source: { type: "base64" as const, media_type: "image/png" as const, data: q.picture.data } }] : []),
           { type: "text" as const, text: q.text },
         ]) }],
       }, { signal: this.settings.signal });

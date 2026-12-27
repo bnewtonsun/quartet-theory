@@ -76,7 +76,7 @@ Opening a PDF needs the reader service, and singing needs the vocals service. `p
 
 ## Versions
 
-`app/changes.json` lists every version, newest first, and is the only place where the number is written. The app shows it in its Help menu.
+`app/changes.json` lists every version, newest first, and is the only place where the number is written. The app shows it in its menu, under What's new.
 
 - An entry whose `date` is null is being prepared. A change that a person using the app would notice adds a sentence there, in plain words. If the top entry has a date, add a new one above it with the next number.
 - To make a version: set its date, run `npx vite build` in `app/`, merge, and run `python reader/windows/package.py app/dist <folder>`. This makes `Quartet Theory 0.9.zip` and never replaces a version that is in the folder already.
@@ -107,7 +107,7 @@ See [reader/README.md](reader/README.md) for how it works and how it is measured
 Quartet Theory is free software under the [GNU Affero General Public License](LICENSE), version 3 or later. Whoever passes the app
 on, changed or not, has to offer its source code too. What it is built from, with credits, is in
 [app/licenses/credits.txt](app/licenses/credits.txt). A build puts the full list of licenses in `app/dist/licenses.txt`, and the app
-shows it under Help, About.
+shows it under About in its menu.
 
 `python tools/public_copy.py <folder>` makes the copy of this repository that is meant for the public, without its history. It leaves
 out what is still an experiment and stops when it finds a key, an email address or a private link.

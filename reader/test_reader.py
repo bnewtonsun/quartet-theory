@@ -215,6 +215,31 @@ def sing(rows, marks=(), staves=STAVES, count=4, state=None):
     return b, left
 
 
+def test_words_between_two_systems_go_to_the_notes_they_stand_at():
+    """High notes push the tenor's words up, so they can be nearer to the bass of the system above."""
+    staves = STAVES + [[(0, 500, 540), (999, 500, 540)], [(0, 700, 740), (999, 700, 740)]]
+    def attach(height, places):
+        one, two = bar(durs=(1,) * 4), bar(durs=(1,) * 4)
+        for b, down, shift in ((one, 0, 0), (two, 400, 70)):
+            for v, y in (("T", 105), ("L", 130), ("R", 305), ("B", 330)):
+                for k, n in enumerate(b.line(v)): n.x, n.y = 200 + 200 * k + shift, y + down
+        words = [Word(t, x - 15, height - 10, x + 15, height + 10, .95, 0) for t, x in zip(("dy,", "there's", "the", "mel"), places)]
+        lyrics.attach(words, staves, [one, two], 1, {})
+        return [[n.lyrics[0][0] if n.lyrics else "" for n in line] for line in (one.line("B"), two.line("T"))]
+    sung, none = ["dy,", "there's", "the", "mel"], [""] * 4
+    assert attach(405, (270, 470, 670, 870)) == [none, sung]
+    assert attach(405, (200, 400, 600, 800)) == [sung, none]
+    assert attach(435, (200, 400, 600, 800)) == [sung, none]
+    assert attach(435, (270, 470, 670, 870)) == [none, sung]
+
+
+def test_a_row_that_goes_on_a_little_higher_is_one_row():
+    b, _ = sing([(26, "laugh@200"), (23, "ed@400"), (28, "mel@600 there's@800")])
+    assert [verse(b, "T", 1)] == [["laugh", "ed", "mel", "there's"]]
+    b, left = sing([(28, "laugh@200 ed@400"), (2, "Love@600 Song@800")])
+    assert verse(b, "T", 1) == ["laugh", "ed", "", ""] and len(left) == 2
+
+
 def verse(b, voice, k): return [n.lyrics[k-1][0] if len(n.lyrics) >= k else "" for n in b.line(voice)]
 
 

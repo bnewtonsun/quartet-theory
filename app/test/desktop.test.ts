@@ -27,7 +27,8 @@ const send = (message: object): Promise<void> => page.evaluate((m) => (window as
 /** Whether leaving the page would ask about changes that are not saved. */
 const asks = (): Promise<boolean> => page.evaluate(() => { const e = new Event("beforeunload", { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; });
 const save = async (what: string): Promise<void> => {
-  await page.click(".actions >> text=Save");
+  await page.click("#menu-button");
+  await page.click("#save-menu summary");
   const started = page.waitForEvent("download");
   await page.locator("#save-menu button", { hasText: what }).first().click();
   await started;

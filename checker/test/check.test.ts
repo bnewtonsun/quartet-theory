@@ -47,7 +47,7 @@ test("everything matches: doubtful notes are confirmed", async () => {
   assert.deepEqual(changes(edits), []);
   assert.ok(edits.length && edits.every((e) => e.by?.kind === "ai" && e.status === "applied"));
   assert.deepEqual([report.unchecked, report.remarks, report.stopped], [[], [], undefined]);
-  assert.equal(report.dollars, Math.round(asked.length * (1000 * 4 + 500 * 20) / 100) / 1e4);
+  assert.equal(report.dollars, Math.round((asked.length + 1) * (1000 * 4 + 500 * 20) / 100) / 1e4);
   assert.ok(asked.every((a) => a.pictures.length && a.pictures[0].subarray(1, 4).toString() === "PNG"));
   follows(edits);
 });
@@ -200,4 +200,44 @@ test("apostrophes written as character codes are read as apostrophes", async () 
   const it = song(), claude = await fakeClaude(() => NOTHING);
   try { await check({ ...it, xml: it.xml.replace("<text>chord</text>", "<text>where&#x27;s</text>") }, { key: KEY, scope: { measures: ["m2"] }, maxDollars: 5, baseURL: claude.url, newCanvas }); } finally { claude.close(); }
   assert.match(claude.asked[0].texts[0], /where's/);
+});
+
+/** Runs a check in which the look at the words alone finds something. */
+async function withWords(words: object, reply: Reply, edits: Edit[] = [], more: Partial<Options> = {}) {
+  const claude = await fakeClaude(reply, () => words);
+  try { return { ...(await check(song(edits), { key: KEY, scope: "all", maxDollars: 5, baseURL: claude.url, newCanvas, ...more })), ...claude }; } finally { claude.close(); }
+}
+
+test("odd words are pointed out in the look at the page", async () => {
+  const doubts = [{ measure: "m2", singer: "L", syllable: "chord", why: "This makes no sense here." }, { measure: "m2", singer: "B", syllable: "", why: "The word breaks off." }, { measure: "m99", singer: "L", syllable: "x", why: "" }];
+  const { asked, askedWords, edits } = await withWords({ doubts, spelling: [] }, () => NOTHING);
+  assert.equal(askedWords.length, 1);
+  assert.equal(askedWords[0].pictures.length, 0);
+  assert.match(askedWords[0].texts[0], /^L: m1 Ring that \| m2 chord once/m);
+  const look = asked.find((a) => shown(a, "m2", "L"))!.texts[0];
+  assert.match(look, /^L: .*\n\(L: these words look odd, so read them on the page\. "chord": This makes no sense here\.\)$/m);
+  assert.match(look, /^\(B: these words look odd, so read them on the page\. Missing: The word breaks off\.\)$/m);
+  assert.deepEqual(changes(edits), []);
+});
+
+test("a spelling mistake on the page is only suggested, once, and never against a person", async () => {
+  const words = { doubts: [], spelling: [{ measure: "m2", singer: "L", syllable: "chord", better: "cord", why: "It is spelled cord." }, { measure: "m2", singer: "L", syllable: "once", better: "two words", why: "" }] };
+  const { edits } = await withWords(words, () => NOTHING), [one] = changes(edits);
+  assert.deepEqual(changes(edits).map((e) => [e.field, e.before, e.after, e.status]), [["lyric", "chord", "cord", "proposed"]]);
+  assert.match(one.reason!, /^The page has “chord”, but that looks like a spelling mistake/);
+  follows(edits);
+  assert.deepEqual(changes((await withWords(words, () => NOTHING, [one])).edits), []);
+  assert.deepEqual(changes((await withWords(words, () => NOTHING, [{ id: "e1", op: "confirm", noteId: one.noteId, field: "lyric", before: "chord", after: "chord", by: { kind: "person" } }])).edits), []);
+  // The page has another word there, so there is nothing to spell better.
+  const misread = await withWords(words, (a) => {
+    if (a.kind === "choose") return { choices: [{ question: 1, answer: /^A: .*choir/m.test(a.texts[0]) ? "A" : "B" }] };
+    const line = shown(a, "m2", "L");
+    return line ? { differences: [{ measure: "m2", singer: "L", seen: "The word is choir.", printed: line.replace("chord", "choir") }], other: "" } : NOTHING;
+  });
+  assert.deepEqual(changes(misread.edits).map((e) => [e.after, e.status]), [["choir", "applied"]]);
+});
+
+test("a check goes on when the look at the words fails", async () => {
+  const { report } = await withWords("refusal" as unknown as object, () => NOTHING);
+  assert.deepEqual([report.unchecked, report.stopped], [[], undefined]);
 });

@@ -1,4 +1,4 @@
-/** The Help menu, and the list of versions it shows. */
+/** What the menu offers for help, and the list of versions it shows. */
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { type Browser, chromium, type Page } from "playwright";
@@ -43,9 +43,9 @@ test("Help is there before and after a song is opened, and About says which copy
   assert.equal(await page.locator(".welcome >> text=Find free barbershop music").getAttribute("href"), "https://www.barbershop.org/music/free-music-and-tags/free-sheet-music");
   await page.setInputFiles("input[type=file]", new URL("./aura-lee.barbershop", import.meta.url).pathname);
   await page.waitForSelector("g.note .degree");
-  await page.click(".top >> text=Help");
+  await page.click("#menu-button");
   await shot("menu");
-  await page.click("#help-menu >> text=About");
+  await page.click("#menu >> text=About");
   assert.match(await page.locator("dialog").innerText(), /Build: 9\.9 \(2026-12-24, 1a2b3c4d\)[^]*Synthesizer V[^]*everything else works without it[^]*On this PC: The app has not found/);
   const source = "https://github.com/bnewtonsun/quartet-theory";
   assert.deepEqual(await page.locator("dialog a[target=_blank]").evaluateAll((all) => all.map((a) => a.getAttribute("href"))), [`${source}/issues`, "https://store.dreamtonics.com/product/synthesizer-v-studio-2-pro/", source]);
@@ -65,8 +65,8 @@ test("Help is there before and after a song is opened, and About says which copy
 });
 
 test("the user guide opens from the start screen and the menu, finds words, and opens where it was left", async () => {
-  await page.click(".top >> text=Help");
-  await page.click("#help-menu >> text=User guide");
+  await page.click("#menu-button");
+  await page.click("#menu >> text=User guide");
   const guide = page.locator("dialog.guide"), entries = guide.locator(".entry:visible");
   assert.doesNotMatch(await guide.innerText(), /\*\*|undefined/);
   const all = await entries.count();
@@ -90,8 +90,8 @@ test("the user guide opens from the start screen and the menu, finds words, and 
 
   await guide.locator("text=Close").last().click();
   await guide.waitFor({ state: "detached" });
-  await page.click(".top >> text=Help");
-  await page.click("#help-menu >> text=User guide");
+  await page.click("#menu-button");
+  await page.click("#menu >> text=User guide");
   assert.ok(Math.abs(await guide.locator(".help-body").evaluate((el) => el.scrollTop) - at) < 5);
   await page.keyboard.press("Escape");
   await guide.waitFor({ state: "detached" });
@@ -106,7 +106,7 @@ test("only the Store version offers to rate the app there", async () => {
   let asked = 0;
   await page.route("**/api/vocals/open/review", (r) => { asked++; return r.fulfill({ status: asked > 1 ? 500 : 204 }); });
   await page.reload();
-  const rate = page.locator("dialog >> text=Rate and review in the Store"), about = async (): Promise<void> => { await page.click(".top >> text=Help"); await page.click("#help-menu >> text=About"); await page.waitForSelector("dialog >> text=Report a problem"); };
+  const rate = page.locator("dialog >> text=Rate and review in the Store"), about = async (): Promise<void> => { await page.click("#menu-button"); await page.click("#menu >> text=About"); await page.waitForSelector("dialog >> text=Report a problem"); };
   await about();
   assert.equal(await rate.count(), 0);
   await page.keyboard.press("Escape");
@@ -138,4 +138,23 @@ test("every button and tab that the guide names in bold is in the app", async ()
   // Bold sentences that begin a list describe something and are no labels.
   const missing = [...new Set(bold)].filter((b) => !plain.has(b) && !code.includes(b));
   assert.deepEqual(missing, []);
+});
+
+test("one menu holds everything, with saving only when a song is open", async () => {
+  const shown = async (): Promise<string[]> => (await page.locator("#menu").innerText()).split("\n").map((t) => t.trim()).filter(Boolean);
+  await page.goto(server.resolvedUrls!.local[0]);
+  await page.waitForSelector("#menu-button");
+  await page.click("#menu-button");
+  assert.deepEqual(await shown(), ["Open", "User guide", "What's new", "About"]);
+  await page.keyboard.press("Escape");
+  await page.setInputFiles("input[type=file]", new URL("./aura-lee.barbershop", import.meta.url).pathname);
+  await page.waitForSelector("g.note .degree");
+  assert.deepEqual(await page.locator(".top button:visible").evaluateAll((all) => all.map((b) => b.getAttribute("aria-label") ?? b.textContent)), ["Original page", "Menu"]);
+  await page.click("#menu-button");
+  assert.deepEqual(await shown(), ["Open", "Save", "User guide", "What's new", "About"]);
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  assert.equal(await page.locator("#save-menu button:visible").count(), 5);
+  await page.keyboard.press("Escape");
 });

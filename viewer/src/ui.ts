@@ -9,7 +9,7 @@ import { type Analysis, type Box, type Chord, type Edit, type PageText, type Pro
 import { h, icon } from "./dom.ts";
 import { applyEdits, decisions, openProposals, type Proposal } from "./edits.ts";
 import { type FirstKey, type FirstPitch, FirstPitchTab } from "./first.ts";
-import { type ConnectClaude, helpButton, type Version, versionLine } from "./help.ts";
+import { type ConnectClaude, helpWindows, type Version, versionLine } from "./help.ts";
 import { type LearningTracks, LearningTab } from "./learning.ts";
 import { GAP } from "./relay.ts";
 import { type Balanced, balance, hasLevels, levelName, levelsOf, shade, shaped, strength } from "./balance.ts";
@@ -64,7 +64,7 @@ export interface Services {
   pdfAssets: string;
   /** Saves a file. Gives false when the person decides against it. Left out, the browser downloads the file. */
   save?(name: string, data: Blob): Promise<boolean>;
-  /** Every version of the app, newest first, for the Help menu and the start screen. Left out, there is no Help menu. */
+  /** Every version of the app, newest first, for the menu and the start screen. Left out, the menu has no help. */
   versions?: Version[];
   /** Which build of the app this is, for "About". */
   version?(): Promise<string | null>;
@@ -180,14 +180,11 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   const subtitle = h("p", { class: "credits" });
   const live = h("p", { class: "visually-hidden", role: "status" });
   const notice = h("div", { class: "notice", role: "status", hidden: true });
-  const saveMenu = h("div", { class: "menu", id: "save-menu", popover: "auto" });
-  const saveButton = h("button", { class: "bar-button", popovertarget: "save-menu" }, "Save", icon("down"));
   const pagesButton = h("button", { class: "bar-button", "aria-pressed": "false", onclick: () => { showPages = !showPages; void drawPages(); } }, "Original page");
-  const settingsButton = h("button", { class: "bar-button", hidden: true, onclick: () => singer?.settings() }, "Settings");
-  const learningButton = h("button", { class: "bar-button", hidden: true, onclick: () => singer?.openTracks() }, "Make learning tracks");
-  const help = services.versions?.length ? helpButton({ root, versions: services.versions, build: async () => await services.version?.() ?? null, licenses: services.licenses, review: services.review,
+  const help = services.versions?.length ? helpWindows({ root, versions: services.versions, build: async () => await services.version?.() ?? null, licenses: services.licenses, review: services.review,
     singingStatus: () => singer?.status ?? "", connect: services.connectClaude, save: async (name, data) => { if (services.save) return services.save(name, data); return put(name, new Uint8Array(await data.arrayBuffer()), data.type); } }) : null;
-  const header = h("header", { class: "top" }, h("div", { class: "names" }, title, subtitle), h("div", { class: "actions" }, pagesButton, h("button", { class: "bar-button", onclick: () => picker.click() }, "Open"), saveButton, learningButton, settingsButton, help?.button));
+  const menuButton = h("button", { class: "bar-button always", id: "menu-button", popovertarget: "menu", "aria-label": "Menu", title: "Menu" }, icon("menu"));
+  const header = h("header", { class: "top" }, h("div", { class: "names" }, title, subtitle), h("div", { class: "actions" }, pagesButton, menuButton));
 
   const sheet = h("div", { class: "sheet", tabindex: 0, role: "group", "aria-label": "Score. Use the left and right arrow keys to move from chord to chord, and Enter to hear one." });
   let pageZoom = 1;
@@ -228,22 +225,32 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   try { const wide = parseFloat(localStorage.getItem("barbershop.panelWidth") ?? ""); if (wide) widen(wide); } catch { /* The usual width. */ }
   root.append(header, notice, welcome, work, transport, picker, live);
 
-  saveMenu.append(
-    ...([
-      ["Project", "Everything, with your corrections", saveWhole],
-      ["Original pages with chords (PDF)", "Keeps all that is printed on them", saveOriginal],
-      ["Clean new copy (PDF)", "Redrawn, with the title and credits", saveClean],
-      ["MusicXML", "For notation programs", async () => { await put(`${project!.name}.musicxml`, music!.xml, "application/vnd.recordare.musicxml+xml"); }],
-      ["MIDI", "One track for each part", async () => { await put(`${project!.name}.mid`, writeMidi(printedTune(), music!.score.voices), "audio/midi"); }],
-    ] as [string, string, () => Promise<void>][]).map(([name, about, act]) => h("button", { onclick: () => { saveMenu.hidePopover(); void attempt(act); } }, h("strong", {}, name), h("span", {}, about))),
-  );
-  saveMenu.addEventListener("toggle", () => {
-    const at = saveButton.getBoundingClientRect();
-    saveMenu.style.top = `${at.bottom + 6}px`;
-    saveMenu.style.right = `${Math.max(8, innerWidth - at.right)}px`;
-    saveMenu.querySelectorAll("button")[1].hidden = !(project?.original && project.reading && Object.values(project.reading.notes).some((n) => n.box));
+  /** An entry of the menu. The menu closes when it is chosen. */
+  const entry = (name: string, act: () => void, about = ""): HTMLButtonElement => h("button", { onclick: () => { menu.hidePopover(); act(); } }, h("strong", {}, name), about && h("span", {}, about));
+  const saveOriginals = entry("Original pages with chords (PDF)", () => void attempt(saveOriginal), "Keeps all that is printed on them");
+  const saveMenu = h("details", { id: "save-menu" }, h("summary", {}, h("strong", {}, "Save"), icon("down")),
+    entry("Project", () => void attempt(saveWhole), "Everything, with your corrections"),
+    saveOriginals,
+    entry("Clean new copy (PDF)", () => void attempt(saveClean), "Redrawn, with the title and credits"),
+    entry("MusicXML", () => void attempt(async () => { await put(`${project!.name}.musicxml`, music!.xml, "application/vnd.recordare.musicxml+xml"); }), "For notation programs"),
+    entry("MIDI", () => void attempt(async () => { await put(`${project!.name}.mid`, writeMidi(printedTune(), music!.score.voices), "audio/midi"); }), "One track for each part"));
+  const settingsEntry = entry("Settings", () => singer?.settings()), connectEntry = entry("Connect Claude", () => help?.connect?.open(), "Ask for changes in your own words");
+  settingsEntry.hidden = connectEntry.hidden = true;
+  void help?.connect?.available().then((can) => { connectEntry.hidden = !can; });
+  const menu = h("div", { class: "menu", id: "menu", popover: "auto" }, entry("Open", () => picker.click()), saveMenu,
+    h("div", { class: "part" }, settingsEntry, connectEntry),
+    help && h("div", { class: "part" }, entry("User guide", help.guide), entry("What's new", help.whatsNew), entry("About", help.about)));
+  menu.addEventListener("beforetoggle", (event) => {
+    if ((event as ToggleEvent).newState !== "open") return;
+    const at = menuButton.getBoundingClientRect();
+    menu.style.top = `${at.bottom + 6}px`;
+    menu.style.right = `${Math.max(8, innerWidth - at.right)}px`;
+    menu.style.maxHeight = `${innerHeight - at.bottom - 16}px`;
+    saveMenu.hidden = !project;
+    saveMenu.open = false;
+    saveOriginals.hidden = !(project?.original && project.reading && Object.values(project.reading.notes).some((n) => n.box));
   });
-  root.append(saveMenu);
+  root.append(menu);
 
   function tell(words: string, bad = false, action?: HTMLElement): void {
     notice.hidden = !words;
@@ -1027,7 +1034,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
       ...(place ? [place] : []),
       line.length ? h("form", { onsubmit: ((e: Event) => { e.preventDefault(); save(() => drawPanel()); }) as EventListener },
         h("table", { class: "members words" }, verses > 1 && h("thead", {}, h("tr", {}, h("td", {}), ...Array.from({ length: verses }, (_, i) => h("th", { scope: "col" }, `Verse ${i + 1}`)))), h("tbody", {}, ...rows)),
-        h("p", { class: "hint" }, "One syllable for each note. An empty note goes on with the syllable before it, or takes the word that is printed for the others."),
+        h("p", { class: "hint" }, "One syllable for each note. An empty note goes on with the syllable before it, or takes the word that is printed for the others. Type _ to hold the syllable before it in any case."),
         others.length > 0 && h("div", { class: "row" }, h("span", {}, "Same words as"), ...others.map((o) => h("button", { class: "small", type: "button", onclick: () => copy(o) }, o.name))),
         h("div", { class: "row" }, h("button", { class: "strong" }, "Commit these words"), h("button", { class: "plain", type: "button", onclick: () => save(() => go(1)) }, "Commit and go on"))) : h("p", { class: "hint" }, "This singer has no notes here."),
       h("div", { class: "row" }, h("button", { class: "small", disabled: measure === 0, onclick: () => go(-1) }, "Measure before"), h("button", { class: "small", disabled: measure === score.measures.length - 1, onclick: () => go(1) }, "Next measure"))];
@@ -1688,8 +1695,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     showTracks() { tab = "tracks"; drawPanel(); },
     moreSettings: () => learning?.settings() ?? null,
     changed() {
-      settingsButton.hidden = !singer!.available;
-      learningButton.hidden = !project || !singer!.teaches;
+      settingsEntry.hidden = !singer!.available;
       if (singer!.fault) welcomeChoice.replaceChildren(h("p", { class: "fault", role: "status" }, singer!.fault));
       news();
     },

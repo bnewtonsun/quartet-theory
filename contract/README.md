@@ -47,7 +47,7 @@ A tie holds only while the singer's next note has the same sound and follows wit
 
 ### Verses
 
-A score holds the words of each verse as a MusicXML `lyric` with that verse's `number`. Everything that sings or shows the words of a performance chooses them in the same way: the first time a measure is sung takes verse 1, the second time verse 2, and so on. Where a singer has no words of that verse in the measure, as in a refrain, the lowest verse there is sung again. A note without a syllable in the chosen verse goes on with the one before. The words of a person's decision count for one verse only.
+A score holds the words of each verse as a MusicXML `lyric` with that verse's `number`. Everything that sings or shows the words of a performance chooses them in the same way: the first time a measure is sung takes verse 1, the second time verse 2, and so on. Where a singer has no words of that verse in the measure, as in a refrain, the lowest verse there is sung again. A note without a syllable in the chosen verse goes on with the one before. When the song is sung, such a note may instead take a word that is printed for another singer. A syllable that is only `_` rules that out: the note holds the syllable before it, and nobody borrows the `_`. The words of a person's decision count for one verse only.
 
 ### Order, tempo and loudness
 

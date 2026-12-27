@@ -1,6 +1,6 @@
 /** The check itself: which measures to look at, two looks at each difference, and the corrections that follow. */
 import { corrections, Names, signCorrections, ties, type Verdict } from "./changes.ts";
-import { CheckProblem, Claude, type Difference, guess, MODEL, type OtherSigns, type Question, type Settings, SHARED_WORDS, stopper } from "./claude.ts";
+import { CheckProblem, Claude, type Difference, guess, MODEL, type OddWord, type OtherSigns, type Question, type Settings, SHARED_WORDS, stopper } from "./claude.ts";
 import { DOUBT, type Edit, isApplied, isPerson, type Reading } from "./contract.ts";
 import { type Region, regions } from "./layout.ts";
 import { lengthOf, type Printed, readLine, sameWord, writeLine } from "./line.ts";
@@ -59,6 +59,8 @@ const AT_ONCE = 4;
  * tokens were written per request and 3 of 10 pictures needed a second look. That page had no wrong notes, so these are a little higher.
  */
 const WRITTEN = { look: 700, choose: 500 }, SECOND_LOOKS = 0.4, INSTRUCTIONS = 1900;
+/** For the look at the words alone: the instructions, and what Claude writes. A guess, until a real check has measured it. */
+const WORDS = { instructions: 900, written: 300 }, WORDS_WRITTEN_PER_LETTER = 0.25;
 /** How much an AI's word counts in the corrections. These are fixed grades, not measured chances. */
 const SURE = 0.95, SPLIT = 0.4, SAME = 0.9;
 
@@ -82,16 +84,26 @@ function plan(song: Song, scope: Scope): Plan {
   return { song, score, now, regions: found, missing: [...wanted].filter((id) => !shown.has(id)), names: new Map(score.measures.map((m) => [m.id, `m${m.number || m.id}`])) };
 }
 
+/** The words of the measures to look at and of their neighbors, one line for each singer. Empty when there are none. */
+function wordsOf({ song, score, now, regions: all, names }: Plan): string {
+  const wanted = new Set(all.flatMap((r) => r.places.map((x) => x.measure)));
+  const near = score.measures.filter((_, i) => [i - 1, i, i + 1].some((k) => wanted.has(score.measures[k]?.id ?? "")));
+  return song.reading.voices.flatMap((v) => {
+    const sung = near.map((m) => [m, now.line(m.id, v.id).filter((n) => n.word)] as const).filter(([, line]) => line.length);
+    return sung.length ? [`${v.id}: ${sung.map(([m, line]) => `${names.get(m.id)} ${line.map((n) => n.word.replace(/^[^/]+/, (first) => first + (n.goesOn ? "-" : ""))).join(" ")}`).join(" | ")}`] : [];
+  }).join("\n\n");
+}
+
 const pictureWidth = (r: Region): number => Math.min(2200, Math.max(900, r.area[2] * PAGE_WIDTH * 1.4));
 
 /** What a check would look at, and roughly what it would cost. Sends nothing. */
 export function estimate(song: Song, scope: Scope, model = MODEL): { measures: number; dollars: number } {
-  const { regions: all } = plan(song, scope);
+  const p = plan(song, scope), all = p.regions, words = wordsOf(p);
   const dollars = all.reduce((sum, r) => {
     // A page is about 1.3 times as high as it is wide.
     const width = pictureWidth(r), tokens = pictureTokens(width, (width * r.area[3] * 1.3) / r.area[2]) + INSTRUCTIONS + 150 * r.places.length;
     return sum + guess(model, tokens, WRITTEN.look) + SECOND_LOOKS * guess(model, tokens, WRITTEN.choose);
-  }, 0);
+  }, words ? guess(model, WORDS.instructions + words.length / 2.5, WORDS.written + words.length * WORDS_WRITTEN_PER_LETTER) : 0);
   return { measures: all.reduce((sum, r) => sum + r.places.length, 0), dollars };
 }
 
@@ -131,6 +143,40 @@ export async function check(song: Song, options: Options): Promise<Result> {
       : `(${singer} may be misread: the program found notes and rests for only ${beats(off.ticks)} of ${beats(off.full)} quarter notes, and a rest was put in where nothing was found.)`;
   }
 
+  /** What looked wrong in the words alone, by line, as "m2/T". */
+  const odd = new Map<string, OddWord[]>();
+  const plain = (word: string): string => word.trim().replace(/[-–—]+$/, "").toLowerCase();
+  const oddities = (m: Measure, singer: string): string => {
+    const all = odd.get(`${m.id}/${singer}`) ?? [];
+    return all.length ? `(${singer}: these words look odd, so read them on the page. ${all.map((w) => `${w.syllable ? `"${w.syllable}"` : "Missing"}: ${w.why}`).join(" ")})` : "";
+  };
+
+  /** Reads the words of all singers as text. A picture shows a few measures, so words across lines and pages, and repeats, are only seen here. */
+  async function readWords(): Promise<OddWord[]> {
+    const text = wordsOf(p);
+    if (!text) return [];
+    const { value } = await claude.words(text), known = (w: OddWord): boolean => byName.has(w.measure) && singers.some((v) => v.id === w.singer);
+    for (const w of [...value.doubts, ...value.spelling].filter(known)) {
+      const line = `${byName.get(w.measure)!.id}/${w.singer}`;
+      odd.set(line, [...(odd.get(line) ?? []), w]);
+    }
+    return value.spelling.filter(known);
+  }
+
+  /** Suggests a better spelling for syllables that the page has as they were read. Only a person decides to depart from the page. */
+  function respell(spelling: OddWord[]): void {
+    for (const w of spelling) {
+      const measure = byName.get(w.measure)!.id, better = (w.better ?? "").trim().replace(/[-–—]+$/, "");
+      if (!better || /[\s/]/.test(better) || plain(better) === plain(w.syllable) || !report.checked.includes(measure)) continue;
+      for (const note of now.line(measure, w.singer)) note.word.split("/").forEach((word, i) => {
+        const edit = { op: "set" as const, noteId: note.id, field: "lyric" as const, ...(i ? { verse: i + 1 } : {}), before: word, after: better };
+        if (!word || plain(word) !== plain(w.syllable) || now.isAgainstPerson(edit)) return;
+        if ([...song.edits, ...edits].some((e) => e.op === "set" && e.field === "lyric" && e.noteId === note.id && (e.verse ?? 1) === i + 1 && e.after === better)) return; // asked before
+        edits.push({ ...edit, id: newNames.give("c"), by: { kind: "ai", name: claude.model }, status: "proposed", confidence: SPLIT, reason: `The page has “${word}”, but that looks like a spelling mistake: ${w.why}` });
+      });
+    }
+  }
+
   async function picture(region: Region): Promise<Question["picture"]> {
     return cut(await song.page(region.page, PAGE_WIDTH), region, names, pictureWidth(region), options.newCanvas);
   }
@@ -140,7 +186,7 @@ export async function check(song: Song, options: Options): Promise<Result> {
     const measures = region.places.map((x) => byName.get(names.get(x.measure)!)!);
     const text = measures.map((m) => [`${about(m)}:`, `signs: ${writeSigns(now.signs.get(m.id)!)}`, ...singers.flatMap((v) => {
       const line = lineOf(m, v.id);
-      return line === null ? [`${v.id}: two notes at once, leave this line out`] : [`${v.id}: ${line}`, warning(m, v.id)].filter(Boolean);
+      return line === null ? [`${v.id}: two notes at once, leave this line out`] : [`${v.id}: ${line}`, warning(m, v.id), oddities(m, v.id)].filter(Boolean);
     })].join("\n")).join("\n\n");
     const { value } = await claude.look({ picture: await picture(region), text: `The program's reading:\n\n${text}` }, hint);
     const inWords = (words: string): string => words.trim().replace(/\bm(?=\d)/g, "measure ");
@@ -291,8 +337,12 @@ export async function check(song: Song, options: Options): Promise<Result> {
     }
   }
   progress();
+  let spelling: OddWord[] = [];
+  // A help for the looks at the page. Without it they go on as they are.
+  if (options.maxDollars >= 2 * most) try { spelling = await readWords(); } catch (error) { stop = options.signal?.aborted ? new CheckProblem("You stopped the check.") : stopper(error); }
   await Promise.all(Array.from({ length: AT_ONCE }, work));
   for (const { doubt, verdict } of settled) edits.push(...ties(now, doubt.measure.id, doubt.singer, doubt.printed, verdict, [...song.edits, ...edits], newNames));
+  respell(spelling);
   // TypeScript cannot see that the workers set it.
   const ended = stop as CheckProblem | null;
   if (ended && !report.checked.length) throw ended;

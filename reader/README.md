@@ -24,6 +24,8 @@ Repeats, numbered endings, fermatas, breath marks, caesuras and double bars are 
 
 **Words run together and syllables left out.** Text recognition sometimes reads "the plains" as "theplains". A piece over two notes that is no English word, but falls into two, is cut. `wordlist/` holds the words, from [SCOWL](http://wordlist.aspell.net/) (its license is beside them). When a note between two syllables has none, and something is printed there, that place alone is read again: this finds the "y" of "ver-y" and the "in" of "rob-in".
 
+**Words between two systems.** They belong to the bass above or to the tenor below. Mostly the nearer staff is right, but high notes push the tenor's words up. So standing at the notes of one of them counts more than the distance.
+
 **Verses.** Rows that begin with "1.", "2." are verses of one singer, on this and the next lines of music, until a single row or a heading such as "REFRAIN:" ends them. Words at a height between the rows belong to every verse. Two rows without numbers are verses only in a repeated part, when they run together syllable by syllable with different words, and the reader then says so. It also says when no repeat leads back to a second verse. Headings and credits above the staff are not lyrics. On a scan, the strip between the two staves is read a second time, because on a whole page the text recognition misses short syllables.
 
 Doubtful notes are reported. The reader never uses the harmony to correct a note.
