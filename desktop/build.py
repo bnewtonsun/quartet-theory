@@ -43,7 +43,7 @@ def build(pages, target, same=None):
         files = pathlib.Path(work) / "files"
         number, parts = assemble(pages, files, pathlib.Path(work))
         made = hashlib.sha256((files / "Barbershop.exe").read_bytes()).hexdigest()
-        if same and made != same: raise SystemExit(f"Barbershop.exe is not the file from before. If src/ changed on purpose, raise the version in Barbershop.csproj, build again, put the new checksum into {SAME.name}, and have the new file approved: {made}")
+        if same and made != same: raise SystemExit(f"Barbershop.exe is not the file from before. If src/ or the icon changed on purpose, raise the version in Barbershop.csproj, build again, put the new checksum into {SAME.name}, and have the new file approved: {made}")
         makensis = shutil.which("makensis") or r"C:\Program Files (x86)\NSIS\makensis.exe"
         values = dict(VERSION=number, NUMBER=".".join(parts), BUILD=(files / "app/build.txt").read_text(encoding="utf-8").strip(), FILES=files, ICON=HERE / "barbershop.ico", TARGET=pathlib.Path(target).resolve())
         subprocess.run([makensis, "-V2", "-WX", "-INPUTCHARSET", "UTF8", *(f"-D{k}={v}" for k, v in values.items()), str(HERE / "installer.nsi")], check=True)
