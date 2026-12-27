@@ -43,7 +43,8 @@ nothing from it.
 - **The Claude app, if you connect it.** Only when you ask Claude about your songs there, the app hands it the notes, words and
   chords it needs, and pictures of the printed page. When you ask it to work in a folder, the app also gives it the names of the
   folders, sheet music and song files in there, opens the music, and saves song files beside it. It names no other files. All of this
-  goes to Anthropic as part of your chat, under your own Claude account. The app itself talks only to programs on your PC.
+  goes to Anthropic as part of your chat, under your own Claude account. The app itself talks only to programs on your PC. The plugin that you add to
+  Claude is kept in your Claude account. It holds the place of the app on your PC, which can include your Windows user name.
 - **Your Anthropic key.** If you enter one, the app keeps it in its settings on your PC, where your Windows account protects it. It
   is not encrypted beyond that. It is sent only to Anthropic, and "Forget the key" removes it.
 - **Microsoft.** The window is drawn by Microsoft Edge WebView2, a part of Windows. If a PC lacks it, the app asks before it

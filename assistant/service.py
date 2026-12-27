@@ -11,7 +11,7 @@ def _beside(name):
     return module
 
 
-claude_app, files = _beside("claude_app"), _beside("files")
+claude_app, files, plugin = _beside("claude_app"), _beside("files"), _beside("plugin")
 
 TOOLS = pathlib.Path(__file__).resolve().parent.parent / "contract/assistant-tools.json"
 MAX_BYTES = 8 * 10**6
@@ -47,9 +47,7 @@ class Assistant:
         name = url.path.removeprefix("/api/assistant").strip("/")
         if method == "GET" and name == "tools": return 200, json.loads(TOOLS.read_text(encoding="utf-8"))
         if method == "GET" and name == "claude": return 200, dict(claude=claude_app.look())
-        if method == "POST" and name == "claude":
-            self.read(size, stream)
-            return self.hand_over()
+        if method == "GET" and name == "plugin": return 200, plugin.pack(), {}
         if name in ("folder", "file"): return self.music(method, name, {k: v[0] for k, v in urllib.parse.parse_qs(url.query).items()}, size, stream)
         if method == "GET" and name == "requests": return self.next(urllib.parse.parse_qs(url.query).get("page", [""])[0])
         if method == "POST" and name == "requests":
@@ -71,12 +69,6 @@ class Assistant:
             if name == "file": return 200, files.write(asked.get("folder", ""), asked.get("name", ""), self.body(size, stream, files.MAX_BYTES), asked.get("replaces", ""))
         except files.Refusal as e: raise Problem(422, "not-possible", str(e)) from None
         raise Problem(404, "not-found", "There is nothing here.")
-
-    def hand_over(self):
-        if claude_app.look() != "opens": raise Problem(409, "no-claude", "Windows doesn't open extensions with the Claude app here.")
-        try: claude_app.hand_over()
-        except OSError as e: raise Problem(500, "not-opened", "The extension could not be opened in the Claude app.") from e
-        return 204, None
 
     @staticmethod
     def body(size, stream, most):

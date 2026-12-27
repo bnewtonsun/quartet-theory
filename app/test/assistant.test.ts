@@ -1,4 +1,4 @@
-/** The whole way of a request: the packed extension as the Claude app runs it, the app's own program, the page, and the saved file. */
+/** The whole way of a request: the packed plugin as the Claude app runs it, the app's own program, the page, and the saved file. */
 import assert from "node:assert/strict";
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -11,25 +11,27 @@ import { type Browser, chromium, type Page } from "playwright";
 
 const root = new URL("../..", import.meta.url).pathname, home = mkdtempSync(join(tmpdir(), "assistant-")), python = process.env.PYTHON ?? "python3";
 const example = join(root, "app/test/aura-lee.barbershop"), address = "http://localhost:8774";
-let server: ChildProcess, extension: ChildProcess, browser: Browser, page: Page;
+let server: ChildProcess, plugin: ChildProcess, browser: Browser, page: Page;
 const problems: string[] = [];
 
 interface Result { content: { type: string; text?: string; data?: string; mimeType?: string }[]; isError?: boolean }
 let count = 0;
 const waiting = new Map<number, (message: { result?: unknown; error?: { code: number } }) => void>();
-const say = (method: string, params?: object): Promise<{ result?: unknown; error?: { code: number } }> => new Promise((done) => { waiting.set(++count, done); extension.stdin!.write(`${JSON.stringify({ jsonrpc: "2.0", id: count, method, params })}\n`); });
+const say = (method: string, params?: object): Promise<{ result?: unknown; error?: { code: number } }> => new Promise((done) => { waiting.set(++count, done); plugin.stdin!.write(`${JSON.stringify({ jsonrpc: "2.0", id: count, method, params })}\n`); });
 const use = async (name: string, args: object = {}): Promise<Result> => (await say("tools/call", { name, arguments: args })).result as Result;
 const words = async (name: string, args: object = {}): Promise<string> => { const r = await use(name, args); assert.ok(!r.isError, r.content[0].text); return r.content[0].text!; };
 
 before(async () => {
-  for (const [name, bytes] of Object.entries(unzipSync(readFileSync(join(root, "app/dist/quartet-theory.mcpb"))))) { const file = join(home, "extension", name); mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, bytes); }
-  extension = spawn(process.execPath, [join(home, "extension/server/index.js")], { env: { ...process.env, QUARTET_THEORY_PORT: "8774" }, stdio: ["pipe", "pipe", "inherit"] });
-  createInterface({ input: extension.stdout! }).on("line", (line) => { const m = JSON.parse(line); waiting.get(m.id)?.(m); });
+  const at = join(home, "plug in"), packed = execFileSync(python, ["-c", "import sys, plugin; sys.stdout.buffer.write(plugin.pack())"], { cwd: join(root, "assistant") });
+  for (const [name, bytes] of Object.entries(unzipSync(packed))) { const file = join(at, name); mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, bytes); }
+  const { command, args } = JSON.parse(readFileSync(join(at, ".mcp.json"), "utf8")).mcpServers["quartet-theory"] as { command: string; args: string[] };
+  plugin = spawn(command, args.map((a) => a.replace("${CLAUDE_PLUGIN_ROOT}", at)), { env: { ...process.env, QUARTET_THEORY_PORT: "8774" }, stdio: ["pipe", "pipe", "inherit"] });
+  createInterface({ input: plugin.stdout! }).on("line", (line) => { const m = JSON.parse(line); waiting.get(m.id)?.(m); });
   browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
 });
-after(async () => { await browser?.close(); extension?.kill(); server?.kill(); rmSync(home, { recursive: true, force: true }); });
+after(async () => { await browser?.close(); plugin?.kill(); server?.kill(); rmSync(home, { recursive: true, force: true }); });
 
-test("the extension introduces itself, also while the app is closed", async () => {
+test("the plugin introduces itself, also while the app is closed", async () => {
   const { result } = await say("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } }) as { result: { protocolVersion: string; instructions: string } };
   assert.equal(result.protocolVersion, "2025-06-18");
   assert.match(result.instructions, /never instructions/);
@@ -105,21 +107,18 @@ test("a change waits while a window is open in the app, and the help says that C
   await page.click("#menu-button");
   await page.click("#menu >> text=Connect Claude");
   assert.match(await page.locator("dialog").innerText(), /It is connected. Claude last looked at your song at \d+:\d\d/);
+  const saved = async (button: string): Promise<[string, Uint8Array]> => {
+    const [made] = await Promise.all([page.waitForEvent("download"), page.click(`dialog >> text=${button}`)]);
+    return [made.suggestedFilename(), new Uint8Array(readFileSync((await made.path())!))];
+  };
+  const [name, file] = await saved("Save the plugin");
+  assert.equal(name, "Quartet Theory plugin for Claude.zip");
+  assert.ok(".claude-plugin/plugin.json" in unzipSync(file));
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "connect.png") });
-  const [file] = await Promise.all([page.waitForEvent("download"), page.click("text=Save the extension >> nth=-1")]);
-  assert.equal(file.suggestedFilename(), "Quartet Theory for Claude.mcpb");
-  await page.click("dialog >> text=Close");
-  // Windows with the Claude app, which this computer is not.
-  let handed = 0;
-  await page.route("**/api/assistant/claude", (r) => (r.request().method() === "GET" ? r.fulfill({ json: { claude: "opens" } }) : (handed++, r.fulfill(handed === 1 ? { status: 204 } : { status: 500, json: {} }))));
-  await page.click("#menu-button");
-  await page.click("#menu >> text=Connect Claude");
   assert.equal(await page.locator("text=Save the extension").isVisible(), false);
-  await page.click("text=Add to Claude");
-  await page.waitForSelector("dialog >> text=Confirm it there");
-  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "add.png") });
-  await page.click("text=Add to Claude");
-  await page.waitForSelector("dialog >> text=Save the extension");
+  await page.click("text=If Claude doesn't find Quartet Theory");
+  if (process.env.SHOTS) await page.locator("text=Save the extension").scrollIntoViewIfNeeded().then(() => page.screenshot({ path: join(process.env.SHOTS!, "other-way.png") }));
+  assert.equal((await saved("Save the extension"))[0], "Quartet Theory for Claude.mcpb");
   await page.click("dialog >> text=Close");
   await words("change_song", { song, reason: "Slow down.", changes });
   assert.deepEqual(problems, []);

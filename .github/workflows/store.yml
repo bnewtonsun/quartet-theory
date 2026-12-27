@@ -24,7 +24,7 @@ jobs:
           python desktop/store/pack.py C:/package C:/app.msix
           if ($LASTEXITCODE -ne 0) { throw "Packing did not work." }
           # Microsoft's own tool has to accept the package, and has to find the same files in it.
-          & $kit unpack /p C:/app.msix /d C:/unpacked /o | Select-Object -Last 3
+          & $kit unpack /v /p C:/app.msix /d C:/unpacked /o | Select-Object -Last 12
           if ($LASTEXITCODE -ne 0) { throw "makeappx does not accept the package." }
           Push-Location C:/package; $before = Get-ChildItem -Recurse -File | ForEach-Object { "$(Resolve-Path $_ -Relative) $((Get-FileHash $_).Hash)" }; Pop-Location
           Push-Location C:/unpacked; $after = Get-ChildItem -Recurse -File -Exclude AppxBlockMap.xml, "[[]Content_Types[]].xml" | ForEach-Object { "$(Resolve-Path $_ -Relative) $((Get-FileHash $_).Hash)" }; Pop-Location

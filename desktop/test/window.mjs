@@ -72,18 +72,20 @@ async function ended() {
   assert.ok(!running("Barbershop.exe"), "the window's program is still running");
   assert.ok(!running("python.exe"), "the program behind the window is still running");
 }
-/** Does what the Claude app does with the extension that the app brings along. */
+/** Does what the Claude app does with the plugin that the app makes. */
 async function claude(page, pdf) {
-  const folder = join(process.env.USERPROFILE, "Documents", "Sheet müsic"), at = join(results, "extension");
+  const folder = join(process.env.USERPROFILE, "Documents", "Sheet müsic"), at = join(results, "plugin");
   mkdirSync(folder, { recursive: true });
   copyFileSync(pdf, join(folder, "Aura Lee.pdf"));
-  const packed = new Uint8Array(await (await fetch("http://127.0.0.1:8765/quartet-theory.mcpb")).arrayBuffer());
+  const packed = new Uint8Array(await (await fetch("http://127.0.0.1:8765/api/assistant/plugin")).arrayBuffer());
   for (const [name, bytes] of Object.entries(unzipSync(packed))) { mkdirSync(join(at, name, ".."), { recursive: true }); writeFileSync(join(at, name), bytes); }
-  const extension = spawn(process.execPath, [join(at, "server/index.js")], { stdio: ["pipe", "pipe", "inherit"] }), waiting = new Map();
-  createInterface({ input: extension.stdout }).on("line", (line) => { const m = JSON.parse(line); waiting.get(m.id)?.(m); });
+  const { command, args } = JSON.parse(readFileSync(join(at, ".mcp.json"), "utf8")).mcpServers["quartet-theory"];
+  console.log(`The plugin starts ${command}`);
+  const plugin = spawn(command, args.map((a) => a.replace("${CLAUDE_PLUGIN_ROOT}", at)), { stdio: ["pipe", "pipe", "inherit"] }), waiting = new Map();
+  createInterface({ input: plugin.stdout }).on("line", (line) => { const m = JSON.parse(line); waiting.get(m.id)?.(m); });
   let count = 0;
   const use = async (name, args = {}) => {
-    const { result } = await new Promise((done) => { waiting.set(++count, done); extension.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: count, method: "tools/call", params: { name, arguments: args } })}\n`); });
+    const { result } = await new Promise((done) => { waiting.set(++count, done); plugin.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: count, method: "tools/call", params: { name, arguments: args } })}\n`); });
     assert.ok(result && !result.isError, `${name}: ${JSON.stringify(result)}`);
     return result.content[0].text;
   };
@@ -105,7 +107,7 @@ async function claude(page, pdf) {
     picture("a version made by Claude");
     await use("save_song");
     assert.deepEqual(readdirSync(folder).sort(), ["Aura Lee (in C).barbershop", "Aura Lee.barbershop", "Aura Lee.pdf"]);
-  } finally { extension.kill(); }
+  } finally { plugin.kill(); }
 }
 
 /** A sound file in which these notes are heard as plain tones with overtones, after some seconds of silence. */
@@ -242,8 +244,8 @@ try {
   assert.equal(front, "explorer", "the folder opened behind the window");
   step("a folder that the app opens comes to the front");
   if (process.argv.includes("--packaged")) {
-    // The test computers may have no Store, so this only tells what happened.
-    const answer = await page.evaluate(() => fetch("/api/vocals/open/review", { method: "POST" }).then((a) => a.status, (e) => e.message));
+    // The test computers may have no Store, so this only tells what happened. Once, Windows never answered.
+    const answer = await page.evaluate(() => fetch("/api/vocals/open/review", { method: "POST", signal: AbortSignal.timeout(20000) }).then((a) => a.status, (e) => e.message));
     await pause(8000);
     step(`the link for reviews answered ${answer}, and ${screen("front").program} is in front`);
     picture("the link for reviews");
@@ -309,7 +311,7 @@ try {
   step("a window that was enlarged opens at its normal size");
   await page.waitForSelector(".welcome");
   await claude(page, pdf);
-  step("the extension for the Claude app works through a folder and rewrites a song");
+  step("the plugin for the Claude app works through a folder and rewrites a song");
   screen("close");
   await ended();
 
