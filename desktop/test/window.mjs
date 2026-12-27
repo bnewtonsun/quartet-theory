@@ -2,6 +2,7 @@
  * It reaches the page through port 9333, which .github/workflows/desktop.yml opens on the test PC.
  * Usage, from app/ (for its Playwright): node ../desktop/test/window.mjs <Barbershop.exe> <folder for results> [--packaged, for the Store version] */
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { execFileSync, spawn } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -81,6 +82,7 @@ async function claude(page, pdf) {
   for (const [name, bytes] of Object.entries(unzipSync(packed))) { mkdirSync(join(at, name, ".."), { recursive: true }); writeFileSync(join(at, name), bytes); }
   const { command, args } = JSON.parse(readFileSync(join(at, ".mcp.json"), "utf8")).mcpServers["quartet-theory"];
   console.log(`The plugin starts ${command}`);
+  if (process.argv.includes("--packaged")) assert.match(command, /\\WindowsApps\\quartet-theory-claude\.exe$/);
   const plugin = spawn(command, args.map((a) => a.replace("${CLAUDE_PLUGIN_ROOT}", at)), { stdio: ["pipe", "pipe", "inherit"] }), waiting = new Map();
   createInterface({ input: plugin.stdout }).on("line", (line) => { const m = JSON.parse(line); waiting.get(m.id)?.(m); });
   let count = 0;
@@ -90,6 +92,11 @@ async function claude(page, pdf) {
     return result.content[0].text;
   };
   const songCode = (text) => /[Ss]ong code(?: is|:) (\w+)/.exec(text)[1];
+  // Claude can start the plugin more than once, for a chat and for its other parts.
+  const second = spawn(command, args.map((a) => a.replace("${CLAUDE_PLUGIN_ROOT}", at)), { stdio: ["pipe", "pipe", "inherit"] });
+  second.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-11-25" } })}\n`);
+  const [greeting] = await once(createInterface({ input: second.stdout }), "line", { signal: AbortSignal.timeout(30000) });
+  assert.equal(JSON.parse(greeting).result.serverInfo.name, "quartet-theory");
   try {
     console.log(`The Claude app: ${JSON.stringify(await (await fetch("http://127.0.0.1:8765/api/assistant/claude")).json())}`);
     assert.match(await use("list_folder", { folder: "Documents" }), /Sheet müsic/);
@@ -107,7 +114,7 @@ async function claude(page, pdf) {
     picture("a version made by Claude");
     await use("save_song");
     assert.deepEqual(readdirSync(folder).sort(), ["Aura Lee (in C).barbershop", "Aura Lee.barbershop", "Aura Lee.pdf"]);
-  } finally { plugin.kill(); }
+  } finally { plugin.kill(); second.kill(); }
 }
 
 /** A sound file in which these notes are heard as plain tones with overtones, after some seconds of silence. */

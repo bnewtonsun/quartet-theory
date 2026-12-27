@@ -32,13 +32,8 @@
         <uap3:Extension Category="windows.appExecutionAlias" Executable="Barbershop.exe" EntryPoint="Windows.FullTrustApplication">
           <uap3:AppExecutionAlias><desktop:ExecutionAlias Alias="Barbershop.exe" /></uap3:AppExecutionAlias>
         </uap3:Extension>
-      </Extensions>
-    </Application>
-    <!-- The app's Python under a name that stays the same in every version. The plugin for the Claude app starts it, see assistant/plugin.py. -->
-    <Application Id="Claude" Executable="python\python.exe" EntryPoint="Windows.FullTrustApplication" desktop4:Subsystem="console" desktop4:SupportsMultipleInstances="true">
-      <uap:VisualElements DisplayName="Quartet Theory for Claude" Description="Connects the Claude app with Quartet Theory." BackgroundColor="transparent" AppListEntry="none"
-        Square150x150Logo="store\Square150x150Logo.png" Square44x44Logo="store\Square44x44Logo.png" />
-      <Extensions>
+        <!-- The app's Python under a name that stays the same in every version. The plugin for the Claude app starts it, see assistant/plugin.py.
+             It belongs to this one entry, because the Store refuses a second entry that is hidden from the Start menu. -->
         <uap5:Extension Category="windows.appExecutionAlias" Executable="python\python.exe" EntryPoint="Windows.FullTrustApplication">
           <uap5:AppExecutionAlias desktop4:Subsystem="console"><uap5:ExecutionAlias Alias="quartet-theory-claude.exe" /></uap5:AppExecutionAlias>
         </uap5:Extension>

@@ -300,7 +300,7 @@ function follow(d: Draft, s: OpenSong, a: Arguments, known: (chord: string) => b
       const before = s.analysis.keys.findLast((k) => { const at = score.measures.findIndex((m) => m.id === k.measureId); return at < measure || at === measure && quarters(k.offset) <= quarters(offset) + NEAR; });
       return { edits: [...edits, { id: nextId(edits), op: "set", field: "key", at: { measureId: score.measures[measure].id, offset }, before: before ? `${before.tonic} ${before.mode}` : "", after: name, by }] };
     }
-    default: throw new AssistantProblem(`The app does not know the change "${String(a.do)}". The Claude extension may be from another version: save it again in the app, under Connect Claude in the menu.`);
+    default: throw new AssistantProblem(`The app does not know the change "${String(a.do)}". The Claude plugin may be from another version: save it again in the app, under Connect Claude in the menu.`);
   }
 }
 

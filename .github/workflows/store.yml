@@ -120,6 +120,23 @@ jobs:
           Measure-Places "Uninstalled"
           if (Get-ChildItem $places -Recurse -File -Force -ErrorAction SilentlyContinue) { throw "Uninstalling left files behind." }
           if (Get-AppxPackage $env:APP) { throw "The app is still installed." }
+      - name: Ask Microsoft's certification kit
+        if: "!cancelled()"
+        continue-on-error: true  # it judges more than the Store does, so its answers are for reading
+        timeout-minutes: 15
+        shell: powershell
+        run: |
+          $kit = "C:/Program Files (x86)/Windows Kits/10/App Certification Kit/appcert.exe"
+          if (-not (Test-Path $kit)) { "This PC does not have it."; exit }
+          & $kit reset | Out-Null
+          & $kit test -appxpackagepath C:\app.msix -reportoutputpath C:\kit.xml | Select-Object -Last 5
+          $report = [xml](Get-Content C:/kit.xml)
+          "Overall: $($report.REPORT.OVERALL_RESULT)"
+          foreach ($test in $report.SelectNodes("//TEST")) {
+            $result = $test.SelectSingleNode("RESULT").InnerText.Trim()
+            "$result  $($test.NAME)  (optional: $($test.OPTIONAL))"
+            if ($result -ne "PASS") { $test.SelectNodes("MESSAGES/MESSAGE") | Select-Object -First 12 | ForEach-Object { "    $($_.TEXT)" } }
+          }
       - uses: actions/upload-artifact@v4
         if: hashFiles('desktop/store/identity.json') != ''  # a test copy is of no use to anyone
         with: { name: Quartet Theory for the Store, path: "C:/Quartet Theory for the Store.msix", if-no-files-found: error }

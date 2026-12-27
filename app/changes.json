@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.25",
+    "date": "2026-12-27",
+    "title": "Connect Claude is simpler",
+    "changes": [
+      "Connect Claude: the plugin works in ordinary chats in the Claude app, and the steps now say that Claude has to be quit completely and started again first. The extension, the older way, is no longer offered. If you still use it, remove it in the Claude app and add the plugin.",
+      "Microsoft Store version: the part that Claude starts is no longer a hidden second app, because the Store refused 0.24 for that. Nothing changes in how the app works."
+    ]
+  },
+  {
     "version": "0.24",
     "date": "2026-12-26",
     "title": "Claude checks know more about your hint",
