@@ -303,3 +303,33 @@ test("a singer can get words of their own, or those of another singer", async ()
   assert.ok(edits.every((e) => e.noteId.endsWith("B")), "the lead keeps its words");
   await page.close();
 });
+
+test("Ctrl and the wheel change the size of what is under the mouse, and never of the whole window", async () => {
+  const page = await opened(example);
+  await page.click("text=Original page");
+  await page.waitForSelector(".leaf canvas");
+  // The browser enlarges the window for every such turn that the page does not keep for itself.
+  await page.evaluate(() => { const w = window as unknown as { free: number }; w.free = 0; addEventListener("wheel", (e) => { if (e.ctrlKey && !e.defaultPrevented) w.free++; }); });
+  const sizes = (): Promise<{ music: number; page: number }> => page.evaluate(() => ({ music: document.querySelector(".sheet g.notehead")!.getBoundingClientRect().height, page: document.querySelector(".leaf")!.getBoundingClientRect().width }));
+  const turn = async (over: string, by: number, times = 1): Promise<{ music: number; page: number }> => {
+    const box = (await page.locator(over).first().boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + Math.min(box.height, 300) / 2);
+    await page.keyboard.down("Control");
+    for (let i = 0; i < times; i++) await page.mouse.wheel(0, by);
+    await page.keyboard.up("Control");
+    await page.waitForTimeout(900);
+    return sizes();
+  };
+  const first = await sizes(), music = await turn(".sheet", -100, 3);
+  assert.ok(Math.abs(music.music / first.music - 1.15 ** 3) < 0.05, `the music grew by ${music.music / first.music}`);
+  assert.equal(music.page, first.page);
+  const leaf = await turn(".page-view", -4, 5);
+  assert.ok(Math.abs(leaf.page / music.page - Math.exp(0.2)) < 0.02, `pinching enlarged the page by ${leaf.page / music.page}`);
+  assert.equal(leaf.music, music.music);
+  for (const over of [".panel", ".transport", ".top", ".border"]) assert.deepEqual(await turn(over, -100), leaf, over);
+  await page.click("#menu-button");
+  await page.click("#menu >> text=User guide");
+  assert.deepEqual(await turn("dialog.guide", -100), leaf);
+  assert.equal(await page.evaluate(() => (window as unknown as { free: number }).free), 0);
+  await page.close();
+});

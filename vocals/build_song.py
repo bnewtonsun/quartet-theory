@@ -46,14 +46,15 @@ TREE = [.14, .08]  # "t r", set by hand in Synthesizer V for "tree". The script 
 ALONE = {"r": .12, "w": .1, "l": .1, "y": .1, "m": .09, "n": .09}  # sung consonants that stand alone before the vowel
 CLUSTER = .05  # for each consonant of a group, except those listed above
 TAIL = {**STOPS, "cl": .03, "dx": .03, "s": .1, "z": .09, "sh": .1, "zh": .09, "f": .08, "v": .07, "th": .08, "dh": .07, "ch": .08, "jh": .08}  # after the vowel
-OPENING, OPENING_SHARE = .4, .3  # when the "ae" of "now" becomes "aa": seconds after the beat, or this share of a short note
+OPENING, OPENING_SHARE, OPENING_AT_MOST = .4, .3, .7  # when the "ae" of "now" becomes "aa": seconds after the beat, or this share of a short note, but before this share of the way to the next sound
 HUM, HUM_SHARE = .08, .2  # when the "uh" of "dm" gives way to the hum, like the opening of "now"
 NEAR = 8  # quarter notes, for `shares_words`
 LAST_SINGABLE, INNER, OTHER, TURN = .12, .08, .06, .15
 QUICK_TURN = .05  # the "ee" of "shine", set by hand in Synthesizer V: in "aa iy" with a consonant after it
 HELD, HELD_AT_END, LONG = .35, .6, 1.5  # a singable last consonant where a phrase ends, on a syllable of at least LONG seconds
-MOST_LEAD, MOST_TAIL, MOST_GAP = .25, .35, .4  # shares of a short note
-MORE_LEAD, ENOUGH = .3, .6  # share of a note of at least ENOUGH seconds
+MOST_TAIL, MOST_GAP = .35, .4  # shares of a short note
+MOST_LEAD, MOST_LEAD_AND_TAIL = .5, .4  # shares of the note before that the first sounds of a syllable can take, also when that note has last sounds of its own
+LEAST_LEAD, LEAST_VOWEL = .6, .35  # but always this share of their full length, as long as the vowel before keeps this share of its note. Otherwise nobody hears them
 
 
 def number(x): return str(Fraction(x))
@@ -425,7 +426,10 @@ def group(sung, seconds):
                  key=(first["start"], last["stop"], first.get("word", "").lower(), first.get("syllable"), tuple(first.get("sounds") or ())))
         s["seconds"] = s["stop"] - s["begin"]
     for a, b in zip(out, out[1:]):
-        b["room"] = b["begin"] - a["stop"] + (MORE_LEAD if a["seconds"] >= ENOUGH else MOST_LEAD) * a["seconds"]
+        sounds, own = a["first"].get("sounds"), b["first"].get("sounds")
+        ends = not sounds or bool(shape(sounds)[2])
+        least = min(LEAST_LEAD * sum(lead_lengths(shape(own)[0])), (1 - LEAST_VOWEL - (.1 if ends else 0)) * a["seconds"]) if own else 0
+        b["room"] = b["begin"] - a["stop"] + max((MOST_LEAD_AND_TAIL if ends else MOST_LEAD) * a["seconds"], least)
         a["follower"] = b
         if a["notes"][-1]["stop"] == b["first"]["start"] and not a["notes"][-1].get("gap"): a["next"] = b
     return out
@@ -477,16 +481,17 @@ def place_sounds(parts, adjustments, seconds):
         hold = 0 if None in ends or length < LONG else HELD_AT_END if ends == {"end"} else HELD
         opens = after[:2] == ["aa", "uh"] and mine[0]["times"][-1][0] == "ae"
         if opens:
-            for s in mine: s["times"].append(("aa", None if untimed else min(OPENING, OPENING_SHARE * s["seconds"])))
             after = after[1:]
         if mine[0]["first"]["sounds"][-1] in HUMS:
             for s in mine: s["times"].append((after[0], None if untimed else min(HUM, HUM_SHARE * s["seconds"])))
             continue
         lengths = tail_lengths(after, hold, mine[0]["times"][-1][0])
-        share = min(1, max(MOST_TAIL * length, .01) / sum(lengths))
+        most = min(MOST_TAIL * length, max((1 - LEAST_VOWEL) * length - reserve, .1 * length))
+        share = min(1, max(most, .01) / sum(lengths))
         for s in mine:
             for i, x in enumerate(after):
                 late = s["seconds"] - reserve - sum(lengths[i:]) * share
+                if opens and i == 0: s["times"].append(("aa", None if untimed else min(OPENING, OPENING_SHARE * s["seconds"], OPENING_AT_MOST * late)))
                 s["times"].append((x, None if untimed else late))
     for s in every:
         if "times" in s: s["first"]["phonemes"] = [dict(symbol=x, **({} if t is None else {"start": round(t, 4) + 0.0})) for x, t in s["times"]]

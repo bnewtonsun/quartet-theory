@@ -11,12 +11,11 @@ export const connectClaude: ConnectClaude = {
   available: async () => (await about)?.assistant === true,
   async find() {
     const answer = await fetch("/api/assistant/claude");
-    return answer.ok ? (await answer.json() as { claude: "installed" | "missing" | "unknown" }).claude : "unknown";
+    return answer.ok ? (await answer.json() as { claude: "opens" | "installed" | "missing" | "unknown" }).claude : "unknown";
   },
-  async plugin() {
-    const answer = await fetch("/api/assistant/plugin");
+  async add() {
+    const answer = await fetch("/api/assistant/claude", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
     if (!answer.ok) throw new Error(`The app's program gave ${answer.status}.`);
-    return new Blob([await answer.arrayBuffer()], { type: "application/zip" });
   },
   async extension() {
     const answer = await fetch(new URL("quartet-theory.mcpb", document.baseURI));

@@ -145,7 +145,16 @@ def test_short_notes_keep_most_of_their_time_for_the_vowel(song):
     data, parts, _ = song({"L": ["1:streets 1:strength 1:streets 1:strength"]}, dict(tempo=[dict(at=dict(measureId="m1", offset="0"), bpm=200)]))
     for a, b in zip(parts["L"], parts["L"][1:]):
         after = [p["start"] for p in a["phonemes"] if p["start"] > 0]
-        assert min(after) >= .3 * .39 and max(after) < .3 + b["phonemes"][0]["start"]
+        assert min(after) >= .3 * .349 and max(after) < .3 + b["phonemes"][0]["start"]
+
+
+def test_first_consonants_can_be_heard_after_a_short_note(song):
+    """They come before the beat, in the time of the note before, so a short note there must not squeeze them. The vowel stays on the beat."""
+    tempo = lambda bpm: dict(tempo=[dict(at=dict(measureId="m1", offset="0"), bpm=bpm)])
+    lead = lambda bpm, before: [p["start"] for p in song({"L": [f"1:{before} 3:stray"]}, tempo(bpm))[1]["L"][1]["phonemes"]][:4]
+    assert lead(150, "the") == pytest.approx([-.18, -.09, -.05, 0]), "their full length, .18 seconds"
+    assert -lead(180, "the")[0] >= .16 and -lead(180, "left")[0] >= .13
+    assert -lead(340, "the")[0] >= .6 * .179, "at least .6 of it, even after a very short note"
 
 
 def test_a_fermata_and_a_change_of_tempo(song):
@@ -247,6 +256,7 @@ def test_corrections_by_ear_win_and_their_rules_reach_other_words(tmp_path, monk
     sung = lambda word, count=1: "|".join(" ".join(s) for s in syllables(word, count))
     assert sung("solid", 2) == "s ao|l ih d" and sung("hatred", 2) == "hh ey|tr eh d"
     assert (sung("and"), sung("song"), sung("call"), sung("more")) == ("ae n d", "s aa ng", "k aa ll", "m ao r")
+    assert (sung("darkness", 2), sung("endless", 2), sung("sadness", 2)) == ("d aa r k|n eh s", "eh n d|l eh s", "s ae d|n eh s")
     assert (sung("water", 2), sung("party", 2), sung("wanted", 2)) == ("w aa|dx er", "p aa r|d iy", "w aa n|t eh d")
     assert pronounce.shape(["d", "ae+iy"]) == (["d"], "ae", ["iy"])
     (tmp_path / "Barbershop").mkdir()

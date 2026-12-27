@@ -43,7 +43,7 @@ export const GUIDE: Topic[] = [
         "**An orange ring** marks a note that the reader doubts. It waits for you in the Check tab.",
         "**A dashed blue ring** marks a note that was corrected, and blue words were corrected too.",
         "**Green behind a note** shows how loud it should be in its chord: the deeper the green, the louder."],
-      "Use **−** and **+** at the bottom to change the size of the music. Drag the border of the panel to make it wider or narrower, and double-click the border for the usual width."] },
+      "Use **−** and **+** at the bottom to change the size of the music, or hold Ctrl and turn the mouse wheel over it. Drag the border of the panel to make it wider or narrower, and double-click the border for the usual width."] },
     { title: "The original page", body: [
       "**Original page** at the top shows the printed page beside the music. The chosen chord is marked there. While the song plays, a blue band moves along and the pages turn by themselves. Use **−** and **+** above the page to change its size, or hold Ctrl and turn the mouse wheel. Drag an enlarged page to move it, and click the percentage to fit it to the width again. The button is there when the song came from a PDF or a picture."] },
     { title: "The tabs on the right", body: [
@@ -150,8 +150,7 @@ export const GUIDE: Topic[] = [
   ] },
   { id: "connect", title: "Connect Claude", entries: [
     { title: "Ask in your own words", body: [
-      "The Claude app on your PC can work on the song that is open here. It uses your normal Claude plan and no key. Set it up once with **Connect Claude** in the menu. Then keep this app open, start a new Cowork task in the Claude app on this PC, and ask.",
-      "What you set up is a plugin. It works in Cowork and Claude Code. In ordinary chats it works only in some versions of the Claude app. **Connect Claude** also shows an older way that works there."] },
+      "The Claude app on your PC can work on the song that is open here. It uses your normal Claude plan and no key. Set it up once with **Connect Claude** in the menu. Then keep this app open, start a new chat in the Claude app, and ask."] },
     { title: "What you can ask", body: [
       ["**About the music**: “Why is this chord a seventh?”", "**Small changes**: “Swap the lead and the baritone in measure 12.” Each one shows in the music at once, and is listed in Check with an Undo button.",
         "**A folder**: “Make song files from everything in Documents, Sheet music.” Claude opens one song after another, compares it with the page, and saves a song file beside it. At the end it says which measures are still doubtful.",
@@ -186,8 +185,7 @@ export const GUIDE: Topic[] = [
     { title: "The song can't be sung", body: [
       "The message names the measure and the part. If the notes there don't add up, choose **Fix it myself** or, with your own key, **Have Claude fix it**. If a note stays silent in the singing, “About how it is sung” says where. Singing the song again often helps."] },
     { title: "Claude doesn't find the app", body: [
-      ["Keep this app open with a song in it.", "In the Claude app, open Customize, then Plugins, and see whether Quartet Theory is there and turned on. If not, add it again with **Connect Claude** in the menu.", "Close the Claude app completely, start it again, and ask in a new Cowork task, not in an ordinary chat.", "If you moved this app or changed PCs, save the plugin again and replace the old one."],
-      "If that doesn't help, use the older way that **Connect Claude** shows at the end."] },
+      "Keep this app open with a song in it, and start a new chat in the Claude app. If the extension did not install, open **Connect Claude** in the menu and add it by hand."] },
     { title: "A virus scanner stops the app", body: [
       "New programs are sometimes stopped only because few people have them yet. Go on only with a copy from the Microsoft Store or from this project. If a part was removed, the app says which. Restore it in your virus scanner, or install the app again. Your songs stay."] },
     { title: "Report a problem or suggest something", body: [

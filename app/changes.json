@@ -4,11 +4,12 @@
     "date": null,
     "title": "Claude checks know more about your hint",
     "changes": [
+      "Ctrl and the mouse wheel, or pinching on a touchpad, now change only the size of what is under the mouse: the music or the original page. They no longer enlarge the whole window.",
       "Claude check: when you give a hint, Claude now also gets the words of the measures around, and the words that were sung if the song has been sung. So it can tell a mistake on the page from singing that is out of date, and then says that you only need to sing the song again.",
       "Claude check: there is now one answer to your hint, written after the check is done, so it says what was really changed and what was not.",
       "Check has a new list, “Changed by the last check”, with Show and Undo. Corrections from older checks are in a list of their own.",
-      "Connect Claude now gives you a plugin, which you add in the Claude app under Customize, Plugins. It needs nothing else on your PC. It works in Cowork and Claude Code, and in ordinary chats only in some versions of the Claude app. If you added the extension before, remove it there.",
-      "Connect Claude: the steps for the extension now match the Claude app of today. It stays as a second way, for ordinary chats."
+      "Singing: the consonants at the start of a word can be heard after a short note too, such as the “str” of “stray”. Before, a short note before them squeezed them to less than half their length. The vowel still starts on the beat.",
+      "Singing: words that end in “-ness” or “-less”, such as “darkness” and “endless”, are sung with a clear “eh”."
     ]
   },
   {

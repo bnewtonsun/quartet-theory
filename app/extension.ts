@@ -21,9 +21,8 @@ export function extension(): Plugin {
         tools: tools.map(({ name, description }) => ({ name, description })), license: "AGPL-3.0-or-later", compatibility: { platforms: ["win32", "darwin", "linux"], runtimes: { node: ">=18.0.0" } },
       };
       const text = (value: unknown): Uint8Array => new TextEncoder().encode(`${JSON.stringify(value, null, 1)}\n`);
-      // A fixed date, so that the same content always gives the same file. Not compressed, because the Claude app has hung on larger
-      // compressed files: https://github.com/anthropics/claude-code/issues/67865
-      const source = zipSync({ "manifest.json": text(manifest), "server/index.js": read("../assistant/server.js"), "server/tools.json": read("../contract/assistant-tools.json"), LICENSE: read("../LICENSE") }, { mtime: "2026-01-01T12:00:00", level: 0 });
+      // A fixed date, so that the same content always gives the same file.
+      const source = zipSync({ "manifest.json": text(manifest), "server/index.js": read("../assistant/server.js"), "server/tools.json": read("../contract/assistant-tools.json"), LICENSE: read("../LICENSE") }, { mtime: "2026-01-01T12:00:00" });
       this.emitFile({ type: "asset", fileName: "quartet-theory.mcpb", source });
     },
   };

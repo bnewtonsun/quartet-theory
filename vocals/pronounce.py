@@ -59,6 +59,7 @@ def sung(word, sounds):
         elif plain == "t" and after.endswith("0") and before in VOWELS: plain = "dx"  # Saturday
         elif plain == "t" and after.endswith("0") and before == "r": plain = "d"  # hearted
         elif s in ("AH0", "IH0") and word.endswith("ed") and sounds[i + 1:] == ["D"]: plain = "eh"  # hatred, hearted
+        elif s in ("AH0", "IH0") and word.endswith("ess") and sounds[i + 1:] == ["S"]: plain = "eh"  # darkness, endless
         elif s == "AH0": plain = "ax"
         if word.endswith("day") and not after and plain in ("ey", "iy"): plain = "ae+iy"  # Saturday
         out.append(plain)

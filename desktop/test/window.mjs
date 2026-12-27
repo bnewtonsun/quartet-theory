@@ -72,20 +72,18 @@ async function ended() {
   assert.ok(!running("Barbershop.exe"), "the window's program is still running");
   assert.ok(!running("python.exe"), "the program behind the window is still running");
 }
-/** Does what the Claude app does with the plugin that the app makes. */
+/** Does what the Claude app does with the extension that the app brings along. */
 async function claude(page, pdf) {
-  const folder = join(process.env.USERPROFILE, "Documents", "Sheet müsic"), at = join(results, "plugin");
+  const folder = join(process.env.USERPROFILE, "Documents", "Sheet müsic"), at = join(results, "extension");
   mkdirSync(folder, { recursive: true });
   copyFileSync(pdf, join(folder, "Aura Lee.pdf"));
-  const packed = new Uint8Array(await (await fetch("http://127.0.0.1:8765/api/assistant/plugin")).arrayBuffer());
+  const packed = new Uint8Array(await (await fetch("http://127.0.0.1:8765/quartet-theory.mcpb")).arrayBuffer());
   for (const [name, bytes] of Object.entries(unzipSync(packed))) { mkdirSync(join(at, name, ".."), { recursive: true }); writeFileSync(join(at, name), bytes); }
-  const { command, args } = JSON.parse(readFileSync(join(at, ".mcp.json"), "utf8")).mcpServers["quartet-theory"];
-  console.log(`The plugin starts ${command}`);
-  const plugin = spawn(command, args.map((a) => a.replace("${CLAUDE_PLUGIN_ROOT}", at)), { stdio: ["pipe", "pipe", "inherit"] }), waiting = new Map();
-  createInterface({ input: plugin.stdout }).on("line", (line) => { const m = JSON.parse(line); waiting.get(m.id)?.(m); });
+  const extension = spawn(process.execPath, [join(at, "server/index.js")], { stdio: ["pipe", "pipe", "inherit"] }), waiting = new Map();
+  createInterface({ input: extension.stdout }).on("line", (line) => { const m = JSON.parse(line); waiting.get(m.id)?.(m); });
   let count = 0;
   const use = async (name, args = {}) => {
-    const { result } = await new Promise((done) => { waiting.set(++count, done); plugin.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: count, method: "tools/call", params: { name, arguments: args } })}\n`); });
+    const { result } = await new Promise((done) => { waiting.set(++count, done); extension.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: count, method: "tools/call", params: { name, arguments: args } })}\n`); });
     assert.ok(result && !result.isError, `${name}: ${JSON.stringify(result)}`);
     return result.content[0].text;
   };
@@ -107,7 +105,7 @@ async function claude(page, pdf) {
     picture("a version made by Claude");
     await use("save_song");
     assert.deepEqual(readdirSync(folder).sort(), ["Aura Lee (in C).barbershop", "Aura Lee.barbershop", "Aura Lee.pdf"]);
-  } finally { plugin.kill(); }
+  } finally { extension.kill(); }
 }
 
 /** A sound file in which these notes are heard as plain tones with overtones, after some seconds of silence. */
@@ -196,6 +194,22 @@ try {
   assert.notEqual(large.size, small.size);
   await page.click("[aria-label='Fit the original page to the width']");
   step(`Ctrl and the mouse wheel enlarge only the original page, from ${small.size} to ${large.size}`);
+  // Over the music they change its size, and elsewhere nothing. The window as a whole never changes.
+  const over = (selector) => page.evaluate((s) => { const at = document.querySelector(s).getBoundingClientRect(); return `${Math.round((screenX + at.x + at.width / 2) * devicePixelRatio)} ${Math.round((screenY + at.y + Math.min(at.height, 300) / 2) * devicePixelRatio)}`; }, selector);
+  const music = () => page.evaluate(() => ({ note: document.querySelector(".sheet g.notehead").getBoundingClientRect().height, ratio: devicePixelRatio }));
+  const plain = await music();
+  for (const part of [".panel", ".transport"]) {
+    screen("wheel", { "-Text": await over(part) });
+    await pause(1000);
+    assert.deepEqual(await music(), plain, `something was enlarged from ${part}`);
+  }
+  screen("wheel", { "-Text": await over(".sheet") });
+  await pause(2000);
+  const grown = await music();
+  picture("the music enlarged with the wheel");
+  assert.equal(grown.ratio, plain.ratio, "the whole window was enlarged");
+  assert.ok(grown.note > plain.note * 1.2, `the music did not grow: ${plain.note} to ${grown.note}`);
+  step("Ctrl and the mouse wheel enlarge the music, and never the window");
   await page.click("text=Original page");
   step("the music lights up while a learning track plays");
   await page.click("#menu-button");
@@ -277,6 +291,13 @@ try {
   browser = await connect();
   page = await theApp(browser, 1);
   await page.waitForSelector(".welcome");
+  // Up to 0.23, Ctrl and the wheel could enlarge the whole window. Whoever left it like that has to get the normal size back.
+  const normal = await page.evaluate(() => { WheelEvent.prototype.preventDefault = () => {}; return devicePixelRatio; });
+  screen("wheel", { "-Text": await over("body") });
+  await pause(1000);
+  const enlarged = await page.evaluate(() => devicePixelRatio);
+  console.log(JSON.stringify({ normal, enlarged }));
+  assert.ok(enlarged > normal, "the window was not enlarged, so this shows nothing");
   screen("close");
   await ended();
   step("without changes, the app closes at once");
@@ -284,9 +305,11 @@ try {
   start();
   browser = await connect();
   page = await theApp(browser, 1);
+  assert.equal(await page.evaluate(() => devicePixelRatio), normal, "the window is still enlarged after a new start");
+  step("a window that was enlarged opens at its normal size");
   await page.waitForSelector(".welcome");
   await claude(page, pdf);
-  step("the plugin for the Claude app works through a folder and rewrites a song");
+  step("the extension for the Claude app works through a folder and rewrites a song");
   screen("close");
   await ended();
 

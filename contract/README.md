@@ -234,8 +234,8 @@ An assistant such as the Claude app reads and changes the open song through the 
 | Request | Answer |
 | --- | --- |
 | `GET /api/assistant/tools` | 200 and `assistant-tools.json` |
-| `GET /api/assistant/claude` | 200 and `{"claude"}`: `installed` when the Claude app is on this PC, `missing`, or `unknown` |
-| `GET /api/assistant/plugin` | 200 and the plugin for the Claude app, a ZIP file made for this copy of the app |
+| `GET /api/assistant/claude` | 200 and `{"claude"}`: `opens` when Windows opens extensions with the Claude app, `installed` when only the app was found, `missing`, or `unknown` |
+| `POST /api/assistant/claude` with `{}` | 204 after opening the extension in the Claude app, which asks the person before it installs anything. 409 when that is not possible here |
 | `GET /api/assistant/folder?path=<folder>` | For the page: 200 with `path`, `folders`, and `files` with `name` and, where sheet music has a song file of the same name beside it, `song`. Without a path, or with one that doesn't begin at a drive, it starts at the person's own folder. Only music, song files and folders are named |
 | `GET /api/assistant/file?path=<file>` | For the page: 200 and a PDF, picture, MusicXML or song file, with `X-Folder`, `X-Name` and `X-Sha256`. 422 for any other file |
 | `POST /api/assistant/file?folder=<folder>&name=<name>&replaces=<SHA-256>` with a song file | For the page: 200 with `path`, `folder`, `name` and `sha256`. A file of that name is replaced only when it still has the SHA-256 in `replaces`. Otherwise the new one gets a number |

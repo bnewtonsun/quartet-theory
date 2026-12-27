@@ -1,5 +1,5 @@
 """The service between the Claude app and the page, with threads that stand in for both."""
-import io, json, sys, threading, time, zipfile
+import io, json, threading, time
 
 import pytest
 
@@ -87,29 +87,29 @@ def test_the_tools_are_complete():
     for tool in listed["tools"]: assert tool["description"] and tool["inputSchema"]["type"] == "object" and "readOnlyHint" in tool["annotations"]
 
 
-@pytest.mark.parametrize("name, found", [("Claude", "installed"), ("", "missing"), ("Another program", "missing")])
-def test_the_claude_app_is_found_by_the_links_it_opens(name, found):
-    assert service.claude_app.look(lambda protocol: name, windows=True) == found
+@pytest.mark.parametrize("names, found", [({".mcpb": "Claude", "claude": "Claude"}, "opens"), ({".mcpb": "", "claude": "Claude"}, "installed"),
+                                          ({".mcpb": "WinZip", "claude": ""}, "missing"), ({}, "missing")])
+def test_the_claude_app_is_found_by_what_windows_opens_with_it(names, found):
+    assert service.claude_app.look(lambda what, flags=0: names.get(what, ""), windows=True) == found
 
 
-def test_a_fault_while_looking_is_not_an_answer():
-    def broken(protocol): raise OSError
+def test_a_fault_while_looking_leaves_the_steps_by_hand():
+    def broken(what, flags=0): raise OSError
     assert service.claude_app.look(broken, windows=True) == "unknown" == service.claude_app.look(windows=False)
 
 
-def test_the_plugin_starts_the_python_that_runs_the_app():
-    status, data, _ = service.Assistant().answer("GET", "/api/assistant/plugin", None, None)
-    packed = zipfile.ZipFile(io.BytesIO(data))
-    assert status == 200 and json.loads(packed.read(".claude-plugin/plugin.json"))["name"] == "quartet-theory"
-    server = json.loads(packed.read(".mcp.json"))["mcpServers"]["quartet-theory"]
-    assert server["command"] == sys.executable and server["args"][-1].removeprefix("${CLAUDE_PLUGIN_ROOT}/") in packed.namelist()
+def test_the_extension_is_opened_from_the_persons_own_folder(tmp_path, monkeypatch):
+    monkeypatch.setattr(service.claude_app, "EXTENSION", tmp_path / "packed.mcpb")
+    (tmp_path / "packed.mcpb").write_bytes(b"extension")
+    opened = []
+    service.claude_app.hand_over(tmp_path / "home", opened.append)
+    assert opened == [tmp_path / "home" / service.claude_app.NAME] and opened[0].read_bytes() == b"extension"
 
 
-def test_the_store_version_is_started_by_a_name_that_outlasts_updates():
-    python, local = service.plugin.python, r"C:\Users\A B\AppData\Local"
-    assert python(r"C:\Program Files\WindowsApps\QuartetTheory_1.24.0.0_x64__abc\python\python.exe", local) == local + r"\Microsoft\WindowsApps\quartet-theory-claude.exe"
-    own = local + r"\Programs\Barbershop Chords\python\python.exe"
-    assert python(own, local) == own
+def test_nothing_is_opened_without_the_claude_app(monkeypatch):
+    monkeypatch.setattr(service.claude_app, "look", lambda: "missing")
+    with pytest.raises(service.Problem) as e: send(service.Assistant(), "claude", {})
+    assert e.value.status == 409
 
 
 # The files of a person

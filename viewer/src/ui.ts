@@ -438,13 +438,15 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
 
   // ---- The score
 
-  /** Draws the music anew, for example in another size, and keeps the place. `bring` shows what is highlighted even if it was out of view. */
-  async function drawScore(bring = false): Promise<void> {
+  /** Draws the music anew, for example in another size, and keeps the place. `bring` shows what is highlighted even if it was out of view. `under` is the mouse, and the measure there stays where it is. */
+  async function drawScore(bring = false, under?: { x: number; y: number }): Promise<void> {
     if (!music) return;
     toBring ||= bring;
     const inView = (el: Element | null | undefined): boolean => { const at = el?.getBoundingClientRect(), view = sheet.getBoundingClientRect(); return at !== undefined && at.bottom > view.top && at.top < view.bottom; };
     const highlighted = (): Element | null => sheet.querySelector(".asking") ?? sheet.querySelector(".band");
-    const wanted = toBring || inView(highlighted()), top = [...sheet.querySelectorAll("g.measure")].find((m) => inView(m)), from = top && top.getBoundingClientRect().top - sheet.getBoundingClientRect().top;
+    const away = (m: Element): number => { const b = m.getBoundingClientRect(); return Math.hypot(Math.max(b.left - under!.x, 0, under!.x - b.right), Math.max(b.top - under!.y, 0, under!.y - b.bottom)); };
+    const seen = [...sheet.querySelectorAll("g.measure")].filter(inView);
+    const wanted = !under && (toBring || inView(highlighted())), top = under ? seen.sort((a, b) => away(a) - away(b))[0] : seen[0], from = top && top.getBoundingClientRect().top - sheet.getBoundingClientRect().top;
     const mine = ++drawTurn, width = Math.max(340, sheet.clientWidth - 24);
     const place = async (size: number): Promise<boolean> => {
       const svg = await draw(music!.xml, { width, scale: 42 * size, labels: music!.marks.labels });
@@ -810,10 +812,31 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     seeLevels.setAttribute("aria-pressed", String(showLevels));
     playLevels.setAttribute("aria-pressed", String(hearLevels));
   }
-  const zoomBy = (factor: number) => () => {
-    if (near) near.zoom = Math.min(3, Math.max(0.5, shownZoom * factor)); else zoom = Math.min(2.2, Math.max(0.5, zoom * factor));
-    void drawScore();
-  };
+  function resize(factor: number): void {
+    if (near) near.zoom = Math.min(3, Math.max(0.5, (near.zoom ?? shownZoom) * factor)); else zoom = Math.min(2.2, Math.max(0.5, zoom * factor));
+  }
+  const zoomBy = (factor: number) => () => { resize(factor); void drawScore(); };
+  /** Changes the size of the music with the wheel. Turns that come while it is being drawn are drawn together afterwards. */
+  let wheeled: { x: number; y: number } | null = null, redrawing = false;
+  async function zoomMusic(factor: number, under: { x: number; y: number }): Promise<void> {
+    resize(factor);
+    wheeled = under;
+    if (redrawing) return;
+    redrawing = true;
+    try { while (wheeled) { const at = wheeled; wheeled = null; await drawScore(false, at); } } finally { redrawing = false; }
+  }
+  // Ctrl with the wheel, and pinching on a touchpad, which arrives in the same way, would enlarge the whole window.
+  // It changes the size of the music or of the original page instead, whichever is under the mouse, and does nothing elsewhere.
+  addEventListener("wheel", (event) => {
+    if (!event.ctrlKey) return;
+    event.preventDefault();
+    const over = event.target as Node, by = event.deltaY;
+    if (!music || !by) return;
+    // One notch of a wheel is about 100, and quick turns can arrive as one. Pinching comes in many small steps.
+    const factor = Math.abs(by) < 50 ? Math.exp(-by / 100) : 1.15 ** Math.min(8, Math.max(-8, -by / 100));
+    if (pageView.contains(over)) zoomPage(pageZoom * factor, event.clientX, event.clientY);
+    else if (sheet.contains(over)) void zoomMusic(factor, { x: event.clientX, y: event.clientY });
+  }, { passive: false, capture: true });
   transport.append(
     h("div", { class: "keys" }, h("button", { "aria-label": "Back to the start", onclick: () => { stopSound(); position = 0; follow(0); sheet.scrollTo({ top: 0 }); } }, icon("start")), playButton),
     h("div", { class: "where" }, clock, slider, total),
@@ -1596,11 +1619,6 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
       canvas.replaceWith(sharp);
     }, () => {}); // the page is still there, only less sharp
   }
-  pageView.addEventListener("wheel", (event) => {
-    if (!event.ctrlKey) return;
-    event.preventDefault();
-    zoomPage(pageZoom * Math.exp(-Math.sign(event.deltaY) * Math.min(100, Math.abs(event.deltaY)) / 500), event.clientX, event.clientY);
-  }, { passive: false });
   // An enlarged page can be dragged with the mouse. A finger scrolls it anyway.
   pageView.addEventListener("pointerdown", (event) => {
     if (event.pointerType !== "mouse" || event.button !== 0 || !leaf.contains(event.target as Node)) return;
