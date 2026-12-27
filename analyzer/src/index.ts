@@ -5,3 +5,7 @@ export type { Edit } from "./corrections.ts";
 export { CHORD_TYPES, NO_CHORD } from "./vocabulary.ts";
 export { BARBERSHOP_VOICES } from "./musicxml.ts";
 export type { VoiceName } from "./musicxml.ts";
+export { firstPitch } from "./first-pitch.ts";
+export type { FirstPitch } from "./first-pitch.ts";
+export { checkVoicing, rangesOf } from "./voicing.ts";
+export type { Finding } from "./voicing.ts";

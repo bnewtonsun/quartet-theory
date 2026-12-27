@@ -1,4 +1,4 @@
-# The contract, version 0.16
+# The contract, version 0.23
 
 These files are all that the subsystems share. `schemas/` gives the exact fields. This page gives the rules a schema cannot hold.
 
@@ -12,7 +12,7 @@ These files are all that the subsystems share. `schemas/` gives the exact fields
 | Song file | vocals | What each singer sings, in the order it is performed, `song.schema.json` |
 | `vocals/tracks/` | vocals | The exported voices, so that the viewer can play them, `tracks.schema.json` |
 
-Version 0.16 makes `share` say how far a whole part is, where it was one pass over it. Version 0.15 lets the synthesizer's plugin sing without its window. Version 0.14 let the app write the synthesizer's project itself, with the voices. Version 0.13 made the learning tracks a step of their own in the vocals service. Version 0.12 added signs and marks to corrections, so `corrections.json` says 0.12, and the slides and the main speed to the song file and the vocal settings. Version 0.11 lets the vocals service say which synthesizer it found, or why the app cannot work with it. Version 0.10 added `verse` to corrections. Version 0.9 added the vocals service at the end of this page. The other files have not changed since and say 0.8 or less.
+Version 0.23 lets the vocals service say where the notes of a song are in a learning track. No file changes. Version 0.22 lets an assistant such as the Claude app work on songs: `through` in corrections, rewritten versions, and the assistant service at the end of this page. Version 0.21 says how far each singer is (`shares`), since the plugin can sing several parts at the same time. Version 0.20 lets the voices be more than the installed ones, since the synthesizer's own list names all that a person has. Version 0.19 let the vocals service say how many voices are installed, and which ones it leaves out. Version 0.18 added the library of learning tracks to the vocals service. Version 0.17 makes `share` an estimate from the time that earlier parts took. Version 0.16 made `share` say how far a whole part is, where it was one pass over it. Version 0.15 lets the synthesizer's plugin sing without its window. Version 0.14 let the app write the synthesizer's project itself, with the voices. Version 0.13 made the learning tracks a step of their own in the vocals service. Version 0.12 added signs and marks to corrections, so `corrections.json` says 0.12, and the slides and the main speed to the song file and the vocal settings. Version 0.11 lets the vocals service say which synthesizer it found, or why the app cannot work with it. Version 0.10 added `verse` to corrections. Version 0.9 added the vocals service at the end of this page. The other files have not changed since and say 0.8 or less.
 
 Each JSON file except the vocal settings names the score it describes by its SHA-256.
 
@@ -47,7 +47,7 @@ A tie holds only while the singer's next note has the same sound and follows wit
 
 ### Verses
 
-A score holds the words of each verse as a MusicXML `lyric` with that verse's `number`. Everything that sings or shows the words of a performance chooses them in the same way: the first time a measure is sung takes verse 1, the second time verse 2, and so on. Where a singer has no words of that verse in the measure, as in a refrain, the lowest verse there is sung again. A note without a syllable in the chosen verse goes on with the one before. The words of a person's decision count for one verse only.
+A score holds the words of each verse as a MusicXML `lyric` with that verse's `number`. Everything that sings or shows the words of a performance chooses them in the same way: the first time a measure is sung takes verse 1, the second time verse 2, and so on. Where a singer has no words of that verse in the measure, as in a refrain, the lowest verse there is sung again. A note without a syllable in the chosen verse goes on with the one before. When the song is sung, such a note may instead take a word that is printed for another singer. A syllable that is only `_` rules that out: the note holds the syllable before it, and nobody borrows the `_`. The words of a person's decision count for one verse only.
 
 ### Order, tempo and loudness
 
@@ -73,6 +73,10 @@ What the page prints about these stays in `score.musicxml` in MusicXML's own way
 - Loudness is in decibels compared with `mf`, and adds to the balance of the chord. A mark at one staff counts for all singers, unless the other staff has a mark of its own in that measure.
 - A hairpin is two marks, `crescendo hairpin` or `diminuendo hairpin` and `hairpin ends`, written as `<wedge>`. The loudness changes from one to the other and then stays, or goes to the level that is printed within one quarter note after the end. It never leaves the range from `ppp` to `fff`.
 - An accent adds to one note. `staccato` shortens its sound and not its place.
+
+### Edits through an assistant
+
+A person can ask an assistant, such as Claude, to change the open song. Such an edit is the person's decision and not a proposal of an AI, so it counts like any other edit by the person, and a later check can't override it. It says `"by": {"kind": "person", "through": "Claude"}`, `reason` says what the person asked for, and all edits of one request share a `group`, so that they are undone together. An assistant that looks for mistakes by itself, as the check does, is an AI and never uses `through`. The app writes the version 0.22 only when a project holds such an edit, and 0.12 otherwise.
 
 ### Proposals, answers and groups
 
@@ -169,7 +173,7 @@ The app hands a PDF to the reader over HTTP, at the same address the app came fr
 | `GET /api/reader/jobs/<id>/score.musicxml` and `/reading.json` | 200 once the job is `done`, 404 before |
 | `DELETE /api/reader/jobs/<id>` | 204. Stops the reading, and removes the upload and the results |
 
-- A refused request answers with 403, 404, 413, 415 or 503 and `{"problem": {"code", "message"}}`. The message is a plain sentence that the app can show.
+- A refused request answers with 403, 404, 413, 415 or 503 and `{"problem": {"code", "message"}}`. The message is a plain sentence that the app can show. When one measure of the song is the reason, `measureId` names it, and `cause` is `lengths` when its notes don't add up, or `app` when the notes are hardly to blame.
 - A file that turns out to be damaged, locked or without music ends as a `failed` job with the same kind of `problem`.
 - The service removes a job that nobody has asked about for a day.
 - On a person's own computer the service listens on `127.0.0.1` only, and refuses any request whose `Host` or `Origin` is not its own address. Otherwise any website the person visits could use it.
@@ -181,14 +185,14 @@ The app hands a song to the voice synthesizer and gets the sung tracks back over
 
 | Request | Answer |
 | --- | --- |
-| `GET /api/vocals?title=<title>` | 200 and `vocals-service.schema.json`, with the song that is being sung now, and with the learning tracks of a song with that title. The app asks again every second while they are being made. `title` can be left out. 503 and a problem with the code `unavailable` when the service belongs to this copy of the app but could not start. The app then shows the message |
+| `GET /api/vocals?title=<title>&song=<song>` | 200 and `vocals-service.schema.json`, with the song that is being sung now, and with the learning tracks of a song with that title that the app made. `song` is the SHA-256 of `score.musicxml` in the project, which corrections do not change. The app asks again every second while they are being made. `title` can be left out. 503 and a problem with the code `unavailable` when the service belongs to this copy of the app but could not start. The app then shows the message |
 | `POST /api/vocals/set-up` | 200 and the same. Makes the folders, and puts the newest script into the synthesizer's scripts folder |
 | `POST /api/vocals/handoffs?title=<title>` with a saved project as the body | 201 and `handoff.schema.json`. Builds the song file and puts it where the script looks. |
-| `POST /api/vocals/learning?title=<title>&artist=<artist>&collection=<name>` with a saved project that has `vocals/tracks/` as the body | 202 and `learning` as in `vocals-service.schema.json`. Makes the learning tracks from the singing in the project. `artist` and `collection` go into their tags. 422 when a singer is missing, and 409 while those of a song are being made |
+| `POST /api/vocals/learning?title=<title>&artist=<artist>&collection=<name>` with a saved project that has `vocals/tracks/` as the body | 202 and `learning` as in `vocals-service.schema.json`. Makes the learning tracks from the singing in the project. `artist` and `collection` go into their tags. The project can also hold `vocals/pitch-pipe.mp3`, a recording of the key note, only for this request. Every track then begins with it. 422 when a singer is missing, and 409 while those of a song are being made |
 | `POST /api/vocals/voices` with JSON such as `{"T": "Kevin 2"}` as the body | 200 and `vocals-service.schema.json`. Chooses the voice of some singers, for this song and the next ones. 422 when a voice is not among `known` |
 | `POST /api/vocals/voices/project` with a project of the synthesizer as the body | 200 and the same. Learns the voices that its tracks use. 422 when there are none |
 | `GET /api/vocals/handoffs/<id>` | 200 and the handoff. The app asks every second or two |
-| `POST /api/vocals/handoffs/<id>/sing` | 202 and the handoff with `singing`. The synthesizer's plugin sings all parts by itself, with the chosen voices, and the recordings go into the export folder. 409 while it sings, and 422 when a singer has no voice or there is no plugin |
+| `POST /api/vocals/handoffs/<id>/sing` | 202 and the handoff with `singing`. The song file is built again first, since it can come from an older version of the app. The synthesizer's plugin sings all parts by itself, with the chosen voices, and the recordings go into the export folder. 409 while it sings, and 422 when a singer has no voice or there is no plugin |
 | `POST /api/vocals/handoffs/<id>/stop` | 200 and the handoff. Ends the plugin's singing |
 | `POST /api/vocals/handoffs/<id>/recordings?fileName=<name>` with an audio file as the body | 204. For an export that the person saved elsewhere |
 | `GET /api/vocals/handoffs/<id>/tracks` and `/tracks/<name>` | The names of the files for `vocals/tracks/` in the project, and each file. 404 before `revision` is 1 |
@@ -200,3 +204,59 @@ The app hands a song to the voice synthesizer and gets the sung tracks back over
 - It goes on watching afterwards, so exporting one singer again is enough after a change in the synthesizer. `revision` then goes up.
 - The app adds the tracks to the open project, and the person saves it. The service never writes into the person's own project files.
 - The rules for `127.0.0.1`, `Host`, `Origin`, refusals and plain request bodies are those of the reader service.
+
+### Learning tracks
+
+The same service finds the learning tracks of a song, whether the app made them or not. This part needs no synthesizer. In all requests, `title` and `song` name the open song as above.
+
+| Request | Answer |
+| --- | --- |
+| `GET /api/vocals/library?title=<title>&song=<song>` | 200 and `library.schema.json`: the folders, and what is in them for this song |
+| `POST /api/vocals/library/folders` with `{"folder": <path>}`, `{"also": [<path>, ...]}` or both as the body | 200 and the same. Sets where new tracks go, which makes that folder, and the other folders to look in. 422 when a folder can't be used |
+| `GET /api/vocals/library/folders?path=<path>` | 200 with `path`, its `parent`, the `folders` in it, and `places` to start from, so that the app can offer a choice. Each has a `name` and a `path`. 422 when it can't be opened |
+| `POST /api/vocals/library/sets/<id>/yes` or `/no` | 200 and the first answer. The person says that these tracks belong to the song, or don't |
+| `POST /api/vocals/library/tracks?title=<title>&song=<song>&fileName=<name>` with a sound file as the body | 204. Copies it into the song's folder. 422 when it is not a sound file |
+| `GET /api/vocals/library/files/<id>` | 200 and the sound of a track |
+| `POST /api/vocals/library/files/<id>/timing` with `{"notes": [{"voice": "T", "midi": 65, "start": 0, "length": 0.75}, ...]}` as the body, in seconds | 200 with `{"follows": true, "points": [[<second in the song>, <second in the track>], ...]}`. In between, time runs evenly. `follows` is false, without points, when these notes are not heard in the track |
+| `POST /api/vocals/open/tracks?set=<id>` | 204. Opens the folder of a set on the person's computer |
+
+- Each track that the app makes holds `song` in its tags, as an ID3 `TXXX` field with the name `QUARTET_THEORY_SONG`. It is found by that under any name and in any of the folders.
+- Any other track is found by its title, in the name of the file, in its tags, or in the name of the folder. Capitals, accents, punctuation and a "The" at the start don't count. The words "Tenor", "Lead", "Bari", "Bass", "Solo", "Left", "Predominant", "Missing" and the like, before or after the title, say what the track is.
+- The app asks when a title is only alike, or when the tags name another song with the same title. The answer is kept and comes before everything else.
+- When new tracks get another folder, the old one is still looked in as long as it holds tracks. The service never moves, renames or deletes a track. It replaces only those that it made for the same song before.
+- Two songs with the same title get folders of their own.
+- The timing comes from listening for the notes, so it works for any track, also one with a pitch pipe before the song, in another tempo or in another key. The answer can take a few seconds. The app plays the track meanwhile.
+
+## Assistant service
+
+An assistant such as the Claude app reads and changes the open song through the same address. It is optional, and `GET /api/app` says `"assistant": true` when it is there. The page does the work, because it holds the song and its unsaved corrections. The service only passes requests on. `assistant-tools.json` describes the tools, their arguments and what an assistant should know, in the form of the Model Context Protocol.
+
+| Request | Answer |
+| --- | --- |
+| `GET /api/assistant/tools` | 200 and `assistant-tools.json` |
+| `GET /api/assistant/claude` | 200 and `{"claude"}`: `installed` when the Claude app is on this PC, `missing`, or `unknown` |
+| `GET /api/assistant/plugin` | 200 and the plugin for the Claude app, a ZIP file made for this copy of the app |
+| `GET /api/assistant/folder?path=<folder>` | For the page: 200 with `path`, `folders`, and `files` with `name` and, where sheet music has a song file of the same name beside it, `song`. Without a path, or with one that doesn't begin at a drive, it starts at the person's own folder. Only music, song files and folders are named |
+| `GET /api/assistant/file?path=<file>` | For the page: 200 and a PDF, picture, MusicXML or song file, with `X-Folder`, `X-Name` and `X-Sha256`. 422 for any other file |
+| `POST /api/assistant/file?folder=<folder>&name=<name>&replaces=<SHA-256>` with a song file | For the page: 200 with `path`, `folder`, `name` and `sha256`. A file of that name is replaced only when it still has the SHA-256 in `replaces`. Otherwise the new one gets a number |
+| `POST /api/assistant/requests` with `{"tool", "arguments"}` | 200 and the page's answer: `text`, `pictures` as data URLs, and `failed` when the tool could not do it, with the reason in `text`. 503 when no page is open, and 504 when the page took too long |
+| `GET /api/assistant/requests?page=<name>` | For the page: 200 with `id`, `tool` and `arguments`, or 204 when nobody asked for a while, and the page asks again. 410 when a newer page answers now |
+| `POST /api/assistant/requests/<id>` with the answer | 204, or 404 when nobody waits for it any more |
+
+- All changes of one request are made, or none. The page checks them against the score first: every measure that was full stays full, no singer has two notes at once, and no earlier correction stops fitting.
+- `change_song`, `confirm_notes`, `rewrite_song` and `undo_change` name the song that the assistant has read, so that a request never changes another one that was opened meanwhile.
+- An assistant can undo only what was changed through one.
+- What stays doubtful is listed as doubtful. `confirm_notes` settles a doubt only after `show_page` has shown that measure of the open song. It is recorded as an AI's answer, `"by": {"kind": "ai"}`, so a person can change it, and it never settles a measure that doesn't add up.
+- Reading, singing and making learning tracks take minutes. Such a tool answers within 40 seconds, and `wait_for_app` goes on waiting.
+- Files are read and written only on drives of this PC, never through a network path. No file is deleted, and only a song file is ever written.
+- A song with unsaved changes is never replaced by another one unless the request says so.
+- A request that no page has taken in time is dropped and never carried out later.
+- The rules for `127.0.0.1`, `Host`, `Origin` and refusals are those of the reader service.
+
+### Rewritten versions
+
+`rewrite_song` goes beyond corrections: another key, new notes, more or fewer measures. It never touches the song it starts from. It makes a new song from the corrected score, with a new `score.musicxml`, so its corrections start empty apart from names of chords and keys that still fit.
+
+- Notes that were not rewritten keep their id. The song has no original page. Its `reading.json` names every sung note, without places on a page, and says again which of them were doubtful in the first song.
+- `assistant/version.json` in the song file tells how it was made: `name`, `madeFrom` (the `title`, `scoreSha256` and number of `doubtful` places of the first song, and the `ranges` of its singers) and `changes`, each with a `reason` and its `steps` in words. Other programs can leave it out.
+- `barbershop-guide.json` holds what an assistant should know about barbershop before it rewrites anything. The analyzer then lists notes out of range, crossed parts and incomplete chords.

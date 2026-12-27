@@ -10,6 +10,12 @@
     <RootNamespace>Barbershop</RootNamespace>
     <AssemblyTitle>Quartet Theory</AssemblyTitle>
     <Product>Quartet Theory</Product>
+    <!-- The program's own version, not the app's: the one in which src/ last changed. As long as it stays, every build gives the same file,
+         byte for byte, so that what a virus scanner's makers approved stays approved. Barbershop.sha256 notices a change. -->
+    <Version>0.13.0</Version>
+    <FileVersion>0.13.0.0</FileVersion>
+    <InformationalVersion>0.13+32bbc0bc5ef3499551fbb87f20e9f00f7ad2c203</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Company>Quartet Theory</Company>
     <ApplicationIcon>barbershop.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>

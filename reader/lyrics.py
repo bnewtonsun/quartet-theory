@@ -146,6 +146,9 @@ def shared_words(group):
     return out
 
 
+FIT = 4  # how much standing at the notes counts against the distance from the staff, when words stand between two systems
+
+
 def match(tokens, notes, reach):
     """Pair syllables with notes in order, at the smallest total distance. Returns {token index: note index}"""
     INF = 1e9
@@ -264,6 +267,36 @@ def missed(tokens, notes, reach, image, recognize):
     return out
 
 
+def between_systems(words, pairs, notes, held, height):
+    """Words between two systems belong to the bass above or to the tenor below. Mostly the nearer staff is right. But notes that need many ledger
+    lines push the tenor's words up, so whose notes the words stand at counts more. `held` are notes that a tie leads to: a word at one of them
+    may still belong there, because the tie can be misread. Returns {id of a word: "B" or "T"} where the nearer staff is wrong."""
+    out = {}
+    for (top, low), (after, last) in zip(pairs, pairs[1:]):
+        t0, t1 = edges(top, top[len(top) // 2][0])
+        size, left = t1 - t0, min(p[0] for p in low)
+        under, over = (lambda w: (w.yc - edges(low, w.xc)[1]) / size), (lambda w: (edges(after, w.xc)[0] - w.yc) / size)
+        there = [w for w in words if w.x1 > left and .15 < under(w) < 2.8 and .15 < over(w) < 2.8]
+        at = lambda found, v: sorted((x for x in found if in_system(x, *{"B": (top, low), "T": (after, last)}[v], size)), key=lambda x: x[0])
+        near = {v: at(notes.get(v, []), v) for v in "BT"}
+        every = {v: at(notes.get(v, []) + held.get(v, []), v) for v in "BT"}
+        if not near["B"] or not near["T"]: continue
+        for row in rows(there, height):
+            groups = []
+            for w in sorted(row, key=lambda w: w.x0):
+                if not groups or w.x0 - groups[-1][-1].x1 > 4 * size: groups.append([])
+                groups[-1].append(w)
+            for group in groups:
+                real = syllables(group)
+                if not real: continue
+                down, up = median(map(under, group)), median(map(over, group))
+                nearer, other = "TB" if down > up else "BT"
+                better = match(real, every[nearer], size * .9)[1] - match(real, near[other], size * .9)[1]
+                # one short word is often a little beside its own note, so it needs a clear difference
+                if FIT * better > abs(up - down) and better * min(len(real), 4) > .5: out.update((id(w), other) for w in group)
+    return out
+
+
 def attach(words, staves, bars, page, state, image=None, recognize=None):
     """Give lyrics to the notes of one page. Returns the words that were not lyrics.
 
@@ -274,15 +307,16 @@ def attach(words, staves, bars, page, state, image=None, recognize=None):
     gray = None if image is None else cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image
     used = set()
     pairs = list(zip(staves[::2], staves[1::2]))
-    notes, tied = {}, {}
+    notes, held, tied = {}, {}, {}
     for bar in bars:
         for v in "TLRB":
             for n in bar.line(v):
-                if n.pitch and n.x is not None and not tied.get(v): notes.setdefault(v, []).append((n.x, n.y, n))
+                if n.pitch and n.x is not None: (held if tied.get(v) else notes).setdefault(v, []).append((n.x, n.y, n))
                 tied[v] = bool(n.pitch) and n.tie
     speck = specks(words)
     lyr = [w for w in words if is_lyric(w) and id(w) not in speck]
     digits = [w for w in words if NUMBER.fullmatch(w.text)]
+    moved = between_systems(lyr, pairs, notes, held, median([w.y1 - w.y0 for w in lyr])) if lyr else {}
     for k, (top, low) in enumerate(pairs):
         t0, t1 = edges(top, top[len(top) // 2][0])
         size = t1 - t0
@@ -299,9 +333,16 @@ def attach(words, staves, bars, page, state, image=None, recognize=None):
             a0, a1 = edges(top, w.xc)
             b0, b1 = edges(low, w.xc)
             if a1 + .1 * size < w.yc < b0 - .1 * size: line["mid"].append(w)
+            elif id(w) in moved:
+                if moved[id(w)] == "T" and 0 < a0 - w.yc < 2.8 * size: line["T"].append(w)
+                elif moved[id(w)] == "B" and 0 < w.yc - b1 < 2.8 * size: line["B"].append(w)
             elif max(above_limit + (0 if not k else (a0 - above_limit) * .5), a0 - 2.8 * size) < w.yc < a0 - .15 * size: (line if w.yc > a0 - 1.9 * size else far)["T"].append(w)
             elif b1 + .15 * size < w.yc < min(b1 + (below_limit - b1) * .5 if k + 1 < len(pairs) else below_limit, b1 + 2.8 * size): (line if w.yc < b1 + 1.9 * size else far)["B"].append(w)
         height = median([w.y1 - w.y0 for w in lyr]) if lyr else size
+        for place, ws in far.items():  # a row that begins or goes on a little further away is still one row
+            level = {id(w) for row in rows(line[place] + ws, height) if any(o is w for o in row for w in line[place]) for w in row}
+            line[place] += [w for w in ws if id(w) in level]
+            far[place] = [w for w in ws if id(w) not in level]
         if state.get("verses", 1) > 1:
             for place, ws in far.items(): line[place] += [w for w in ws if any(abs(w.yc - o.yc) < 1.6 * height and w.x0 - 4 * height < o.xc < w.x1 + 4 * height for o in line[place])]
         for place, ws in line.items():

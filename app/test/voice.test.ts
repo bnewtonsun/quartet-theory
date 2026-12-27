@@ -11,7 +11,7 @@ import { explanationOf, speakable } from "../../viewer/src/speech.ts";
 
 const at = (path: string): URL => new URL(path, import.meta.url);
 const index = JSON.parse(readFileSync(at("../../viewer/assets/voice/index.json"), "utf8")) as VoiceIndex;
-const example = unzipSync(readFileSync(at("../public/examples/aura-lee.barbershop")));
+const example = unzipSync(readFileSync(at("./aura-lee.barbershop")));
 const xml = strFromU8(example["score.musicxml"]);
 const voices: VoiceName[] = (JSON.parse(strFromU8(example["reading.json"])) as Reading).voices;
 const nameOf = (id: string): string => voices.find((v) => v.id === id)?.name ?? id;

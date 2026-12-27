@@ -5,6 +5,7 @@ import wave
 import numpy as np
 import pytest
 
+from library import read_tags
 from learning_tracks import PARTS, RATE, ffmpeg, make_tracks, spread
 
 TONES = {"Tenor": 900, "Lead": 600, "Baritone": 400, "Bass": 200}
@@ -104,6 +105,26 @@ def test_plain_guide_tones_are_refused(tmp_path):
     assert not (tmp_path / "out").exists()
 
 
+def test_every_track_begins_with_the_pitch_pipe(tmp_path):
+    files, pipe = {}, tmp_path / "pipe.wav"
+    for part, hertz in TONES.items():
+        files[part] = tmp_path / f"{part}.wav"
+        late = 0.5 + (part != "Bass")  # the bass comes in first, a second before the others
+        with wave.open(str(files[part]), "wb") as f:
+            f.setparams((1, 2, RATE, 0, "NONE", ""))
+            f.writeframes((np.concatenate([np.zeros(int(late * RATE)), 0.3 * np.sin(2 * np.pi * hertz * np.arange(int((4 - late) * RATE)) / RATE)]) * 32767).astype("<i2").tobytes())
+    write_tone(pipe, 500, seconds=5)
+    tracks = {p.stem.split(" - ")[1]: np.frombuffer(ffmpeg("-i", p, "-f", "f32le", "-"), np.float32).reshape(-1, 2) for p in make_tracks("x", files, tmp_path / "out", need_voices=False, pipe=pipe)}
+    assert len(tracks) == 17
+    for name, sound in tracks.items():
+        blown, quiet, song = (sound[int(a * RATE):int(b * RATE)] for a, b in ((.5, 2), (2.6, 4.4), (5.7, 6.7)))
+        tone = np.abs(np.fft.rfft(blown, axis=0))
+        assert (tone.argmax(axis=0) == 750).all() and np.allclose(np.sqrt((blown**2).mean(0)), 0.1, atol=.01), name  # 500 Hz, centered, equally loud
+        assert np.abs(quiet).max() < .01 and np.abs(song).max() > .1, name
+        bass_first = np.abs(sound[int(4.6 * RATE):int(5.3 * RATE)]).max() > .05
+        assert bass_first == (name not in ("Tenor-Solo", "Lead-Solo", "Bari-Solo", "No-Bass")), name
+
+
 def test_parts_are_lined_up_by_where_the_song_starts(tmp_path):
     files, starts = {}, {}
     for i, (part, hertz) in enumerate(TONES.items()):
@@ -118,3 +139,9 @@ def test_parts_are_lined_up_by_where_the_song_starts(tmp_path):
     assert counts == list(range(1, 18))
     middle = np.abs(np.fft.rfft(sound[int(3.2 * RATE):int(3.8 * RATE)]))
     assert all(middle[round(hertz * .6)] > 100 for hertz in TONES.values()) and np.abs(sound[: int(2.9 * RATE)]).max() < .01
+
+
+def test_every_track_says_which_song_it_belongs_to(tmp_path):
+    files = {part: tmp_path / f"{part}.wav" for part in PARTS}
+    for part, hertz in TONES.items(): write_tone(files[part], hertz, seconds=1)
+    assert all(read_tags(p) == dict(title=p.stem, song="f" * 64) for p in make_tracks("Test", files, tmp_path / "out", need_voices=False, song="f" * 64))

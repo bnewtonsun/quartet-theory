@@ -27,7 +27,7 @@ def pack(folder, target):
             return len(entry.FileHeader())
         for name in names:
             data = (folder / name).read_bytes()
-            inside = urllib.parse.quote(name, safe="/!$&'()+,;=@-._~")
+            inside = urllib.parse.quote(name, safe="/!$&'(),;=@-._~")  # with + as %2B, or makeappx rejects the package
             header = add(inside, data)
             sums = "".join(f'<Block Hash="{base64.b64encode(hashlib.sha256(data[i:i + BLOCK]).digest()).decode()}"/>' for i in range(0, len(data), BLOCK))
             blocks.append(f'<File Name={quoteattr(name.replace("/", chr(92)))} Size="{len(data)}" LfhSize="{header}">{sums}</File>')

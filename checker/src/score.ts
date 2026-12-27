@@ -44,7 +44,7 @@ export interface Score {
 }
 
 type Node = Record<string, unknown>;
-const parser = new XMLParser({ preserveOrder: true, ignoreAttributes: false, attributeNamePrefix: "", parseTagValue: false, parseAttributeValue: false, trimValues: false });
+const parser = new XMLParser({ preserveOrder: true, ignoreAttributes: false, attributeNamePrefix: "", parseTagValue: false, parseAttributeValue: false, trimValues: false, htmlEntities: true });
 const tag = (n: Node): string => Object.keys(n).find((k) => k !== ":@") ?? "";
 const kids = (n: Node | undefined, name?: string): Node[] => {
   const all = n ? n[tag(n)] : [];
@@ -151,7 +151,7 @@ const placeOf = (e: Pick<Edit, "field" | "at">): string => `${e.at?.measureId}/$
 /** The score while corrections are followed, by the same rules as contract/edits.py. */
 export class Corrected {
   readonly notes: Map<string, Note>;
-  private readonly measures: string[];
+  readonly measures: string[];
   /** The signs and marks of each measure. */
   readonly signs: Map<string, Signs>;
   /** What a person has decided, as `note/field`. */
@@ -181,6 +181,25 @@ export class Corrected {
   /** What one singer sings in a measure, in order. */
   line(measure: string, singer: string): Note[] {
     return [...this.notes.values()].filter((n) => n.measure === measure && n.singer === singer && n.pitch).sort((a, b) => a.start - b.start);
+  }
+
+  /**
+   * How the lengths of a singer's notes and rests fail to fill the measure, or null when they do. Something in such a line is misread.
+   * `long`: the notes go on past the end. `short`: part of the measure holds neither a note nor a rest.
+   */
+  misfit({ id, full }: Measure, singer: string): { kind: "long" | "short"; ticks: number; full: number } | null {
+    const all = [...this.notes.values()].filter((n) => n.measure === id), mine = all.filter((n) => n.singer === singer);
+    if (full === null) { // a pickup is as long as the other singers agree
+      const others = new Set([...new Set(all.map((n) => n.singer))].filter((s) => s !== singer).map((s) => Math.max(...all.filter((n) => n.singer === s).map(end))));
+      if (others.size !== 1) return null;
+      [full] = others;
+    }
+    const sung = Math.max(0, ...mine.filter((n) => n.pitch).map(end));
+    if (sung > full) return { kind: "long", ticks: sung, full };
+    let filled = 0, empty = 0;
+    for (const n of mine.sort((a, b) => a.start - b.start)) { empty += Math.max(0, n.start - filled); filled = Math.max(filled, end(n)); }
+    empty += Math.max(0, full - filled);
+    return mine.length && empty ? { kind: "short", ticks: full - empty, full } : null;
   }
 
   /** The rest that fills exactly this place, if there is one. */

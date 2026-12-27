@@ -38,3 +38,10 @@ test("a project without tracks has none, and mismatched files are refused", asyn
   assert.equal(await openTracks({}), null);
   await assert.rejects(openTracks({ ...files(), "vocals/tracks/song.json": read("vocals/settings.json") }), /do not belong together/);
 });
+
+test("the sung words are known by note, without the notes that only hold one", async () => {
+  const { words } = (await openTracks(files()))!, all = JSON.parse(new TextDecoder().decode(files()["vocals/tracks/song.json"])).parts.flatMap((p: { notes: unknown[] }) => p.notes) as { noteIds: string[]; word?: string; extends?: true }[];
+  const first = all.find((n) => n.word && !n.extends)!, held = all.find((n) => n.extends);
+  assert.ok(words[first.noteIds[0]].split("/").includes(first.word!));
+  if (held && !all.some((n) => !n.extends && n.noteIds[0] === held.noteIds[0])) assert.equal(words[held.noteIds[0]], undefined);
+});

@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from build_song import build
-from pronounce import syllables
+from pronounce import look_up, syllables, work_out
 
 CONTRACT = Path(__file__).resolve().parent.parent / "contract"
 LINES = {"T": ("P1", 1), "L": ("P1", 2), "R": ("P2", 1), "B": ("P2", 2)}
@@ -16,7 +16,7 @@ PITCH = {"T": "E4", "L": "C4", "R": "G3", "B": "C3"}
 
 def measure_xml(measure, voice, number, bar, counter):
     """'2:all 1 1:day/end/fermata' is a half note with a word, a quarter without one, and one with extra marks. 'r1' is a rest.
-    '1:day|night' has a word for each of two verses."""
+    '1:day|night' has a word for each of two verses, and '1:in|ti-' the beginning of a word in the second."""
     out = ""
     for token in bar.split():
         length, *rest = token.split("/")[0].split(":")
@@ -24,10 +24,10 @@ def measure_xml(measure, voice, number, bar, counter):
         counter[voice] = counter.get(voice, 0) + 1
         p = "F4" if "high" in extra else PITCH[voice]
         lyric = f"<lyric><syllabic>{next((x for x in extra if x in ('begin', 'middle', 'end')), 'single')}</syllabic><text>{rest[0].split("|")[0]}</text></lyric>" if rest else ""
-        lyric += "".join(f'<lyric number="{k}"><text>{word}</text></lyric>' for k, word in enumerate(rest[0].split("|")[1:], 2)) if rest else ""
+        lyric += "".join(f'<lyric number="{k}"><syllabic>{"begin" if word.endswith("-") else "single"}</syllabic><text>{word.strip("-")}</text></lyric>' for k, word in enumerate(rest[0].split("|")[1:], 2)) if rest else ""
         marks = "".join({"fermata": "<notations><fermata/></notations>", "breath": "<notations><articulations><breath-mark/></articulations></notations>",
                          "accent": "<notations><articulations><accent/></articulations></notations>", "staccato": "<notations><articulations><staccato/></articulations></notations>",
-                         "slide": '<notations><slide type="start"/></notations>'}.get(x, "") for x in extra)
+                         "slide": '<notations><slide type="start"/></notations>', "slur": '<notations><slur type="start"/></notations>', "unslur": '<notations><slur type="stop"/></notations>'}.get(x, "") for x in extra)
         body = "<rest/>" if length[0] == "r" else f"<pitch><step>{p[0]}</step><octave>{p[1]}</octave></pitch>"
         out += (f'<note id="n{counter[voice]}{voice}">{body}<duration>{length.strip("r")}</duration>' + '<tie type="start"/>' * ("tie" in extra)
                 + f"<voice>{number}</voice>{marks}{lyric}</note>")
@@ -38,31 +38,37 @@ def measure_xml(measure, voice, number, bar, counter):
     return out
 
 
+def write_project(folder, bars, settings=None, signs={}, unit=1):
+    """An unpacked project. `bars` is {voice: [measure, ...]}, with lengths in parts of a quarter note, `unit` of them to one."""
+    parts, counter = "", {}
+    for part in ("P1", "P2"):
+        body = ""
+        for i in range(len(bars["L"])):
+            start, stop = signs.get(i + 1, ("", ""))
+            body += f'<measure number="{i + 1}" id="m{i + 1}">' + (f"<attributes><divisions>{unit}</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>" if i == 0 else "")
+            first, second = (v for v, (p, _) in LINES.items() if p == part)
+            back = sum(int(t.split("/")[0].split(":")[0].strip("r")) for t in bars[first][i].split())
+            body += start + f"<backup><duration>{back}</duration></backup>".join(measure_xml(i, v, LINES[v][1], bars[v][i], counter) for v in (first, second)) + stop + "</measure>"
+        parts += f'<part id="{part}">{body}</part>'
+    xml = '<score-partwise><part-list><score-part id="P1"/><score-part id="P2"/></part-list>' + parts + "</score-partwise>"
+    shutil.rmtree(folder, ignore_errors=True)
+    (folder / "corrected").mkdir(parents=True)
+    (folder / "vocals").mkdir()
+    sha = dict(contractVersion="0.7", scoreSha256=hashlib.sha256(xml.encode()).hexdigest())
+    for f in (folder, folder / "corrected"): (f / "score.musicxml").write_text(xml)
+    (folder / "corrections.json").write_text(json.dumps({**sha, "edits": []}))
+    (folder / "corrected/analysis.json").write_text(json.dumps({**sha, "analyzer": dict(name="none", version="0"), "chords": [], "progressions": [], "suspectNotes": [],
+        "keys": [dict(measureId="m1", offset="0", tonic="C", mode="major", confidence=1, matchesPrinted=True, fifthsFromC=0)]}))
+    if settings is not None: (folder / "vocals/settings.json").write_text(json.dumps({"contractVersion": "0.7", **settings}))
+
+
 @pytest.fixture
 def song(tmp_path):
-    def make(bars, settings=None, signs={}):
+    def make(bars, settings=None, signs={}, unit=1):
         """`bars` is {voice: [measure, ...]}. A voice that is left out sings the rhythm of the lead without printed words."""
         bars = {v: bars.get(v) or [" ".join(t.split(":")[0].split("/")[0] for t in b.split()) for b in bars["L"]] for v in LINES}
-        parts, counter = "", {}
-        for part in ("P1", "P2"):
-            body = ""
-            for i in range(len(bars["L"])):
-                start, stop = signs.get(i + 1, ("", ""))
-                body += f'<measure number="{i + 1}" id="m{i + 1}">' + ("<attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>" if i == 0 else "")
-                body += start + "<backup><duration>4</duration></backup>".join(
-                    measure_xml(i, v, n, bars[v][i], counter) for v, (p, n) in LINES.items() if p == part) + stop + "</measure>"
-            parts += f'<part id="{part}">{body}</part>'
-        xml = '<score-partwise><part-list><score-part id="P1"/><score-part id="P2"/></part-list>' + parts + "</score-partwise>"
         folder = tmp_path / "project"
-        shutil.rmtree(folder, ignore_errors=True)
-        (folder / "corrected").mkdir(parents=True)
-        (folder / "vocals").mkdir()
-        sha = dict(contractVersion="0.7", scoreSha256=hashlib.sha256(xml.encode()).hexdigest())
-        for f in (folder, folder / "corrected"): (f / "score.musicxml").write_text(xml)
-        (folder / "corrections.json").write_text(json.dumps({**sha, "edits": []}))
-        (folder / "corrected/analysis.json").write_text(json.dumps({**sha, "analyzer": dict(name="none", version="0"), "chords": [], "progressions": [], "suspectNotes": [],
-            "keys": [dict(measureId="m1", offset="0", tonic="C", mode="major", confidence=1, matchesPrinted=True, fifthsFromC=0)]}))
-        if settings is not None: (folder / "vocals/settings.json").write_text(json.dumps({"contractVersion": "0.7", **settings}))
+        write_project(folder, bars, settings, signs, unit)
         problems, report = build(folder, tmp_path / "song.json")
         assert problems == []
         data = json.loads((tmp_path / "song.json").read_text())
@@ -85,7 +91,7 @@ def test_the_sample_project_gives_the_sample_song(tmp_path):
 
 
 def test_a_whole_song_from_the_app(tmp_path):
-    example = CONTRACT.parent / "app/public/examples/aura-lee.barbershop"
+    example = CONTRACT.parent / "app/test/aura-lee.barbershop"
     assert build(example, tmp_path / "song.json")[0] == []
     assert len(json.loads((tmp_path / "song.json").read_text())["parts"]) == 4
 
@@ -139,7 +145,16 @@ def test_short_notes_keep_most_of_their_time_for_the_vowel(song):
     data, parts, _ = song({"L": ["1:streets 1:strength 1:streets 1:strength"]}, dict(tempo=[dict(at=dict(measureId="m1", offset="0"), bpm=200)]))
     for a, b in zip(parts["L"], parts["L"][1:]):
         after = [p["start"] for p in a["phonemes"] if p["start"] > 0]
-        assert min(after) >= .3 * .39 and max(after) < .3 + b["phonemes"][0]["start"]
+        assert min(after) >= .3 * .349 and max(after) < .3 + b["phonemes"][0]["start"]
+
+
+def test_first_consonants_can_be_heard_after_a_short_note(song):
+    """They come before the beat, in the time of the note before, so a short note there must not squeeze them. The vowel stays on the beat."""
+    tempo = lambda bpm: dict(tempo=[dict(at=dict(measureId="m1", offset="0"), bpm=bpm)])
+    lead = lambda bpm, before: [p["start"] for p in song({"L": [f"1:{before} 3:stray"]}, tempo(bpm))[1]["L"][1]["phonemes"]][:4]
+    assert lead(150, "the") == pytest.approx([-.18, -.09, -.05, 0]), "their full length, .18 seconds"
+    assert -lead(180, "the")[0] >= .16 and -lead(180, "left")[0] >= .13
+    assert -lead(340, "the")[0] >= .6 * .179, "at least .6 of it, even after a very short note"
 
 
 def test_a_fermata_and_a_change_of_tempo(song):
@@ -156,6 +171,35 @@ def test_a_breath_is_taken_together_and_can_be_moved(song):
     at = lambda m, o: {"at": dict(measureId=m, offset=o)}
     _, parts, _ = song(bars, dict(adjustments=[dict(where=at("m1", "0"), phraseEnd=False), dict(where=at("m1", "2"), phraseEnd=True)]))
     assert "gap" not in parts["L"][0] and parts["L"][1]["phraseEnd"] == "breath" and parts["L"][1]["gap"] == .3
+
+
+def test_whoever_rests_after_the_word_stops_with_those_who_breathe(song):
+    _, parts, _ = song({"L": ["2:stand/begin 2:ing/end/breath", "4:now"], "B": ["2 2", "r1 3:oh"]})
+    assert [(v[1]["phraseEnd"], v[1]["gap"]) for v in (parts["L"], parts["B"])] == [("breath", .3), ("rest", .3)]
+    assert parts["L"][1]["phonemes"] == parts["B"][1]["phonemes"]
+
+
+def test_a_slight_problem_does_not_stop_a_song_and_others_are_placed(tmp_path, monkeypatch):
+    import build_song
+    from song import Slight
+    found = [Slight("song: T and L sing 'once' together in m2 but time it differently")]
+    monkeypatch.setattr(build_song.validate, "check", lambda folder, song: found)
+    assert build_song.build(Path(__file__).resolve().parent.parent / "app/test/aura-lee.barbershop", tmp_path / "song.json")[0] == [] and (tmp_path / "song.json").exists()
+    found += ["song: n4L.1 needs the syllable before it", "song: m3 should start at 8", "song: the tempo must begin at 0 and go forward"]
+    problems, _ = build_song.build(Path(__file__).resolve().parent.parent / "app/test/aura-lee.barbershop", tmp_path / "other.json")
+    assert not any(p.lengths for p in problems)
+    found.append("song: m12 should start at 44")
+    assert [voice for voice, *_ in build_song.build(Path(__file__).resolve().parent.parent / "app/test/aura-lee.barbershop", tmp_path / "other.json")[0][-1].lengths] == ["R"]
+    assert [(p.number, p.voice) for p in problems] == [("1", "L"), ("3", None), (None, None)] and not (tmp_path / "other.json").exists()
+
+
+def test_a_breath_mark_inside_a_word_is_not_followed(song):
+    for bar in ("2:ti/begin/breath 2:dings/end", "1:glo/begin 1/breath 2:ry/end", "2:in|ti-/breath 2:re|dings"):
+        _, parts, _ = song({"L": [bar, "4:now"]})
+        assert all("gap" not in n for v in parts.values() for n in v), bar
+    wish = dict(adjustments=[dict(where={"at": dict(measureId="m1", offset="0")}, phraseEnd=True)])
+    _, parts, _ = song({"L": ["2:ti/begin/breath 2:dings/end", "4:now"]}, wish)
+    assert parts["L"][0]["gap"] == .3, "a person can still ask for it"
 
 
 def test_repeats_and_endings_are_written_out(song):
@@ -212,6 +256,7 @@ def test_corrections_by_ear_win_and_their_rules_reach_other_words(tmp_path, monk
     sung = lambda word, count=1: "|".join(" ".join(s) for s in syllables(word, count))
     assert sung("solid", 2) == "s ao|l ih d" and sung("hatred", 2) == "hh ey|tr eh d"
     assert (sung("and"), sung("song"), sung("call"), sung("more")) == ("ae n d", "s aa ng", "k aa ll", "m ao r")
+    assert (sung("darkness", 2), sung("endless", 2), sung("sadness", 2)) == ("d aa r k|n eh s", "eh n d|l eh s", "s ae d|n eh s")
     assert (sung("water", 2), sung("party", 2), sung("wanted", 2)) == ("w aa|dx er", "p aa r|d iy", "w aa n|t eh d")
     assert pronounce.shape(["d", "ae+iy"]) == (["d"], "ae", ["iy"])
     (tmp_path / "Barbershop").mkdir()
@@ -225,6 +270,73 @@ def test_corrections_by_ear_win_and_their_rules_reach_other_words(tmp_path, monk
 def test_the_is_sung_by_what_follows(song):
     _, parts, _ = song({"L": ["1:the 1:air 1:the 1:sea", "1:the 1:hour 1:the 1:union", "1:The 1 1:Au/begin 1:ra/end", "1:the 1:Ozzyx 1:the r1"]})
     assert [n["phonemes"][1]["symbol"] for n in parts["L"] if n.get("word", "").lower() == "the"] == ["iy", "ax", "iy", "ax", "iy", "iy", "ax"]
+
+
+def test_a_singer_with_one_word_of_their_own_still_shares_the_others(song):
+    """Words stand between the staves for all. Above a staff stand only those that differ, such as a word on a note that others hold."""
+    sung = lambda part: [n.get("word", "-") for n in part]
+    lead, tenor = "1:doo 1:dah 1:dee 1:doo", "1 1 1 1:doo"
+    assert sung(song({"L": [lead], "T": [tenor]})[1]["T"]) == ["doo", "dah", "dee", "doo"]
+    # A slur goes on with the syllable, and a tie is one note.
+    assert sung(song({"L": [lead], "T": ["1:doo/slur 1/unslur 1 1:doo"]})[1]["T"]) == ["doo", "-", "dee", "doo"]
+    assert sung(song({"L": [lead, lead], "T": ["1 1 1 1:doo/tie", "1 1 1 1"]})[1]["T"]) == ["doo", "dah", "dee", "doo", "dah", "dee", "doo"]
+    # Other words at the same time mean that the singer goes their own way.
+    assert sung(song({"L": [lead], "T": ["1:love 1 1 1:me"]})[1]["T"]) == ["love", "-", "-", "me"]
+    assert sung(song({"L": [lead, lead], "T": ["1:love 1:me 1:so 1:well", "1 1 1 1:doo"]})[1]["T"])[4:] == ["-", "-", "-", "doo"]
+    assert sung(song({"L": [lead, lead], "T": ["1:love/slur 1/unslur 1:so 1:well", "1 1 1 1:doo"]})[1]["T"])[4:] == ["doo", "dah", "dee", "doo"]
+
+
+def test_a_singer_without_words_shares_those_that_fall_on_their_notes(song):
+    """The lead has other words than the rest, and the bass, with no words of its own, moves with the baritone."""
+    sung = lambda part: [n.get("word", "-") for n in part]
+    bars = {"L": ["r3 1:when/tie 1 1:will 1:you 1:stay"], "T": ["3:stay 1:and/tie/slur 2 2/unslur"], "R": ["3:stay 1:and/tie/slur 2 2/unslur"], "B": ["3 1/tie 4"]}
+    assert sung(song(bars, unit=2)[1]["B"]) == ["stay", "and"]
+    assert sung(song({**bars, "B": ["3 1 2 2"]}, unit=2)[1]["B"]) == ["stay", "and", "-", "-"], "a note where only the lead has a word goes on"
+    # Both lines fit as well: the words of most singers, then those at the same staff.
+    alike = {"L": ["1:love 1:me 1:ten 1:der"], "R": ["1:doo 1:dah 1:doo 1:dah"]}
+    assert [sung(song(alike)[1][v])[0] for v in "TB"] == ["love", "doo"]
+    assert sung(song({**alike, "T": alike["R"]})[1]["B"])[0] == "doo"
+
+
+def test_an_underscore_goes_on_with_the_syllable_before(song):
+    sung = lambda part: [n.get("word", "-") for n in part]
+    lead = "1:when 1:will 1:you 1:stay"
+    parts = song({"L": [lead], "T": ["1 1:_ 1:_ 1"], "B": ["1:oh 1:_ 1 1:stay"]})[1]
+    assert sung(parts["T"]) == ["when", "-", "-", "stay"] and sung(parts["L"]) == lead.replace("1:", "").split()
+    assert sung(parts["B"])[:2] == ["oh", "-"] and "_" not in sung(parts["R"])
+
+
+def test_a_word_that_no_dictionary_has_is_worked_out(song):
+    """Two known words, a letter too many or too few where the word is cut, or pieces that sound as they do in other words."""
+    said = lambda word: (found := work_out(word.split("-"))) and (" | ".join(map(" ".join, found[0])), found[1])
+    assert said("moon-struck") == ("m uw n | s t r ah k", True)
+    assert said("mel-there's") == ("m eh ll | dh eh r z", True), "a hyphen between two words"
+    assert said("run-in'") == said("runn-in'") == ("r ah | n ih n", True)
+    assert said("ding-a") == ("d ih ng | ax", False)
+    assert said("zz-yx") is None and work_out(["zzyx"]) is None
+    _, parts, report = song({"L": ["2:ding/begin 2:a/end", "2:moon/begin 2:struck/end"]})
+    assert dict(report)["words sung as they are spelled"] == ["dinga"] and "unknown words" not in report
+    assert all(n["phonemes"] for n in parts["L"])
+
+
+def test_dropping_a_g_does_not_change_the_vowel():
+    """The dictionary has names such as Lovin, which are said in another way."""
+    assert [" ".join(look_up(w)[0]) for w in ("lovin'", "fallin'", "singin'")] == ["l ah v ih n", "f aa l ih n", "s ih ng ih n"]
+
+
+def test_the_end_of_a_word_that_is_printed_for_another_singer_goes_on(song):
+    """As at the start of a new line, where only one of two rows of words has the last syllable."""
+    bars = {"L": ["2:mel/begin 2:o/middle", "4:dy/end"], "T": ["2:mel/begin 2:o/middle", "4"]}
+    _, parts, report = song(bars)
+    assert [(n["word"], n.get("syllable", 1)) for n in parts["T"]] == [("melody", 1), ("melody", 2), ("melody", 3)]
+    assert not {"unknown words", "words sung as they are spelled"} & set(report)
+
+
+def test_a_letter_alone_is_a_beat_unless_it_spells_something(song):
+    _, parts, report = song({"L": ["1:dm 1:d 1:dmm 1:D", "1:T 1:is 1:b 1:t", "1:sing 1:L 1:O 1:V", "1:mm 1:m 1:hmm 1:sh", "1:bm 1:dn 1:n 1:nnn", "4:mmm"]})
+    assert "unknown words" not in report
+    assert ["".join(p["symbol"] for p in n["phonemes"]) for n in parts["L"]] == ["dahm", "dah", "dahm", "dah", "tiy", "ihz", "bah", "tah", "sihng", "ehll", "aouh", "viy", "m", "m", "hhm", "sh", "bahm", "dahn", "n", "n", "m"]
+    assert [[p["start"] for p in parts["L"][i]["phonemes"]][1:] for i in (0, 2, 16)] == [[0, .08]] * 3, "a tiny vowel, and the hum lasts to the end"
 
 
 def test_a_latin_refrain_is_smooth(song):

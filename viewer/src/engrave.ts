@@ -3,7 +3,7 @@ import type { Chord } from "./contract.ts";
 import { respellMeasure } from "./edits.ts";
 import { shade, strength } from "./balance.ts";
 import { pretty } from "./pitch.ts";
-import { child, insertBefore, kids, make, num, parseXml, toXml } from "./xml.ts";
+import { after, child, drop, insertBefore, kids, make, num, parseXml, text, toXml } from "./xml.ts";
 
 type Toolkit = InstanceType<typeof import("verovio/esm").VerovioToolkit>;
 let toolkit: Promise<Toolkit> | undefined;
@@ -37,7 +37,9 @@ export function printedChords(chords: Chord[]): Chord[] {
 export function forDrawing(xml: string, labels: Label[]): string {
   const doc = parseXml(xml);
   for (const part of kids(doc.documentElement, "part")) for (const m of kids(part, "measure")) respellMeasure(doc, m, new Set());
-  for (const part of kids(doc.documentElement, "part")) liftWords(part);
+  for (const part of kids(doc.documentElement, "part")) { liftWords(part); bracketTuplets(doc, part); }
+  // A pickup, or the second half of a split measure, has no number of its own.
+  for (const part of kids(doc.documentElement, "part")) for (const m of kids(part, "measure")) if (m.getAttribute("implicit") === "yes") m.setAttribute("number", "0");
   const top = kids(doc.documentElement, "part")[0];
   let divisions = 1;
   const byMeasure = Map.groupBy(labels, (l) => l.chord.measureId);
@@ -57,6 +59,84 @@ export function forDrawing(xml: string, labels: Label[]): string {
   return toXml(doc);
 }
 
+interface Timed { el: Element; start: number; length: number }
+
+/**
+ * Marks where each triplet begins and ends, so that Verovio draws its bracket and number. The reader and corrections give such
+ * notes only their lengths. Marks that a file brings along stay where they are, unless a correction left them without a partner.
+ */
+function bracketTuplets(doc: Document, part: Element): void {
+  let divisions = 1;
+  for (const m of kids(part, "measure")) {
+    const lines = new Map<string, Timed[]>();
+    let now = 0;
+    for (const el of kids(m)) {
+      if (el.tagName === "attributes") divisions = num(child(el, "divisions")) || divisions;
+      const length = num(child(el, "duration")) / divisions;
+      if (el.tagName === "backup") now -= length;
+      if (el.tagName === "forward") now += length;
+      if (el.tagName !== "note" || child(el, "chord") || child(el, "grace")) continue;
+      const voice = text(child(el, "voice")) || "1";
+      lines.set(voice, [...(lines.get(voice) ?? []), { el, start: now, length }]);
+      now += length;
+    }
+    // The upper voice has its brackets above the notes and the lower one below, clear of each other.
+    const voices = [...lines.keys()].sort((a, b) => Number(a) - Number(b));
+    for (const [voice, line] of lines) {
+      if (marked(line)) continue;
+      for (const { el } of line) for (const n of kids(el, "notations")) { for (const t of kids(n, "tuplet")) drop(t); if (!kids(n).length) drop(n); }
+      for (const group of tuplets(line)) {
+        const placement = voices.length < 2 ? undefined : voice === voices[0] ? "above" : "below";
+        for (const [type, { el }] of [["start", group[0]], ["stop", group.at(-1)!]] as const) {
+          let into = child(el, "notations");
+          if (!into) insertBefore(el, (into = make(doc, "notations")), after("notations"));
+          into.appendChild(make(doc, "tuplet", "", { type, number: "1", ...(type === "start" ? { bracket: group.length === 1 || group.every((n) => child(n.el, "beam")) ? "no" : "yes", ...(placement ? { placement } : {}) } : {}) }));
+        }
+      }
+    }
+  }
+}
+
+const ratioOf = ({ el }: Timed): string => { const t = child(el, "time-modification"); return t ? `${text(child(t, "actual-notes"))}:${text(child(t, "normal-notes"))}` : ""; };
+
+/** Whether the file itself says where every tuplet of this line begins and ends. */
+function marked(line: Timed[]): boolean {
+  let open = 0, any = false;
+  for (const note of line) {
+    const signs = kids(note.el, "notations").flatMap((n) => kids(n, "tuplet")).map((t) => t.getAttribute("type"));
+    const starts = signs.filter((s) => s === "start").length, stops = signs.filter((s) => s === "stop").length;
+    if (starts) any = true;
+    open += starts;
+    if (open < stops || open > 0 !== Boolean(ratioOf(note))) return false;
+    open -= stops;
+  }
+  return any && open === 0;
+}
+
+/** The notes that belong together: they follow one another in one ratio until they fill a plain length, such as a half note. */
+function tuplets(line: Timed[]): Timed[][] {
+  const out: Timed[][] = [];
+  let group: Timed[] = [], ratio = "";
+  const close = (): void => { if (group.length) out.push(group); group = []; };
+  const full = (end: number): boolean => {
+    const length = end - group[0].start, [actual, normal] = ratio.split(":").map(Number);
+    if (actual !== 3) { const least = Math.min(...group.map((n) => n.length)) * actual; return length > least - 1e-4 && Math.abs(length / least - Math.round(length / least)) < 1e-4 && normal > 0; }
+    // A dotted note of a triplet is as long as a plain note, but does not make a triplet alone.
+    return (group.length > 1 || !child(group[0].el, "dot")) && Math.abs(length * 16 - Math.round(length * 16)) < 1e-3;
+  };
+  for (const note of line) {
+    const its = ratioOf(note);
+    // A gap in an open triplet stands for a note that the reader missed.
+    if (group.length && (its !== ratio || full(note.start))) close();
+    if (!its) continue;
+    ratio = its;
+    group.push(note);
+    if (full(note.start + note.length)) close();
+  }
+  close();
+  return out;
+}
+
 /** Where both singers on a staff have their own words, the upper singer's go above the staff, as barbershop prints them. */
 function liftWords(part: Element): void {
   const measures = kids(part, "measure").map((m) => kids(m, "note").filter((n) => child(n, "lyric")).map((n) => ({ n, voice: num(child(n, "voice")) })));
@@ -74,7 +154,7 @@ export async function draw(xml: string, { width, scale, labels, spacing = 0.46 }
   const tk = await engine();
   tk.setOptions({
     pageWidth: Math.max(600, Math.round((width * 100) / scale)), pageHeight: 60000, scale, adjustPageHeight: true, svgViewBox: true, breaks: "auto", header: "none", footer: "none",
-    pageMarginLeft: 20, pageMarginRight: 20, pageMarginTop: 20, pageMarginBottom: 20, spacingLinear: spacing, spacingNonLinear: 0.6, spacingSystem: 10, topMarginHarm: 2, lyricSize: 4.8, mnumInterval: 0, xmlIdSeed: 1,
+    pageMarginLeft: 20, pageMarginRight: 20, pageMarginTop: 20, pageMarginBottom: 20, spacingLinear: spacing, spacingNonLinear: 0.6, spacingSystem: 10, topMarginHarm: 2, lyricSize: 4.8, mnumInterval: 1, xmlIdSeed: 1,
   });
   if (!tk.loadData(forDrawing(xml, labels))) throw new Error("The score could not be drawn.");
   return tk.renderToSVG(1);
@@ -99,6 +179,46 @@ export interface Marks {
 }
 
 const NUMBER = 470;
+/** The size of a measure number: half as large again as Verovio draws it. */
+const MEASURE = 518;
+
+interface Box { left: number; right: number; top: number; bottom: number }
+
+/** What a measure number must not touch. */
+const SOLID = ["notehead", "stem", "flag", "beam", "accid", "dots", "ledgerLines", "clef", "keySig", "meterSig", "artic", "breath", "fermata", "tie", "slur", "ending", "dir", "dynam", "hairpin", "tempo", "reh", "repeatMark", "tupletBracket", "tupletNum", "syl", "rest", "mRest"].map((c) => `g.${c}`).join() + ", text.chord-name, text.degree";
+
+/** Makes the measure numbers larger and finds each a free spot above the barline, as low as it goes. Needs a drawing that is on the page. */
+function numberMeasures(svg: Element): void {
+  const all = [...svg.querySelectorAll<SVGGElement>("g.mNum")];
+  for (const g of all) if (!/^\s*[1-9]\d*\s*$/.test(g.textContent ?? "")) g.remove();
+  if (typeof (svg as SVGSVGElement).getBBox !== "function") return;
+  const taken: Box[] = [];
+  const box = (el: SVGGraphicsElement): Box => {
+    const b = el.getBBox();
+    // The box of a text also has room for accents and tails that it seldom has.
+    const [over, under] = el.localName === "text" || el.matches("g.syl") ? [0.2, 0.18] : [0, 0];
+    return { left: b.x, right: b.x + b.width, top: b.y + over * b.height, bottom: b.y + (1 - under) * b.height };
+  };
+  for (const el of svg.querySelectorAll<SVGGraphicsElement>(SOLID)) { const b = box(el); if (b.right > b.left) taken.push(b); }
+  for (const g of all) {
+    const text = g.querySelector("text"), lines = g.closest("g.measure")?.querySelector("g.staff")?.querySelectorAll<SVGPathElement>(":scope > path");
+    if (!g.isConnected || !text || !lines?.length) continue;
+    const words = g.textContent!.trim(), staff = lines[0].getBBox();
+    text.textContent = words;
+    text.setAttribute("font-size", `${MEASURE}px`);
+    const half = text.getComputedTextLength() / 2, middle = Math.max(staff.x, half - 150);
+    const spots: Box[] = [];
+    for (let rise = 110; rise <= 2200; rise += 45) for (const shift of [0, half * 0.6, -half * 0.6, half + 40, -half - 40]) {
+      const x = Math.max(middle + shift, half - 150), bottom = staff.y - rise;
+      spots.push({ left: x - half, right: x + half, top: bottom - MEASURE * 0.68, bottom });
+    }
+    const near = taken.filter((b) => Math.abs((b.left + b.right) / 2 - middle) < 4 * half + (b.right - b.left) && b.bottom > staff.y - 3000 && b.top < staff.y + 100);
+    const free = spots.find((s) => !near.some((b) => s.left < b.right + 45 && b.left < s.right + 45 && s.top < b.bottom + 45 && b.top < s.bottom + 45)) ?? spots[0];
+    text.setAttribute("x", String((free.left + free.right) / 2));
+    text.setAttribute("y", String(free.bottom));
+    taken.push(free);
+  }
+}
 
 /** Writes the chord names and note numbers into a drawn score. */
 export function annotate(svg: Element, { labels, degrees, doubtful, corrected, reworded, levels }: Marks): void {
@@ -176,5 +296,30 @@ export function annotate(svg: Element, { labels, degrees, doubtful, corrected, r
     const edge = el.cloneNode(true) as SVGTextElement;
     for (const [k, v] of Object.entries({ class: "degree-edge", fill: "#fff", stroke: "#fff", "stroke-width": 70, "stroke-linejoin": "round", "aria-hidden": "true" })) edge.setAttribute(k, String(v));
     el.before(edge);
+  }
+  numberMeasures(svg);
+}
+
+/** A path upside down, or null when it uses commands that this does not know. */
+export function flipped(d: string): string | null {
+  const out: string[] = [];
+  for (const [, command, numbers] of d.matchAll(/([a-zA-Z])([^a-zA-Z]*)/g)) {
+    const n = (numbers.match(/-?[\d.]+/g) ?? []).map(Number);
+    if (!"MLQCTSHVZ".includes(command)) return null;
+    out.push(command, ...n.map((x, i) => String(command === "V" || command !== "H" && i % 2 ? -x || 0 : x)));
+  }
+  return out.join(" ");
+}
+
+/**
+ * Verovio keeps its signs upside down and turns each with a transform. The PDF library forgets that transform when it works
+ * out how large a sign is, and cuts off most of those that lie on one side of their line, such as fermatas and the 3 of a triplet.
+ */
+export function uprightSigns(svg: Element): void {
+  for (const path of svg.querySelectorAll('defs path[transform="scale(1,-1)"]')) {
+    const d = flipped(path.getAttribute("d") ?? "");
+    if (d === null) continue;
+    path.setAttribute("d", d);
+    path.removeAttribute("transform");
   }
 }

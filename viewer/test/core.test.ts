@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { sample } from "./setup.ts";
+import { namedMeasures } from "../src/check.ts";
 import type { Edit, Reading } from "../src/contract.ts";
 import { applyEdits, openProposals } from "../src/edits.ts";
 import { forDrawing } from "../src/engrave.ts";
@@ -162,4 +163,10 @@ test("sharps, flats and naturals that a file leaves out are drawn", () => {
 test("MIDI has a tempo track and one track for each singer", () => {
   const bytes = writeMidi(perform(readScore(xml, voices)), voices);
   assert.equal(String.fromCharCode(...bytes).match(/MTrk/g)!.length, 5);
+});
+
+test("measures named by their printed numbers", () => {
+  const all = ["0", "1", "2", "3", "3", "4"].map((number, i) => ({ id: `m${i}`, number }));
+  assert.deepEqual([namedMeasures("2, 3–4", all), namedMeasures(" 3 ", all), namedMeasures("1;1-2", all)], [["m2", "m3", "m4", "m5"], ["m3", "m4"], ["m1", "m2"]]);
+  for (const text of ["", "9", "1-9", "4-2", "1-2-3", "x"]) assert.equal(namedMeasures(text, all), null);
 });

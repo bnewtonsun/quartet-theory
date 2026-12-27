@@ -1,10 +1,13 @@
 # What a person would do on the screen, for window.mjs. Prints one line of JSON.
 param([string]$Do, [string]$Title = "", [string]$Text = "", [string]$Button = "")
 $ErrorActionPreference = "Stop"
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, WindowsBase, System.Windows.Forms, System.Drawing
 Add-Type @"
 using System; using System.Runtime.InteropServices;
 public static class Native {
+    [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] public static extern void mouse_event(int what, int x, int y, int amount, IntPtr more);
+    [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, int what, IntPtr more);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessageW(IntPtr window, int message, IntPtr more, IntPtr rest);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern int GetWindowThreadProcessId(IntPtr window, out int process);
@@ -60,18 +63,42 @@ switch ($Do) {
         [Native]::GetWindowThreadProcessId([Native]::GetForegroundWindow(), [ref]$id) | Out-Null
         ConvertTo-Json -Compress @{ program = (Get-Process -Id $id -ErrorAction SilentlyContinue).ProcessName }
     }
+    "wheel" {  # turns the wheel up with Ctrl held down. -Text is the place on the screen, such as "400 300"
+        $x, $y = $Text.Split(" ") | ForEach-Object { [int]$_ }
+        [Native]::SetCursorPos($x, $y) | Out-Null
+        [Native]::mouse_event(0x0001, 1, 1, 0, [IntPtr]::Zero)  # a small move, so that the window knows where the mouse is
+        Start-Sleep -Milliseconds 500
+        [Native]::keybd_event(0x11, 0x1D, 0, [IntPtr]::Zero)
+        Start-Sleep -Milliseconds 100
+        for ($i = 0; $i -lt 3; $i++) { [Native]::mouse_event(0x0800, 0, 0, 120, [IntPtr]::Zero); Start-Sleep -Milliseconds 200 }
+        [Native]::keybd_event(0x11, 0x1D, 2, [IntPtr]::Zero)
+        $at = $AE::FromPoint((New-Object System.Windows.Point($x, $y))).Current
+        ConvertTo-Json -Compress @{ x = $x; y = $y; over = $at.Name; kind = $at.ClassName; program = (Get-Process -Id $at.ProcessId -ErrorAction SilentlyContinue).ProcessName }
+    }
     "close" {
         (Get-Process Barbershop).CloseMainWindow() | Out-Null
         '{}'
     }
-    "installer" {  # goes through its pages with the button that is Next, Install and Finish in turn; the last one starts the app
+    "installer" {  # goes through its pages with the button that is Next, Install and Finish in turn. The last one starts the app, unless -Button is "stay"
         $setup = Get-Process -Id ([int]$Text)
-        for ($i = 0; $i -lt 60 -and -not $setup.HasExited; $i++) {
+        $finish = $null
+        for ($i = 0; $i -lt 90 -and -not $setup.HasExited; $i++) {
             $setup.Refresh()
-            if ($setup.MainWindowHandle -ne 0) { [Native]::PostMessageW($setup.MainWindowHandle, 0x0111, [IntPtr]1, [IntPtr]::Zero) | Out-Null }
+            if (-not $finish -and $setup.MainWindowHandle -ne 0) {
+                $run = Find $AE::RootElement $AE::NameProperty "Start Quartet Theory" "Button"
+                if ($run) {
+                    if ($Button -eq "stay") { [Native]::SendMessageW($run.Current.NativeWindowHandle, 0x00F1, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null }  # takes the check mark away
+                    $finish = Get-Date
+                }
+            }
+            if ($setup.MainWindowHandle -ne 0) {
+                # While it installs, the button is off. A press then could reach the last page before its check mark was looked at.
+                $next = Find ($AE::FromHandle($setup.MainWindowHandle)) $AE::AutomationIdProperty "1" "Button"
+                if ($next -and $next.Current.IsEnabled -and ($finish -or $next.Current.Name -notmatch "Finish")) { [Native]::PostMessageW($setup.MainWindowHandle, 0x0111, [IntPtr]1, [IntPtr]::Zero) | Out-Null }
+            }
             Start-Sleep -Seconds 1
         }
-        ConvertTo-Json -Compress @{ ended = $setup.HasExited; seconds = $i }
+        ConvertTo-Json -Compress @{ ended = $setup.HasExited; seconds = $i; afterFinish = if ($finish) { [math]::Round(((Get-Date) - $finish).TotalSeconds, 1) } }
     }
     "picture" {
         $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds

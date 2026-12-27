@@ -221,3 +221,26 @@ def test_a_straight_slide_of_one_step_is_seen_between_the_staff_lines(drawn, sli
     if drawn: cv2.line(img, (312, 112 - drawn * 2), (408, 112 + drawn * 3), 0, 1, cv2.LINE_AA)
     signs.slides(cv2.cvtColor(img, cv2.COLOR_GRAY2BGR), [b], STAVES)
     assert first.slide == slides
+
+
+@pytest.mark.parametrize("drawn, y, kept", [("comma", 88, True), ("comma", 112, False), ("dots", 0, False), ("words", 0, False), (None, 0, False), ("caesura", 0, True)])
+def test_a_breath_mark_stays_only_where_the_page_shows_one(drawn, y, kept):
+    img = paper()
+    b = bar(durs=(2, 2))
+    for n in b.notes:
+        top = 100 if n.voice in "TL" else 300
+        n.x, n.y, n.located = (300 if n.start == 0 else 420), top + (5 if n.voice in "TR" else 15), True
+        cv2.ellipse(img, (n.x, n.y), (7, 5), -20, 0, 360, 0, -1)
+        cv2.line(img, (n.x + 6, n.y), (n.x + 6, n.y - 35), 0, 1)
+    if drawn == "comma":
+        cv2.circle(img, (370, y), 3, 0, -1)
+        cv2.line(img, (372, y), (368, y + 8), 0, 2)
+    if drawn == "dots":
+        for at in (105, 115): cv2.circle(img, (316, at), 2, 0, -1)  # a dotted note
+    if drawn == "words": cv2.putText(img, "in re-ply", (300, 165), cv2.FONT_HERSHEY_SIMPLEX, .5, 0, 1)
+    if drawn == "caesura":
+        for x in (366, 373): cv2.line(img, (x, 112), (x + 6, 88), 0, 2)
+    first = b.line("T")[0]
+    first.breath = "caesura" if drawn == "caesura" else "breath-mark"
+    signs.breaths(cv2.cvtColor(img, cv2.COLOR_GRAY2BGR), [b], STAVES)
+    assert bool(first.breath) == kept

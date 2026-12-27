@@ -17,6 +17,8 @@ export interface SliceNote {
   midi: number;
   /** What the note would be if it is not part of the chord, going by the notes on either side of it. */
   ornament: NonChordKind;
+  /** The singer's next note is one step lower. */
+  falls: boolean;
   /** Joined length, in beats. */
   sungBeats: number;
 }
@@ -70,7 +72,7 @@ export function cutSlices(score: Score): Slice[] {
       const notes = sounding.map((note): SliceNote => {
         const { sung, before, after } = sungOf.get(note)!;
         const beats = (sung.end - sung.start) / m.beat;
-        return { note, pc: mod12(sung.midi), midi: sung.midi, ornament: ornament(sung, before, after, start, beats), sungBeats: beats };
+        return { note, pc: mod12(sung.midi), midi: sung.midi, ornament: ornament(sung, before, after, start, beats), falls: after !== undefined && isStep(sung.midi, after.midi) && after.midi < sung.midi, sungBeats: beats };
       });
       // A pickup measure counts its beats back from the barline.
       const short = measure === 0 && score.measures[1] && m.length < score.measures[1].length ? score.measures[1].length - m.length : 0;

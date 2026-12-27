@@ -10,7 +10,8 @@ const [folder, print] = process.argv.slice(2);
 if (!folder) throw new Error("Usage: node src/cli.ts <folder> [--print]");
 const load = (name: string) => (existsSync(join(folder, name)) ? JSON.parse(readFileSync(join(folder, name), "utf8")) : undefined);
 const home = existsSync(join(folder, "corrected/score.musicxml")) ? join(folder, "corrected") : folder;
-const analysis = await analyze(readFileSync(join(home, "score.musicxml"), "utf8"), load("reading.json")?.voices, load("corrections.json")?.edits);
+const reading = load("reading.json");
+const analysis = await analyze(readFileSync(join(home, "score.musicxml"), "utf8"), reading?.voices, load("corrections.json")?.edits, reading?.notes);
 if (print !== "--print") writeFileSync(join(home, "analysis.json"), `${JSON.stringify(analysis, null, 1)}\n`);
 else {
   for (const k of analysis.keys) console.log(`Key from ${k.measureId}+${k.offset}: ${k.tonic} ${k.mode} (${k.confidence})${k.matchesPrinted ? "" : ", not the printed key"}`);

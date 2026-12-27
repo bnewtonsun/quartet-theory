@@ -7,7 +7,8 @@ const synth = (): SpeechSynthesis | null => (typeof speechSynthesis === "undefin
 /** Resolves when the words have been said. Where there is no voice, it waits as long as reading them would take. */
 export function sayByComputer(words: string): Promise<void> {
   const pause = words.split(/\s+/).length * 0.33 * 1000 + 400;
-  const voices = synth()?.getVoices() ?? [];
+  // Some browsers also offer voices that send the words to a server. About promises that nothing is sent.
+  const voices = (synth()?.getVoices() ?? []).filter((v) => v.localService);
   return new Promise((resolve) => {
     if (!voices.length) { setTimeout(resolve, pause); return; }
     const line = new SpeechSynthesisUtterance(words);

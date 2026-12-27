@@ -8,7 +8,7 @@ import { type Browser, chromium, type Page } from "playwright";
 import { preview, type PreviewServer } from "vite";
 
 const sample = new URL("../../contract/sample/", import.meta.url).pathname;
-const example = new URL("../public/examples/aura-lee.barbershop", import.meta.url).pathname;
+const example = new URL("./aura-lee.barbershop", import.meta.url).pathname;
 let server: PreviewServer, browser: Browser, address: string, reader: ChildProcess;
 const READER = "http://127.0.0.1:8769";
 const problems: string[] = [];
@@ -35,7 +35,8 @@ async function opened(...files: string[]): Promise<Page> {
 const words = async (page: Page, selector: string): Promise<string[]> => (await page.locator(selector).allTextContents()).map((t) => t.trim());
 
 async function saved(page: Page, name: string): Promise<Buffer> {
-  await page.click(".actions >> text=Save");
+  await page.click("#menu-button");
+  await page.click("#save-menu summary");
   const [file] = await Promise.all([page.waitForEvent("download"), page.click(`#save-menu button:has-text("${name}")`)]);
   return readFileSync(await file.path());
 }
@@ -205,5 +206,130 @@ test("no dot or ring covers a note of another singer", async () => {
   });
   assert.ok(marks > 100);
   assert.equal(covering, 0);
+  await page.close();
+});
+
+test("every measure has a number that touches nothing, and a pickup has none", async () => {
+  // The second song begins with a pickup and has a breath mark at the end of its measures.
+  const plain = strFromU8(unzipSync(new Uint8Array(readFileSync(example)))["score.musicxml"]), split = plain.indexOf('<part id="P2"');
+  const pickup = plain.replace(/<measure number="(\d+)" id="(\w+)">/g, (_, n, id) => `<measure number="${Number(n) - 1}" id="${id}"${n === "1" ? ' implicit="yes"' : ""}>`);
+  const cut = pickup.indexOf('<part id="P2"');
+  assert.ok(split > 0 && cut > 0);
+  const breaths = pickup.slice(0, cut).replace(/<\/note>(?=\s*<backup>)/g, (end) => `<notations><articulations><breath-mark placement="above"/></articulations></notations>${end}`) + pickup.slice(cut);
+  for (const [xml, first, last] of [[plain, 1, 16], [breaths, 1, 15]] as const) {
+    const page = await opened(example);
+    await page.setInputFiles("input[type=file]", { name: "numbers.musicxml", mimeType: "text/xml", buffer: Buffer.from(xml) });
+    await page.waitForFunction((n) => { const all = document.querySelectorAll(".sheet g.mNum"); return all.length === n && all[0].querySelector("text")?.getAttribute("font-size") === "518px"; }, last - first + 1);
+    const [numbers, touching] = await page.evaluate(() => {
+      const box = (e: Element) => { const b = e.getBoundingClientRect(), trim = e.matches("text, g.syl, g.mNum") ? b.height * 0.2 : 0; return { left: b.left, right: b.right, top: b.top + trim, bottom: b.bottom - trim }; };
+      const all = [...document.querySelectorAll(".sheet g.mNum")], others = [...document.querySelectorAll(".sheet :is(text.chord-name, text.degree, g.notehead, g.stem, g.accid, g.clef, g.breath, g.syl, g.beam, g.flag, g.tie)")];
+      return [all.map((m) => m.textContent!.trim()), all.flatMap((m) => others.filter((o) => { const a = box(m), b = box(o); return b.right > b.left && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; }).map((o) => `${m.textContent!.trim()} ${o.getAttribute("class")}`))];
+    });
+    assert.deepEqual(numbers, Array.from({ length: last }, (_, i) => String(i + 1)));
+    assert.deepEqual(touching, []);
+    await page.close();
+  }
+});
+
+test("a triplet has its bracket and its 3 in the score and in the pictures in Check", async () => {
+  const page = await opened(example);
+  assert.equal(await page.locator(".sheet g.tuplet").count(), 0);
+  // The lead's first two quarter notes become a triplet of three.
+  const xml = strFromU8(unzipSync(new Uint8Array(readFileSync(example)))["score.musicxml"]);
+  const note = /<note id="n1L">.*?<\/note>/s.exec(xml)![0], second = /<note id="n2L">.*?<\/note>/s.exec(xml)![0], length = Number(/<duration>(\d+)/.exec(note)![1]);
+  const three = [note, second, second.replace('id="n2L"', 'id="n999L"')].map((n) => n.replace(/<duration>\d+/, `<duration>${length * 2}`).replace(/(<type>quarter<\/type>)/, "$1<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>"));
+  // Three times as many divisions, so that the lengths are whole numbers.
+  const finer = xml.replace(note, "NOTE1").replace(second, "NOTE2").replace(/<(divisions|duration)>(\d+)/g, (_, tag, n) => `<${tag}>${Number(n) * 3}`).replace("NOTE1", three[0]).replace("NOTE2", three[1] + three[2]);
+  await page.setInputFiles("input[type=file]", { name: "triplet.musicxml", mimeType: "text/xml", buffer: Buffer.from(finer) });
+  await page.waitForSelector(".sheet g.tuplet g.tupletNum");
+  assert.deepEqual(await page.locator(".sheet g.tuplet g.note").evaluateAll((all) => all.map((n) => n.id)), ["n1L", "n2L", "n999L"]);
+  assert.equal(await page.locator(".sheet g.tuplet g.tupletBracket").count(), 1);
+  await page.locator('[id="n2L"] .notehead').click();
+  await page.click(".members [aria-label$='the Lead note']");
+  await page.waitForSelector(".snippet g.tuplet g.tupletNum");
+  await page.close();
+});
+
+test("the music keeps the chosen chord in view beside the original page, which can be enlarged", async () => {
+  const page = await opened(example);
+  await page.setViewportSize({ width: 1200, height: 560 });
+  const seen = (what: string, view: string): Promise<boolean> => page.evaluate(([what, view]) => { const a = document.querySelector(what)?.getBoundingClientRect(), b = document.querySelector(view)!.getBoundingClientRect(); return a !== undefined && a.top >= b.top - 1 && a.bottom <= b.bottom + 1 && a.right > b.left && a.left < b.right; }, [what, view]);
+  const calm = (): Promise<void> => page.waitForTimeout(700);
+  await page.locator("g.notehead").last().click();
+  await page.locator(".sheet").evaluate((el) => el.scrollTo(0, 0));
+  assert.equal(await seen(".band", ".sheet"), false);
+  await page.click("text=Original page");
+  await page.waitForSelector(".leaf .spot");
+  await calm();
+  assert.ok(await seen(".band", ".sheet"), "the chord is in view when the page opens");
+  const width = (): Promise<number> => page.locator(".leaf canvas").evaluate((el) => el.getBoundingClientRect().width), before = await width();
+  for (let i = 0; i < 4; i++) await page.click("[aria-label='Larger original page']");
+  assert.ok(Math.abs((await width()) / before - 1.25 ** 4) < 0.02);
+  assert.ok(await seen(".leaf .spot", ".page-view"), "the marked note stays in view");
+  await page.click("[aria-label^='Fit the original page']");
+  assert.ok(Math.abs((await width()) / before - 1) < 0.05);
+  await page.hover(".page-view");
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, -100);
+  await page.keyboard.up("Control");
+  await page.waitForFunction(() => document.querySelector("[aria-label^='Fit the original page']")!.textContent !== "100%");
+  await page.click("[aria-label^='Fit the original page']");
+  await page.click("text=Original page");
+  await calm();
+  assert.ok(await seen(".band", ".sheet"), "and when it closes");
+  await page.click("[aria-label='Larger music']");
+  await calm();
+  assert.ok(await seen(".band", ".sheet"), "and in another size");
+  await page.close();
+});
+
+test("a singer can get words of their own, or those of another singer", async () => {
+  const page = await opened(example);
+  await page.locator("g.syl").first().click();
+  const field = page.locator(".words input").first(), lead = await page.locator(".words input").evaluateAll((all) => all.map((el) => (el as HTMLInputElement).value));
+  await page.click(".whose >> text=Bass");
+  assert.equal(await field.inputValue(), "");
+  assert.equal(await page.locator(".theirs").first().textContent(), `Lead: ${lead[0]}`);
+  await page.locator(".body form").getByRole("button", { name: "Lead" }).click();
+  assert.equal(await field.inputValue(), lead[0]);
+  await field.fill("Doo");
+  await page.locator(".words input").nth(1).fill("_");
+  await page.click("text=Commit these words");
+  await page.waitForFunction(() => [...document.querySelectorAll("g.syl")].some((g) => g.textContent!.trim() === "Doo"));
+  const edits = JSON.parse(strFromU8(unzipSync(await saved(page, "project"))["corrections.json"])).edits as { noteId: string; field: string; after: string; by: { kind: string } }[];
+  const doo = edits.find((e) => e.after === "Doo")!;
+  assert.ok(doo.noteId.endsWith("B") && doo.field === "lyric" && doo.by.kind === "person");
+  assert.ok(edits.some((e) => e.after === "_"), "a held syllable is kept");
+  assert.ok(edits.every((e) => e.noteId.endsWith("B")), "the lead keeps its words");
+  await page.close();
+});
+
+test("Ctrl and the wheel change the size of what is under the mouse, and never of the whole window", async () => {
+  const page = await opened(example);
+  await page.click("text=Original page");
+  await page.waitForSelector(".leaf canvas");
+  // The browser enlarges the window for every such turn that the page does not keep for itself.
+  await page.evaluate(() => { const w = window as unknown as { free: number }; w.free = 0; addEventListener("wheel", (e) => { if (e.ctrlKey && !e.defaultPrevented) w.free++; }); });
+  const sizes = (): Promise<{ music: number; page: number }> => page.evaluate(() => ({ music: document.querySelector(".sheet g.notehead")!.getBoundingClientRect().height, page: document.querySelector(".leaf")!.getBoundingClientRect().width }));
+  const turn = async (over: string, by: number, times = 1): Promise<{ music: number; page: number }> => {
+    const box = (await page.locator(over).first().boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + Math.min(box.height, 300) / 2);
+    await page.keyboard.down("Control");
+    for (let i = 0; i < times; i++) await page.mouse.wheel(0, by);
+    await page.keyboard.up("Control");
+    await page.waitForTimeout(900);
+    return sizes();
+  };
+  const first = await sizes(), music = await turn(".sheet", -100, 3);
+  assert.ok(Math.abs(music.music / first.music - 1.15 ** 3) < 0.05, `the music grew by ${music.music / first.music}`);
+  assert.equal(music.page, first.page);
+  const leaf = await turn(".page-view", -4, 5);
+  assert.ok(Math.abs(leaf.page / music.page - Math.exp(0.2)) < 0.02, `pinching enlarged the page by ${leaf.page / music.page}`);
+  assert.equal(leaf.music, music.music);
+  for (const over of [".panel", ".transport", ".top", ".border"]) assert.deepEqual(await turn(over, -100), leaf, over);
+  await page.click("#menu-button");
+  await page.click("#menu >> text=User guide");
+  assert.deepEqual(await turn("dialog.guide", -100), leaf);
+  assert.equal(await page.evaluate(() => (window as unknown as { free: number }).free), 0);
   await page.close();
 });

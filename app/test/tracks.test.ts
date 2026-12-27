@@ -101,12 +101,13 @@ test("a click plays one syllable, and the other sounds are as before", async () 
 
 test("the tracks stay in the project, and other songs do not offer them", async () => {
   const page = await opened(project);
-  await page.click(".actions >> text=Save");
+  await page.click("#menu-button");
+  await page.click("#save-menu summary");
   const [file] = await Promise.all([page.waitForEvent("download"), page.click('#save-menu button:has-text("project")')]);
   const files = unzipSync(readFileSync(await file.path()));
   assert.deepEqual(files["vocals/tracks/T.wav"], new Uint8Array(readFileSync(join(root, "vocals/tracks/T.wav"))));
   assert.ok(strFromU8(files["vocals/tracks/tracks.json"]).includes("songStart"));
-  await page.setInputFiles("input[type=file]", new URL("../public/examples/aura-lee.barbershop", import.meta.url).pathname);
+  await page.setInputFiles("input[type=file]", new URL("./aura-lee.barbershop", import.meta.url).pathname);
   await page.waitForFunction(() => /Aura/.test(document.title));
   assert.equal(await page.locator("#instrument option").count(), 3);
   assert.deepEqual(problems, []);

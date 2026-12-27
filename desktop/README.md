@@ -21,15 +21,15 @@ python desktop/build.py app/dist "Quartet Theory Setup.exe"   # needs the .NET S
 python desktop/build.py app/dist <folder>                 # the ZIP to hand out, named after the version
 ```
 
-The version number is the newest one in `app/changes.json`. The installer is not signed, so Windows shows a warning when someone
+The version number is the newest one in `app/changes.json`. `Barbershop.exe` has its own, in `Barbershop.csproj`, and stays the same file until `src/` changes. The installer is not signed, so Windows shows a warning when someone
 downloads and opens it.
 
 ## Microsoft Store
 
 `python desktop/store/build.py app/dist <new folder>` makes the folder, and `python desktop/store/pack.py <that folder> <file>.msix`
 turns it into a Store package. `.github/workflows/store.yml`
-tests one, signed only for the test PC. Nothing has been sent to the Store. The Store
-version keeps its reading parts and settings in `%LOCALAPPDATA%\Packages\<its name>\LocalCache\Data`, which Windows removes with the app.
+tests one, signed only for the test PC. `store/pictures.mjs` takes the pictures
+for the Store page. The Store version keeps its reading parts and settings in `%LOCALAPPDATA%\Packages\<its name>\LocalCache\Data`, which Windows removes with the app.
 
 ## Test
 

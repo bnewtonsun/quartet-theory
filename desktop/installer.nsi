@@ -1,7 +1,8 @@
 ; The installer. desktop/build.py runs makensis with VERSION, NUMBER (four parts), BUILD (what app/build.txt says), FILES and TARGET.
 ; It installs for one person, so it needs no administrator rights.
 Unicode true
-SetCompressor /SOLID lzma
+; Not /SOLID: that saves 2 % but first writes everything into one temporary file of 600 MB, which virus scanners look through as well.
+SetCompressor lzma
 !include MUI2.nsh
 !include LogicLib.nsh
 !include x64.nsh
@@ -57,6 +58,9 @@ VIAddVersionKey LegalCopyright "AGPL-3.0-or-later"
 
 ; Only what the installer put there. The folder is the app's own, but a person may have saved a song in it.
 !macro RemoveFiles
+  ; The Claude app may have a part of this app running, see assistant/server.py. It ends when it sees this, and as long as this program runs.
+  System::Call 'kernel32::CreateEventW(p 0, i 1, i 1, w "QuartetTheoryUpdate") p .r0'
+  System::Call 'kernel32::SetEvent(p r0)'
   ; The app's own Python needs a moment to end after the window has closed. Until then, Windows keeps its file.
   ${For} $1 1 20
     ${IfNot} ${FileExists} "$INSTDIR\python\python.exe"
@@ -75,6 +79,7 @@ VIAddVersionKey LegalCopyright "AGPL-3.0-or-later"
   RMDir /r "$INSTDIR\reader"
   RMDir /r "$INSTDIR\vocals"
   RMDir /r "$INSTDIR\contract"
+  RMDir /r "$INSTDIR\assistant"
   Delete "$INSTDIR\Barbershop.exe"
   Delete "$INSTDIR\Barbershop.exe.config"
   Delete "$INSTDIR\Microsoft.Web.WebView2.Core.dll"

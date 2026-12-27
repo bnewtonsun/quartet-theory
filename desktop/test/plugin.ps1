@@ -13,9 +13,12 @@ if (-not (Test-Path $studio)) {
   New-Item -ItemType Directory $studio | Out-Null
   Copy-Item C:/Windows/System32/notepad.exe "$studio/synthv-studio.exe"
 }
-$voices = "$env:APPDATA/Dreamtonics/Synthesizer V Studio 2/databases"
-New-Item -ItemType Directory -Force "$voices/meta", "$voices/one/201" | Out-Null
-[IO.File]::WriteAllText("$voices/meta/one.json", '{"name": "Danny", "languages": ["english"]}')
+# The files of an installed voice do not say its name. The app learns it from the projects that the program remembers.
+$studioFiles = "$env:APPDATA/Dreamtonics/Synthesizer V Studio 2"
+New-Item -ItemType Directory -Force "$studioFiles/databases/one/201", "$studioFiles/recovery/1" | Out-Null
+[IO.File]::WriteAllText("$studioFiles/databases/one/201/voice.dnni", "")
+$voice = '{"name": "Danny", "language": "english", "languageOverride": "", "backendType": "SVR3", "version": "201"}'
+[IO.File]::WriteAllText("$studioFiles/recovery/1/A song.svp", "{`"tracks`": [{`"name`": `"Lead`", `"mainRef`": {`"database`": $voice}, `"groups`": []}]}")
 
 if (-not (Get-Process Barbershop -ErrorAction SilentlyContinue)) { Start-Process $App }
 $at = "http://127.0.0.1:8765/api"
@@ -25,7 +28,7 @@ for ($i = 0; $i -lt 30; $i++) { $about = Ask "/vocals"; if ($about.synthesizer.p
 $about | ConvertTo-Json -Depth 5
 if (-not $about.synthesizer.plugin) { throw "The app did not find the plugin or its own library." }
 if ($about.voices.known -notcontains "Danny") { throw "The app did not find the installed voice." }
-$sent = Ask "/vocals/handoffs?title=By%20the%20plugin" Post @{ InFile = "app/public/examples/aura-lee.barbershop"; ContentType = "application/octet-stream" }
+$sent = Ask "/vocals/handoffs?title=By%20the%20plugin" Post @{ InFile = "app/test/aura-lee.barbershop"; ContentType = "application/octet-stream" }
 Ask "/vocals/voices" Post @{ Body = '{"T": "Danny", "L": "Danny", "R": "Danny", "B": "Danny"}'; ContentType = "application/json" } | Out-Null
 Ask "/vocals/handoffs/$($sent.id)/sing" Post | Out-Null
 $began = Get-Date
@@ -41,3 +44,24 @@ if ($now.state -ne "done") { throw "The singing did not come back." }
 # The app may leave no plugin running.
 $left = @(Get-CimInstance Win32_Process | Where-Object { $_.Name -like "python*" -and $_.CommandLine -like "*sing_with_plugin.py*" })
 if ($left) { throw "Something is still running: $($left.CommandLine)" }
+
+# The song file can be from an older version of the app, with other words. Singing again has to replace it.
+$songFile = @(Get-ChildItem "$HOME/Barbershop/App data/song.json", "$env:USERPROFILE/Barbershop/App data/song.json" -ErrorAction SilentlyContinue)[0].FullName
+$right = [IO.File]::ReadAllText($songFile)
+$older = $right -replace '"notes"', '"older"'
+if ($older -eq $right) { throw "The song file has no notes to change." }
+[IO.File]::WriteAllText($songFile, $older)
+
+# Closing the app while the plugin sings ends that too. Python is in the app's folder, so the installer could not replace it otherwise.
+Ask "/vocals/handoffs/$($sent.id)/sing" Post | Out-Null
+function Singing { @(Get-CimInstance Win32_Process | Where-Object { $_.Name -like "python*" -and $_.CommandLine -like "*sing_with_plugin.py*" }) }
+for ($i = 0; $i -lt 60 -and -not (Singing); $i++) { Start-Sleep -Milliseconds 500 }
+if (-not (Singing)) { throw "The plugin did not start again." }
+if ([IO.File]::ReadAllText($songFile) -cne $right) { throw "An older song file was sung again." }
+"An older song file was replaced before singing."
+$window = Get-Process Barbershop
+$window.CloseMainWindow() | Out-Null
+if (-not $window.WaitForExit(30000)) { throw "The app did not close while the plugin was singing." }
+Start-Sleep 2
+if ($left = Singing) { throw "The plugin goes on after the app was closed: $($left.CommandLine)" }
+"Closing the app ended the singing."

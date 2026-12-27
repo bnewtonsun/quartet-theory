@@ -13,6 +13,7 @@ The app is four subsystems, plus an optional AI check, that share only what is i
 | `viewer/` | Interactive score, playback, circle of fifths, corrections, PDF export | First version, see [its README](viewer/README.md) |
 | `app/` | The web page that puts the other parts together, and `serve.py`, which runs it on a PC | First version |
 | `vocals/` | Optional. Sung tracks for all four parts through a local Synthesizer V, and learning tracks from them | First version, see [its README](vocals/README.md) |
+| `assistant/` | Optional. Lets the Claude app on the same PC read and correct the open song | First version, see [its README](assistant/README.md) |
 | `desktop/` | Optional. The app in a window of its own on Windows, with an installer | First version, see [its README](desktop/README.md) |
 
 ## Use the app on Windows
@@ -28,10 +29,33 @@ the app needs is in it, about 600 MB once installed, so it works without the int
 
 ## Privacy
 
-The app has no accounts and collects nothing. Music is read on the PC itself. Only one thing uses the internet:
+This is the privacy policy of Quartet Theory for Windows. The app has no accounts, no ads and no tracking, and its makers receive
+nothing from it.
 
-- The optional Claude check, only when a person starts one, sends pictures of the music and its notes to Anthropic with that
-  person's own key.
+- **Your music.** PDFs, scans, songs, corrections and learning tracks are read and kept on your PC, in the folders you choose. The
+  app keeps its own settings on your PC too.
+- **Synthesizer V, if you have it.** To find your voices, the app reads the list of voices that Synthesizer V keeps on your PC, and the
+  projects you opened last there. That stays on your PC too.
+- **The optional Claude check.** Only when you start one, the app sends pictures of the music, with any names or notes printed or
+  written on them, the notes and words it read, and the hint you type for Claude, if any, to Anthropic, with your own Anthropic key. The connection is encrypted. What Anthropic
+  does with them is in [its privacy policy](https://www.anthropic.com/legal/privacy) and your agreement with Anthropic. Without a
+  check, it sends nothing.
+- **The Claude app, if you connect it.** Only when you ask Claude about your songs there, the app hands it the notes, words and
+  chords it needs, and pictures of the printed page. When you ask it to work in a folder, the app also gives it the names of the
+  folders, sheet music and song files in there, opens the music, and saves song files beside it. It names no other files. All of this
+  goes to Anthropic as part of your chat, under your own Claude account. The app itself talks only to programs on your PC. The plugin that you add to
+  Claude is kept in your Claude account. It holds the place of the app on your PC, which can include your Windows user name.
+- **Your Anthropic key.** If you enter one, the app keeps it in its settings on your PC, where your Windows account protects it. It
+  is not encrypted beyond that. It is sent only to Anthropic, and "Forget the key" removes it.
+- **Microsoft.** The window is drawn by Microsoft Edge WebView2, a part of Windows. If a PC lacks it, the app asks before it
+  downloads it from Microsoft. Microsoft handles its own data under
+  [its privacy statement](https://www.microsoft.com/privacy/privacystatement).
+
+You can see, change and delete all of this yourself, because it is on your PC. Uninstalling the Microsoft Store version removes the
+settings and the key. The installer from this project asks whether to remove them. Your songs stay in either case.
+
+For questions, or to report a problem, also with what the Claude check suggested, or to suggest something, open an issue at
+<https://github.com/bnewtonsun/quartet-theory/issues>. Issues are public.
 
 ## Run the app from its source
 
@@ -53,7 +77,7 @@ Opening a PDF needs the reader service, and singing needs the vocals service. `p
 
 ## Versions
 
-`app/changes.json` lists every version, newest first, and is the only place where the number is written. The app shows it in its Help menu.
+`app/changes.json` lists every version, newest first, and is the only place where the number is written. The app shows it in its menu, under What's new.
 
 - An entry whose `date` is null is being prepared. A change that a person using the app would notice adds a sentence there, in plain words. If the top entry has a date, add a new one above it with the next number.
 - To make a version: set its date, run `npx vite build` in `app/`, merge, and run `python reader/windows/package.py app/dist <folder>`. This makes `Quartet Theory 0.9.zip` and never replaces a version that is in the folder already.
@@ -84,7 +108,7 @@ See [reader/README.md](reader/README.md) for how it works and how it is measured
 Quartet Theory is free software under the [GNU Affero General Public License](LICENSE), version 3 or later. Whoever passes the app
 on, changed or not, has to offer its source code too. What it is built from, with credits, is in
 [app/licenses/credits.txt](app/licenses/credits.txt). A build puts the full list of licenses in `app/dist/licenses.txt`, and the app
-shows it under Help, About.
+shows it under About in its menu.
 
 `python tools/public_copy.py <folder>` makes the copy of this repository that is meant for the public, without its history. It leaves
 out what is still an experiment and stops when it finds a key, an email address or a private link.

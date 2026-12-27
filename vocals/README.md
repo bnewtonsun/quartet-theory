@@ -9,13 +9,13 @@ The app looks for Synthesizer V Studio 2 Pro, version 2.1.1 or newer (`find_stud
 - puts the script into the scripts folder of Synthesizer V, and keeps it up to date,
 - writes each song you send to where the script looks for it,
 - watches `Barbershop/Exports` in your user folder, checks the four recordings against the song, mixes them and adds them to the open song,
-- makes the 17 learning tracks when you ask for them, from the singing in the open song. They go into a folder for each song in `Barbershop/Learning tracks`.
+- makes the 17 learning tracks when you ask for them, from the singing in the open song. They go into a folder for each song in `Barbershop/Learning tracks`, or in another folder that you choose under Settings.
 
-There are two ways to get the song into Synthesizer V. Once the app knows your voices, it writes the whole project itself (`write_project.py`) and opens it, so you only export. It finds the installed voices that sing English in the folder where Synthesizer V keeps them (`find_voices`), and learns others from projects you saved. It keeps a project that you changed by hand before it writes a new one.
+There are two ways to get the song into Synthesizer V. Once the app knows your voices, it writes the whole project itself (`write_project.py`) and opens it, so you only export. It learns the voices in two ways. The list that Synthesizer V writes at each start begins with the voices of your account (`own_voices` explains how that is told). This was seen with version 2.3.1 on one computer, and a list that looks different is left alone. The app also reads projects: those that Synthesizer V lists as recently opened and its safety copies (`remembered_projects`), and those you save or add. It counts the installed voices (`installed_voices`) and says when that number does not fit the names. It keeps a project that you changed by hand before it writes a new one.
 
 The other way is the script: you run it from the Scripts menu, choose the voices and export. A project saved once as `Barbershop/Starter.svp` keeps the voices: each new song opens a copy of it from `Barbershop/Songs`. When it is not found or switched off, no step for Synthesizer V is shown, and nothing is written.
 
-A third way, chosen under Settings, needs no program window at all: the app gives the project to the Synthesizer V plugin (`sing_with_plugin.py`) and takes its sound as the exports. The plugin runs in a process of its own at low priority, which is ended when it gives no news for two minutes, when the person stops it, or with the app. It uses only the project that the plugin itself saves as plain text. `host/` holds the small library that loads the plugin. The Windows workflow builds it; `host/check.py` makes sure that the copy here belongs to the source.
+A third way needs no program window at all. The app uses it when it finds the plugin, unless the person chooses the program under Settings to change the tracks by hand: the app gives the project to the Synthesizer V plugin (`sing_with_plugin.py`) and takes its sound as the exports. Each part gets a plugin in a process of its own, and as many run side by side as the memory and the processor allow. The plugin first works out the whole song while it stands still, which shows in its processor time, and then the song is played and recorded once. The plugin begins to sing some blocks after the start and stays that late to the end, by a different amount every time, so the delay is measured by the pitches of the notes and taken out. Recordings are never compared, since the plugin sings differently every time; only for a missing note, the stretch around it is played again. A process has low priority and is ended when it gives no news for two minutes, when the person stops it, or with the app. It uses only the project that the plugin itself saves as plain text. `host/` holds the small library that loads the plugin. The Windows workflow builds it; `host/check.py` makes sure that the copy here belongs to the source.
 
 `service.py` does this behind `app/serve.py`. The requests are in `contract/README.md` under "Vocals service".
 
@@ -46,6 +46,8 @@ Scripts can't choose a voice, save the project or export, so those steps are don
 | `sing_with_plugin.py`, `plugin_host.py`, `plugin_state.py` | Let the Synthesizer V plugin sing a project without its window |
 | `host/` | The library that loads the plugin, and `standin/`, a stand-in for the plugin for the tests |
 | `learning_tracks.py` | The 17 mixes |
+| `follow.py` | Finds the notes of a song in a learning track, so that the app can light the music while it plays |
+| `library.py` | Finds the learning tracks of a song, also those that others made, in the folders you choose |
 | `add_tracks.py` | Puts the exported voices into a project, for the app to play |
 | `service.py` | The hand-off for the app: installs the script, sends songs, and watches for the exports |
 | `pretend_studio.py` | Runs the script in the stand-in, or takes the project that the app wrote, and exports buzzing voices, for tests of the whole path |
@@ -60,9 +62,9 @@ Scripts can't choose a voice, save the project or export, so those steps are don
 - **Printed marks** for the order, the tempo and the loudness are followed as `contract/README.md` says. A staccato note stops early, for all singers who end a syllable there. A printed slide takes the last 0.45 seconds of the note, or half of a short one.
 - **Diphthongs** are written as two vowels, and the second starts 0.15 seconds before the end of the vowel. The "ee" in words like "shine" gets only 0.05 seconds.
 - **m, n, ng and l** are held for 0.35 seconds at the end of a long phrase, and 0.6 seconds at the end of the song.
-- **Singers with the same syllable at the same time** get the same times. In short notes everything but the vowel shrinks.
+- **Singers with the same syllable at the same time** get the same times. In short notes everything but the vowel shrinks. The consonants before a vowel take their time from the note before, up to half of it, and never less than 0.6 of their full length unless that note is too short even for that.
 - **"The"** is "thee" before a vowel sound, such as "the air" or "the hour", and "thuh" elsewhere.
-- **Words** that are printed for one singer are sung by all who start a note with it. The second time through a repeat has the words of the second verse, and a refrain that is printed once has the same words every time.
+- **Words** that are printed for one singer are sung by all who start a note with it. That also goes for a singer who has some words of their own in the measure, unless a slur is over the note or the words of the two differ nearby. When the others sing different words at the same time, a singer without words takes those that fall on their own notes, so a bass that moves with the baritone sings the baritone's words. `_` in place of a word means: go on with the syllable before, and take nobody's word. The second time through a repeat has the words of the second verse, and a refrain that is printed once has the same words every time.
 
 Any of this can be changed for a word, a note or a singer in `vocals/settings.json`, as `contract/README.md` explains. The numbers are at the top of `build_song.py`.
 
@@ -86,6 +88,6 @@ The last four are made for every part.
 - A jump whose goal is not on the page is reported. Put the order in the settings.
 - The slides have only been tried with a stand-in for Synthesizer V.
 - Changes made by hand in Synthesizer V are noticed, and not yet read back into the settings.
-- Your own corrections go in `Barbershop/dictionary.json` in your user folder, in the format of a Synthesizer V dictionary. English only. The synthesizer pronounces words that are not in the dictionary by itself.
+- Your own corrections go in `Barbershop/dictionary.json` in your user folder, in the format of a Synthesizer V dictionary. English only. A word that no dictionary has is worked out from its printed pieces (`work_out` in `pronounce.py`): two known words, one letter too many or too few where the word is cut, or pieces that sound as they mostly do in other words. The app says which words it sang as they are spelled. Only the rest, mostly misread words, is left to the synthesizer.
 
 `python -m pytest` runs the tests. They use made-up tones and a stand-in for Synthesizer V.

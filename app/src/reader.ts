@@ -1,5 +1,5 @@
 /** Hands a PDF or a picture of a page to the reader service. contract/README.md describes the service. */
-import { type FoundNotes, type PageReader, type ReadingProgress, ReaderProblem } from "@barbershop-chords/viewer";
+import { after, cancel, type FoundNotes, type PageReader, type ReadingProgress, ReaderProblem } from "@barbershop-chords/viewer";
 
 const HOME = "/api/reader";
 const MISSING = "This copy of the app cannot read PDFs, because the PDF reader is not running beside it.";
@@ -9,8 +9,8 @@ interface Job extends ReadingProgress { id: string; state: "waiting" | "reading"
 
 const pause = (ms: number, signal: AbortSignal): Promise<void> => new Promise((resolve, reject) => {
   signal.throwIfAborted();
-  const stop = (): void => { clearTimeout(timer); reject(signal.reason); };
-  const timer = setTimeout(() => { signal.removeEventListener("abort", stop); resolve(); }, ms);
+  const stop = (): void => { cancel(timer); reject(signal.reason); };
+  const timer = after(ms, () => { signal.removeEventListener("abort", stop); resolve(); });
   signal.addEventListener("abort", stop, { once: true });
 });
 

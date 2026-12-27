@@ -1,7 +1,159 @@
 [
   {
-    "version": "0.13",
+    "version": "0.24",
     "date": null,
+    "title": "Claude checks know more about your hint",
+    "changes": [
+      "Ctrl and the mouse wheel, or pinching on a touchpad, now change only the size of what is under the mouse: the music or the original page. They no longer enlarge the whole window.",
+      "Claude check: when you give a hint, Claude now also gets the words of the measures around, and the words that were sung if the song has been sung. So it can tell a mistake on the page from singing that is out of date, and then says that you only need to sing the song again.",
+      "Claude check: there is now one answer to your hint, written after the check is done, so it says what was really changed and what was not.",
+      "Check has a new list, “Changed by the last check”, with Show and Undo. Corrections from older checks are in a list of their own.",
+      "Connect Claude now gives you a plugin, which you add in the Claude app under Customize, Plugins. It needs nothing else on your PC. It works in Cowork and Claude Code, and in ordinary chats only in some versions of the Claude app. If you added the extension before, remove it there.",
+      "Connect Claude: the steps for the extension now match the Claude app of today. It stays as a second way, for ordinary chats.",
+      "Singing: the consonants at the start of a word can be heard after a short note too, such as the “str” of “stray”. Before, a short note before them squeezed them to less than half their length. The vowel still starts on the beat.",
+      "Singing: words that end in “-ness” or “-less”, such as “darkness” and “endless”, are sung with a clear “eh”."
+    ]
+  },
+  {
+    "version": "0.23",
+    "date": "2026-12-26",
+    "title": "Correct the words yourself or with a hint, and fewer question marks",
+    "changes": [
+      "Original page: the music now stays at the chord you chose when you open or close the page, and when you change the size of the music.",
+      "Original page: you can enlarge it with − and + above the page, or with Ctrl and the mouse wheel. Drag the page to move it.",
+      "“Fix the words” in the Chord tab shows all the singers as buttons, tells you which words the others sing on each note, and can copy the words of another singer. Type _ on a note to have the singer hold the syllable before it. So you can correct who sings what without a Claude key.",
+      "There is one menu now, behind the three lines at the top. It holds Open, Save, Settings, Connect Claude, the user guide, What's new and About. “Make learning tracks” is in the Tracks tab, no longer at the top.",
+      "Sing tab: “Send the song again” is gone when the plugin sings, because “Sing it again” is enough. The tempo now stands beside that button. In the Synthesizer V program, sending again is part of the step where the song is opened.",
+      "You can give the Claude check a hint or a request, such as “In measure 12 the bass should sing ‘moon’, not ‘light’”. Claude looks there closely and tells you what it found, at the top of Check. With a hint it can also write words that are printed once for several singers into the line of the singer you mean, which it could not do before.",
+      "The Claude check no longer mistakes some words with an apostrophe, such as “there's”, for misread ones.",
+      "The Claude check now also reads all the words through as text, across lines and pages. It looks closely at the page wherever a word seems misread, missing or broken off. Where the page itself seems to have a spelling mistake, it suggests the right spelling and leaves the decision to you.",
+      "Common barbershop chords no longer get an orange name with a question mark only because the same notes can have a second name, or because a note is passing by. In one song we checked, 33 orange names became 5. Click a chord to see its other names.",
+      "Singing: a singer without printed words of their own now takes the words of the singer they move with. Before, the bass could hold the lead's “Where” while the tenor and baritone sang “and”. Sing a song again to get this; the PDF does not have to be read again.",
+      "Singing: a hyphen between two words, as in “mel - there's a mel - o - dy”, no longer joins them into a word that does not exist.",
+      "Reading a PDF: words above the tenor are no longer given to the bass of the line above, or left out, when they are printed a little further from the staff. This counts for songs that you read from now on.",
+      "Singing: words that no dictionary has are no longer left to Synthesizer V's guess when the app can work them out: two words in one, such as “moonstruck”, a spelling such as “runin'”, and made-up words such as “dinga”. Under About how it is sung you see which ones were sung as they are spelled.",
+      "Singing: “lovin'”, “fallin'” and other words with a dropped g keep the vowel of the full word. Before, some were said like a family name."
+    ]
+  },
+  {
+    "version": "0.22",
+    "date": "2026-12-26",
+    "title": "Singing always follows the newest rules",
+    "changes": [
+      "“Find free barbershop music” on the start screen is a button now, so it is easier to see.",
+      "Singing: \"Sing it again\" now prepares the song anew each time. Before, a song that an older version of the app had prepared kept its old words and sounds after an update, for example \"dee\" for \"d\" and \"doom\" for \"dm\".",
+      "Singing: when you changed notes after a song was prepared, the plugin now sings your changes. Before, it sang the notes from before the change until you sent the song again."
+    ]
+  },
+  {
+    "version": "0.21",
+    "date": "2026-12-26",
+    "title": "A user guide, and more about this app",
+    "changes": [
+      "Help has a user guide. It explains every part of the app step by step, has a search box, and opens without the internet. You also find it on the start screen.",
+      "About, in the Help menu, now says who makes the app, where AI is used and whether that runs on your PC or in a data center, and whose work the app is built on. It asks you to respect copyright and to leave the art to people. It also has a link to report a problem or suggest something and, in the version from the Microsoft Store, one to rate the app.",
+      "Connect Claude reminds you that Claude can misjudge what sounds good, so sing a bigger change through before you rely on it.",
+      "Songs are now sung by the Synthesizer V plugin when it is installed, so you no longer have to choose it. If you want to make your own changes to the tracks, choose the Synthesizer V program under Settings. If you already chose a way to sing, it stays.",
+      "The start screen no longer has an example song. In its place is a link to the free sheet music of the Barbershop Harmony Society.",
+      "Singing: a part that shares the words between the staves keeps them, also in a measure where one of its notes has a word of its own. Before, the app stretched one syllable over the other notes of that measure, as in a long \"doo-oo-oo\". Real slurs and ties stay as they are. Sing a song again to get this; the PDF doesn't have to be read again.",
+      "The Claude check no longer takes the sharp or flat off a note that is tied to the measure before."
+    ]
+  },
+  {
+    "version": "0.20",
+    "date": "2026-12-26",
+    "title": "Follow the music while a track plays, and fill syllables sung like singers do",
+    "changes": [
+      "While a track plays in the Tracks tab, the chord and the words being sung light up in the music. With Original page open, a blue band moves along there too, across all the parts and their words, and the pages turn by themselves. Songs and tracks that you already have work as they are.",
+      "The app finds the place by listening for the notes of the song in the track. So this also works after a pitch pipe, and it can work for tracks that others made, at another speed or in another key. If the app cannot follow a track, it says so and still plays it.",
+      "The words light up too when you play the song with the button at the bottom, or click a chord.",
+      "Words like \"dm dm d dm\": a \"d\" that stands alone is now sung \"duh\", where it was \"dee\". The same goes for b, g, j, k, p, t, v and z. An \"m\" is hummed, \"mmm\", and so are n and l. Letters that spell a word, as in \"L O V E\", keep their names. A \"dm\" is now \"duhmmm\", a tiny \"uh\" and then the hum, where it was \"doom\"; so are \"dmm\", \"bm\" and \"dn\". The app also times the sounds of \"mm\", \"hm\" and \"sh\", which Synthesizer V had to guess, and of \"oo\", \"aah\", \"lah\", \"doot\" and a few more.",
+      "Singing with the Synthesizer V plugin: more parts are sung at the same time. The app used to plan with too much memory, so it could sing one part after another on a PC that had room for two. Now it goes by the length of the song.",
+      "The next part begins as soon as the one before it is recorded, without a wait of about 7 seconds."
+    ]
+  },
+  {
+    "version": "0.18",
+    "date": "2026-12-26",
+    "title": "Ask Claude to work on your songs",
+    "changes": [
+      "The Claude app on your PC can now work with Quartet Theory. To set it up, choose Connect Claude in the Help menu. If the Claude app is on your PC, one button opens the extension there, and you confirm it in Claude. It uses your normal Claude plan and no key.",
+      "Small changes: ask \"why is this chord a seventh?\" or \"swap the lead and the baritone in measure 12\". Every change shows up in the music at once, with an Undo button, and Check lists them all.",
+      "A whole folder: name a folder of sheet music, and Claude opens one song after another, compares it with the printed page, corrects what was misread, and saves a song file beside it. It can also have the Synthesizer V plugin sing each song and make its learning tracks. At the end it tells you which measures are still doubtful.",
+      "Bigger changes: ask it to \"remove the key change\" or to \"rewrite the tag so it ends an octave lower\". That makes a new version, and your song stays as it was. The app checks the new notes for voices out of range, crossed parts and incomplete chords. Check shows how the version was made, and you can undo each step until you open another song."
+    ]
+  },
+  {
+    "version": "0.17",
+    "date": "2026-12-26",
+    "title": "Faster singing, and triplets that look like triplets",
+    "changes": [
+      "Triplets have their bracket and their 3, on screen, in the pictures in Check and in the clean PDF, also in songs you already have. They were always played as triplets, but they looked like plain notes.",
+      "In the clean PDF, some signs were cut off, such as the fermata. They are now whole.",
+      "Singing with the Synthesizer V plugin takes a small part of the time. The app now lets the plugin prepare the whole song first and then records it once. It used to repeat each part, up to 57 times in one test.",
+      "All four parts are sung at the same time when your PC has enough memory, about 9 GB free. With less, fewer run side by side.",
+      "If a note can't be heard in the singing, the app plays that stretch again. If it still can't be heard, it names the part and the measure."
+    ]
+  },
+  {
+    "version": "0.16",
+    "date": "2026-12-25",
+    "title": "Fewer doubtful chords, slurs, and clearer help when a song can't be sung",
+    "changes": [
+      "Practice in First pitch now builds the chord as a quartet does: every note rings on while the next singer gets ready and joins, with no gaps in the sound.",
+      "In Check, each question opens at the top, where the page and the note as it is now are shown. Before, the next question could open scrolled down to the alternative. When you go back to the list, it is where you left it.",
+      "The Claude check is now told when the notes of a measure last too long or too short. It looks at such a measure a second time, and if the notes still don't add up, it says so instead of leaving it unmentioned.",
+      "You can have Claude check only the measures you name, such as 81 or 85-87. A measure in Check whose notes don't add up has a button for that. One measure costs a few cents.",
+      "Some songs could not be sung, with an error such as \"T and L and R and B sing 'standing' together at 338 but time it differently\". That happened when one singer had a rest where the others took a breath. It is fixed, and so are two similar faults with short notes and very short gaps between words.",
+      "When a song can't be sung, the app now names the measure and the part in plain words. If the notes there don't add up, one button has Claude fix it, with your own Claude key, and another lets you fix it yourself. If the fault is in the app and not in your song, the message says so.",
+      "The Sing tab names measures where a singer's notes don't add up to a full measure, before you send the song. Fix the lengths yourself there, or have Claude do it. You can also choose a triplet half note there.",
+      "The reader keeps slurs, also a long one over a short one or over a tie. Before, it kept only ties. In a PDF that comes from a music program it takes them from the drawing itself. In a scan it finds most of them. To get them in a song you already have, open its PDF again.",
+      "The reader makes fewer mistakes in the lengths of notes. When a singer's notes don't fill the measure, it compares where they stand with the other three parts. That puts right, for example, a triplet that was given to the wrong singer.",
+      "Reading a PDF could stop with an error on a page where the text recognition found an empty line of words. It now goes on.",
+      "Check asks far fewer questions about unusual chords. When the reader is sure of a note, the app now takes the chord as the arranger wrote it. A note the reader doubts is still compared with likelier chords. In one song we checked, 31 needless questions are gone."
+    ]
+  },
+  {
+    "version": "0.15",
+    "date": "2026-12-25",
+    "title": "A comfortable key note, no false breaths, and a number on every measure",
+    "changes": [
+      "First pitch now starts from the key note where a man in that part would hum it, not from the nearest one. If the key note is F and the baritone begins on middle C, the way is a fifth up from the F in the middle of the bass clef. You can still choose the other octave.",
+      "While the app was singing a song, a list you opened in another tab could close by itself, and a word you were typing could disappear. That no longer happens.",
+      "In Mix your own, the sliders stand in the order in which you hear the voices, from the left ear to the right: bass, bari, lead, tenor.",
+      "Every measure has its number, and the numbers are half as large again, on screen and in the clean PDF. A pickup has no number, as in printed music.",
+      "Help, About has a link to the app's source code.",
+      "The scanner sometimes saw a breath mark that isn't printed, and the singers then stopped in the middle of a phrase. It now looks on the page itself for the mark. The singers also never breathe inside a word, unless you ask for it. To remove such a gap from a song you already have, sing it again.",
+      "The Sing tab finds your voices by itself, right away. It reads them from the list of your voices that Synthesizer V keeps on your PC, and from the projects you opened last there. Voices that don't sing in English are named but not offered."
+    ]
+  },
+  {
+    "version": "0.14",
+    "date": "2026-12-24",
+    "title": "First pitch, steadier singing, surer chord names",
+    "changes": [
+      "New tab, First pitch: blow the key note on a pitch pipe, E to E or A to A, and practice finding your first note. Choose your part, then one of three tabs: Straight to your note, Build the chord one singer at a time, or Back up from home, the first chord on the key note. A check box for each part chooses whether that singer gets there by interval or by do re mi.",
+      "Every learning track begins with the key note on a pitch pipe, and a pause for the breath. If the note is wrong, choose the key in First pitch before you make the tracks. Tracks that you made earlier have to be made again.",
+      "Practice in First pitch gives you a silent moment to hear each note in your head, for as long as you choose, and then plays it so that you can check. You can also hear the way to a note as an arpeggio or as a scale, in the sound you chose at the bottom of the window.",
+      "While First pitch is open, the score zooms in on the start of the song and lights the notes that sound.",
+      "Drag the border of the panel on the right to make it wider or narrower. The app remembers the width.",
+      "In First pitch you can leave your own note out of the chord and sing it yourself.",
+      "The pitch pipe plays recordings of a real E-to-E pipe. On the A-to-A pipe, the five notes above high E are made from the high E.",
+      "New tab, Tracks: it shows the learning tracks of the open song in a table, plays them, and has a slider between the left and the right channel. When you change to another track, it goes on from the same place in the song.",
+      "Mix your own in the Tracks tab, with an upright slider for each voice that you can move while it plays. It needs the four solo tracks, or the singing in the song.",
+      "The app finds the learning tracks of a song by itself, also those that others made. New tracks remember their song under any name. For other tracks the app goes by the title, and asks when it is not sure.",
+      "Settings has the folder for learning tracks, and other folders to look in. Changing them never moves or deletes a track.",
+      "The tabs have pictures with short names, so that all of them fit.",
+      "The four voices from the Synthesizer V plugin start together. Before, each part came 20 to 70 milliseconds late, one more than another. Sing a song again to get this.",
+      "The plugin's singing should be done sooner, because the app no longer waits for passes that differ only in when they start.",
+      "While the plugin sings, each singer's bar moves evenly. The app goes by how long the part before it took.",
+      "The app now settles most chord names that used to be orange with a question mark. It looks more closely at all the notes sung, the bass note, passing notes and the chord that comes next. In one song we checked, 18 orange names became 2.",
+      "The installer no longer unpacks everything twice, so a virus scanner has less to look through."
+    ]
+  },
+  {
+    "version": "0.13",
+    "date": "2026-12-24",
     "title": "Everything in one installer",
     "changes": [
       "The installer now holds everything the app needs. The first start no longer downloads about 1 GB, and the app reads music without the internet from the beginning. The parts that older versions downloaded are removed.",
