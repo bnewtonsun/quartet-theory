@@ -1,5 +1,9 @@
+param([string]$Kind)
 $ErrorActionPreference = "Continue"
-winget install --id Anthropic.Claude --accept-source-agreements --accept-package-agreements --disable-interactivity 2>&1 | Select-Object -Last 6
+if ($Kind -eq "msix") {
+  curl.exe -sSL -o C:/claude.msix -w "%{http_code} %{url_effective} %{size_download}`n" "https://claude.ai/api/desktop/win32/x64/msix/latest/redirect"
+  try { Add-AppxPackage C:/claude.msix } catch { "$_" }
+} else { winget install --id Anthropic.Claude --accept-source-agreements --accept-package-agreements --disable-interactivity 2>&1 | Select-Object -Last 6 }
 "--- packages"; Get-AppxPackage *Claude* | Format-List Name, Version, PackageFamilyName, InstallLocation
 Get-ChildItem "$env:LOCALAPPDATA/AnthropicClaude" -ErrorAction SilentlyContinue | Select-Object Name
 $p = Get-AppxPackage *Claude* | Select-Object -First 1
@@ -35,13 +39,18 @@ function State($name) {
   Get-Process claude -ErrorAction SilentlyContinue | Select-Object Id, MainWindowTitle, Path | Format-Table -AutoSize | Out-String -Width 200
   Picture $name
 }
-"--- start"; if ($id -notlike "0x*") { [Shell]::Open($id, "") } else { Start-Process "claude://" }
+$exe = [Shell]::Ask(0x1000, 2, "claude")
+if ($p) { $exe = (Get-ChildItem $p.InstallLocation -Recurse -Filter claude.exe | Select-Object -First 1).FullName }
+"program: $exe"
+function Open-File($how) {
+  "--- with the file, $how"
+  try { if ($how -eq "by its id") { [Shell]::Open("$($p.PackageFamilyName)!Claude", "`"$file`"") } else { Start-Process $exe -ArgumentList "`"$file`"" } } catch { "$_" }
+}
+"--- start"; Start-Process "claude://"
 Start-Sleep 30; State "started"
-"--- with the file, by its id"; [Shell]::Open($id, "`"$file`"")
-Start-Sleep 12; State "by-id"
-if ($p) { "--- with the file, by its program"; $exe = (Get-ChildItem $p.InstallLocation -Recurse -Filter claude.exe | Select-Object -First 1).FullName; $exe; try { Start-Process $exe -ArgumentList "`"$file`"" } catch { "$_" }; Start-Sleep 12; State "by-program" }
+if ($p) { Open-File "by its id"; Start-Sleep 15; State "by-id" }
+Open-File "by its program"; Start-Sleep 15; State "by-program"
 "--- closed, then with the file"; Get-Process claude -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 4
-[Shell]::Open($id, "`"$file`""); Start-Sleep 25; State "cold"
+Open-File $(if ($p) { "by its id" } else { "by its program" }); Start-Sleep 30; State "cold"
 "--- logs"
 Get-ChildItem "$env:APPDATA/Claude*", "$env:LOCALAPPDATA/Claude*", "$env:LOCALAPPDATA/Packages/Claude*" -Recurse -File -Filter *.log -ErrorAction SilentlyContinue | ForEach-Object { "== $($_.FullName)"; Get-Content $_ -Tail 60 }
-if ($p) { "--- what the program does with such files"; $asar = Get-ChildItem $p.InstallLocation -Recurse -Filter app.asar | Select-Object -First 1; $t = [IO.File]::ReadAllText($asar.FullName, [Text.Encoding]::GetEncoding(28591)); foreach ($m in [regex]::Matches($t, '.{0,200}(\.mcpb|install-extension|installDxt).{0,250}') | Select-Object -First 25) { "> $($m.Value)" } }

@@ -9,7 +9,8 @@ jobs:
   look:
     runs-on: windows-latest
     timeout-minutes: 20
+    strategy: { fail-fast: false, matrix: { kind: [squirrel, msix] } }
     steps:
       - uses: actions/checkout@v4
       - shell: powershell
-        run: .github/trial.ps1
+        run: .github/trial.ps1 ${{ matrix.kind }}
