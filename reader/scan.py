@@ -57,7 +57,7 @@ def raw_bars(root):
                     xy = next((tuple(map(int, SPAN.search(c.text).groups())) for c in el.iter(etree.Comment) if SPAN.search(c.text or "")), None)
                     staff_notes[base + int(num(el, "staff", 1))].append(dict(
                         voice=int(num(el, "voice", 1)), start=last, dur=d, pitch=pitch, xy=xy, whole=el.findtext("type") in ("whole", "breve"),
-                        tie=any(x.get("type") == "start" for x in el.iter("tie", "tied")), slur=any(x.get("type") == "start" for x in el.iter("slur")),
+                        tie=any(x.get("type") == "start" for x in el.iter("tie", "tied")), slur=any(x.get("type") == "start" for x in el.iter("slur")), slur_end=any(x.get("type") == "stop" for x in el.iter("slur")),
                         accidental=el.findtext("accidental"), grace=small.pop((el.findtext("staff"), el.findtext("voice")), []),
                         signs=SMALL_SIGNS & {x.tag for x in el.iterfind("notations/articulations/*")}, fermata=next(el.iter("fermata"), None) is not None,
                         breath=next((k for k in ("breath-mark", "caesura") if next(el.iter(k), None) is not None), None)))
@@ -184,6 +184,7 @@ def bars_from_homr(path, page, before=None):
         signs = attrs.get("signs", {})
         out.append(Bar(fifths, time, notes, page, left=list(signs.get("left", {}).values()), right=list(signs.get("right", {}).values()),
                        marks=[(place, "P1" if staff == 1 else "P2", text) for staff, place, text in attrs.get("loud", [])]))
+    close_gaps(out)
     return out
 
 

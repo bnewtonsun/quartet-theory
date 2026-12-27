@@ -1,5 +1,8 @@
-/** The Help menu: what changed in every version, and which version this is. */
-import { h, icon } from "./dom.ts";
+/** The windows for help: the user guide, what changed in every version, what this app is, and how to connect Claude. */
+import { ABOUT, CREDITS, type Part } from "./about.ts";
+import { h } from "./dom.ts";
+import { openGuide } from "./guide.ts";
+import { prose } from "./prose.ts";
 
 /** One version of the app. The list has the newest first. */
 export interface Version {
@@ -11,6 +14,19 @@ export interface Version {
   /** The name its file had before versions were numbered. */
   was?: string;
 }
+/** Lets the Claude app on this computer work on the open song. */
+export interface ConnectClaude {
+  /** Whether this copy of the app can do that. */
+  available(): Promise<boolean>;
+  /** Whether the Claude app is on this PC. */
+  find(): Promise<"installed" | "missing" | "unknown">;
+  /** The file that the person adds in the Claude app. */
+  plugin(): Promise<Blob>;
+  /** The older way, which also works in ordinary chats. */
+  extension(): Promise<Blob>;
+  /** When Claude last asked for something since the app was opened, or null. */
+  lastAsked(): Date | null;
+}
 export interface HelpHost {
   root: HTMLElement;
   versions: Version[];
@@ -20,14 +36,23 @@ export interface HelpHost {
   licenses?(): Promise<string>;
   /** One sentence on whether Synthesizer V can be used, or an empty string. */
   singingStatus(): string;
+  connect?: ConnectClaude;
+  /** Opens the window for reviews in the Store, for a copy that came from there. */
+  review?: { available(): Promise<boolean>; open(): Promise<void> };
+  /** Gives false when the person decides against saving. */
+  save(name: string, data: Blob): Promise<boolean>;
 }
 
+const SOURCE = "https://github.com/bnewtonsun/quartet-theory";
+const SYNTHESIZER = "https://store.dreamtonics.com/product/synthesizer-v-studio-2-pro/";
+const link = (href: string, words: string): HTMLElement => h("a", { href, target: "_blank", rel: "noopener" }, words);
+const told = (part: Part): HTMLElement[] => [h("h3", {}, part.title), ...prose(part.body)];
 const day = (date: string): string => new Date(`${date}T12:00:00`).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
 const when = (v: Version): string => (v.date ? day(v.date) : "a test copy, not finished");
 export const versionLine = (v: Version): string => `Version ${v.version}, ${when(v)}`;
 
-/** The button for the bar at the top. Its menu and dialogs are added to the root. */
-export function helpButton(host: HelpHost): { button: HTMLElement; whatsNew(): void } {
+/** Opens each window. They are added to the root. */
+export function helpWindows(host: HelpHost): { guide(): void; whatsNew(): void; about(): void; connect: { available(): Promise<boolean>; open(): void } | null } {
   const { root, versions } = host;
 
   function show(id: string, title: string, ...content: (Node | false)[]): void {
@@ -37,6 +62,8 @@ export function helpButton(host: HelpHost): { button: HTMLElement; whatsNew(): v
     dialog.showModal();
   }
 
+  const guide = (): void => openGuide(root);
+
   function whatsNew(): void {
     show("help-title", "What's new", ...versions.map((v, i) => h("section", { class: "version" }, h("h3", {}, `${v.version}  ${v.title}`),
       h("p", { class: "hint" }, `${v.date ? day(v.date) : "Test copy, not finished"}${i ? "" : ". This is the version you are using."}`),
@@ -44,14 +71,23 @@ export function helpButton(host: HelpHost): { button: HTMLElement; whatsNew(): v
   }
 
   async function about(): Promise<void> {
-    const code = await host.build().catch(() => null), singing = host.singingStatus();
+    const code = await host.build().catch(() => null), singing = host.singingStatus(), review = host.review, fromStore = await review?.available().catch(() => false) ?? false;
     show("help-title", "About Quartet Theory", h("p", {}, h("strong", {}, versionLine(versions[0]))),
       code !== null && h("p", { class: "hint" }, `Build: ${code}`),
-      h("h3", {}, "Synthesizer V (optional)"), h("p", {}, singing || "It is not available in this copy of the app. Everything else works without it."),
-      h("h3", {}, "Your music and your privacy"), h("p", {}, "Your music is read and kept on this PC. Only if you start the optional Claude check do pictures of the pages and their notes go to Anthropic, with your own key."),
+      ...ABOUT.flatMap(told),
+      h("h3", {}, "Tell us what you think"), h("ul", { class: "points" },
+        fromStore && h("li", {}, h("button", { class: "link", onclick: (e: Event) => { review!.open().catch((error: unknown) => { console.error(error); (e.target as HTMLElement).after(" The Store could not be opened. Open it yourself and look for Quartet Theory."); }); } }, "Rate and review in the Store")),
+        h("li", {}, link(`${SOURCE}/issues`, "Report a problem or suggest something"), ", on GitHub. It needs a free GitHub account, and everyone can read it.")),
+      h("h3", {}, "Synthesizer V (optional)"),
+      ...prose(["Quartet Theory can sing your song with **Synthesizer V Studio 2 Pro**, version 2.1.1 or newer. That is a separate product, made and sold by Dreamtonics. It isn't part of this app, and everything else works without it.",
+        "If it is installed on your PC, the app finds it by itself and shows a Sing tab. It sings through the VST3 plugin of Synthesizer V and does it all by itself. If you would rather make your own changes to the tracks, choose the Synthesizer V program under **Settings**. You also need a voice that sings in English."]),
+      h("p", {}, "You can buy it from ", link(SYNTHESIZER, "Dreamtonics"), "."),
+      h("p", {}, h("strong", {}, "On this PC: "), singing || "The app has not found Synthesizer V."),
+      h("h3", {}, "Your music and your privacy"), h("p", {}, "Your music is read and kept on this PC. Pictures of the pages and their notes go to Anthropic only if you start the optional Claude check, with your own key, or ask the Claude app about your songs."),
       h("h3", {}, "Free software"), h("p", {}, "You may use, share and change this app under the GNU Affero General Public License, version 3 or later. It comes without any warranty. Its source code is on ",
-        h("a", { href: "https://github.com/bnewtonsun/quartet-theory", target: "_blank", rel: "noopener" }, "GitHub"), "."),
-      host.licenses !== undefined && h("p", {}, h("button", { class: "link", onclick: () => void licenses() }, "Licenses and credits")));
+        link(SOURCE, "GitHub"), "."),
+      ...told(CREDITS),
+      host.licenses !== undefined && h("p", {}, h("button", { class: "link", onclick: () => void licenses() }, "All licenses and credits")));
   }
 
   async function licenses(): Promise<void> {
@@ -59,15 +95,36 @@ export function helpButton(host: HelpHost): { button: HTMLElement; whatsNew(): v
     show("licenses-title", "Licenses and credits", h("pre", { class: "licenses" }, text));
   }
 
-  const menu = h("div", { class: "menu", id: "help-menu", popover: "auto" },
-    ...([["What's new", "The changes in every version", whatsNew], ["About", "Your version, and whether Synthesizer V was found", () => void about()]] as [string, string, () => void][])
-      .map(([name, text, act]) => h("button", { onclick: () => { menu.hidePopover(); act(); } }, h("strong", {}, name), h("span", {}, text))));
-  const button = h("button", { class: "bar-button always", popovertarget: "help-menu" }, "Help", icon("down"));
-  menu.addEventListener("toggle", () => {
-    const at = button.getBoundingClientRect();
-    menu.style.top = `${at.bottom + 6}px`;
-    menu.style.right = `${Math.max(8, innerWidth - at.right)}px`;
-  });
-  root.append(menu);
-  return { button, whatsNew };
+  async function connect(claude: ConnectClaude): Promise<void> {
+    const found = await claude.find().catch(() => "unknown" as const);
+    const said = h("p", { class: "hint", role: "status" }), last = claude.lastAsked();
+    if (last) said.textContent = `It is connected. Claude last looked at your song at ${last.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}.`;
+    const save = async (name: string, file: () => Promise<Blob>): Promise<void> => {
+      try { if (await host.save(name, await file())) said.textContent = "Saved. Now go on with the next step."; }
+      catch (e) { console.error(e); said.textContent = "The file could not be saved. Try another folder."; }
+    };
+    const page = h("a", { href: "https://claude.ai/customize/plugins", target: "_blank", rel: "noopener" }, "claude.ai/customize/plugins");
+    const steps = h("ol", {}, h("li", {}, h("button", { class: "strong", onclick: () => void save("Quartet Theory plugin for Claude.zip", claude.plugin) }, "Save the plugin")),
+      h("li", {}, "In the Claude app, open Customize, then Plugins. Choose Add, “Upload plugin”, and pick the file. You can also do this in your browser, at ", page, "."),
+      h("li", {}, "Close the Claude app completely and start it again."),
+      h("li", {}, "Keep Quartet Theory open. In the Claude app on this PC, start a new Cowork task and ask."));
+    const otherWay = h("details", {}, h("summary", {}, "If Claude doesn't find Quartet Theory"),
+      h("p", {}, "The plugin works in Cowork and Claude Code. In an ordinary chat it works only in some versions of the Claude app. If Cowork doesn't find it either, or you want to use ordinary chats, there is an older way, the extension. Remove the plugin first, so that Claude doesn't get everything twice."),
+      h("ol", {}, h("li", {}, h("button", { class: "plain", onclick: () => void save("Quartet Theory for Claude.mcpb", claude.extension) }, "Save the extension")),
+        h("li", {}, "In the Claude app, open Settings, then “Desktop app”, and choose Manage next to Extensions. In older versions, Extensions is in Settings itself."),
+        h("li", {}, "Open “Advanced settings”, choose “Install Extension…” and pick the file.")),
+      h("p", {}, "If Extensions is not there, update the Claude app and sign in. A company or school can also have turned it off."));
+    show("help-title", "Connect Claude", h("p", {}, "Ask Claude for what you want done, in your own words. You see it happen here."),
+      h("ul", { class: "asks" }, h("li", {}, "Small changes you can undo: “Swap the lead and the baritone in measure 12.”"),
+        h("li", {}, "Bigger ones to try out, saved as a new version: “Remove the key change.” “End the tag an octave lower.”"),
+        h("li", {}, "A whole folder of sheet music: “Make song files and learning tracks from everything in Documents, Sheet music.”")),
+      h("p", {}, "It uses your normal Claude plan and no key. ", found === "missing" ? "The Claude app was not found on this PC. Install it first, from " : found === "unknown" ? "It needs the Claude app on this PC, from " : "The Claude app is on this PC.",
+        (found === "missing" || found === "unknown") && h("a", { href: "https://claude.com/download", target: "_blank", rel: "noopener" }, "claude.com/download"), (found === "missing" || found === "unknown") && "."),
+      steps, said, h("p", { class: "hint" }, "If you added the extension before, remove it in the Claude app. The plugin replaces it. If you install Quartet Theory in another place or on another PC, save the plugin again there."), otherWay,
+      h("p", {}, "Claude can misjudge what sounds good, so sing a bigger change through before you rely on it. Leave real arranging to people, and ask the owner before you change an arrangement that is under copyright."),
+      h("p", { class: "hint" }, "When you ask, Claude gets the notes, words and chords it needs, and pictures of the printed page. In a folder that you name, it also gets the names of the music files. They go to Anthropic as part of your chat. Nothing is sent until you ask."));
+  }
+
+  const claude = host.connect;
+  return { guide, whatsNew, about: () => void about(), connect: claude ? { available: () => claude.available(), open: () => void connect(claude) } : null };
 }

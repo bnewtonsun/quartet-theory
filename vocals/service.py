@@ -15,7 +15,10 @@ import time
 import traceback
 import urllib.parse
 import zipfile
+from fractions import Fraction
 from pathlib import Path
+
+from lxml import etree
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -23,16 +26,18 @@ from add_tracks import FOLDER, NAMES, SOUNDS, Refused, add  # noqa: E402
 from build_song import build  # noqa: E402
 from find_studio import find_program, find_studio, installed_voices, own_voices, remembered_projects  # noqa: E402
 from learning_tracks import PARTS, file_name as safe, make_tracks, recipes  # noqa: E402
+from follow import follow_track, read_notes  # noqa: E402
 from library import SOUNDS as PLAYABLE, Library, Refusal  # noqa: E402
 from sing_with_plugin import Failed, song_length, ready as plugin_ready, sing_all  # noqa: E402
 from write_project import write_project  # noqa: E402
 
-CONTRACT = "0.20"
+CONTRACT = "0.21"
 PIPE = "vocals/pitch-pipe.mp3"  # in the project that the app sends for the learning tracks
 LOOK_AGAIN = 20  # seconds, since someone may install Synthesizer V while the app is open
 SCRIPT = HERE / "synthv/barbershop-sing.lua"
 SCRIPT_VERSION = int(re.search(r"^local VERSION = (\d+)", SCRIPT.read_text(encoding="utf-8"), re.M)[1])
-REMARKS = {"unknown words": "Not in the dictionary, so perhaps misread on the page. Synthesizer V guesses how to say them"}
+REMARKS = {"unknown words": "Not in the dictionary, so perhaps misread on the page. Synthesizer V guesses how to say them",
+           "words sung as they are spelled": "Not in the dictionary, so the app sings them as they are spelled"}
 PATHS = {".mp3": "audio/mpeg", ".json": "application/json"}
 MAX_MEGABYTES = 300
 SETTLED, SETTLED_AGAIN = 3, 10  # seconds that the files must stay as they are. Longer when only some of them are new
@@ -40,23 +45,24 @@ SINGER = re.compile(rf"(?<![a-z])({'|'.join(NAMES.values())})(?![a-z])", re.I)
 
 
 class Pace:
-    """How far a part is that the plugin sings. The plugin does not say, so this goes by the time that the part before it took,
-    also in an earlier song, for each second of music. Near the end it slows down, so that the bar never has to stop or go back."""
-    FIRST = 1.5  # what the first song took on one computer, for one that has not sung yet
+    """How far a part is that the plugin sings. The plugin does not say, so this goes by the time that a part of an earlier
+    song took, for each second of music. Near the end it slows down, so that the bar never has to stop or go back."""
+    FIRST = .6  # what four parts at the same time took on one computer, for one that has not sung yet
 
     def __init__(self, file, length):
-        self.file, self.length, self.began = file, max(length, 1), None
+        self.file, self.length, self.began, self.done = file, max(length, 1), None, False
         known = (read_json(file) or {}).get("pace")
         self.pace = known if isinstance(known, (int, float)) and known > 0 else self.FIRST
 
     def start(self): self.began = time.monotonic()
 
     def finished(self):
-        self.pace = max(time.monotonic() - self.began, .1) / self.length
+        self.done, self.pace = True, max(time.monotonic() - self.began, .1) / self.length
         try: self.file.write_text(json.dumps(dict(pace=round(self.pace, 3))), encoding="utf-8")
         except OSError: pass  # only an estimate
 
     def share(self):
+        if self.done: return 100
         if self.began is None: return 0
         part = (time.monotonic() - self.began) / (self.pace * self.length)
         return int(100 * (part if part < .8 else .98 - .18 * math.exp(-(part - .8) / .18)))
@@ -65,9 +71,22 @@ class Pace:
 class Problem(Exception):
     """A request that is refused, with a sentence for the person."""
 
-    def __init__(self, status, code, message):
+    def __init__(self, status, code, message, **more):
         super().__init__(message)
-        self.status, self.code = status, code
+        self.status, self.code, self.more = status, code, more
+
+
+def not_singable(problems):
+    """What to do about a song that breaks the rules, in words. The problems themselves are for the log."""
+    at = next((p for p in problems if p.lengths), None) or next((p for p in problems if p.number), None)
+    if not at: return Problem(422, "not-singable", "This song could not be prepared for singing, and the app can't tell which measure is the reason. Settle the places that are marked under Check, then try again.")
+    if at.lengths:
+        beats = lambda x: f"{float(x):.2f}".rstrip("0").rstrip(".")
+        what = " and ".join(f"the {NAMES.get(voice, voice).lower()} has {beats(total)} beats instead of {beats(full)}" for voice, total, full in at.lengths)
+        return Problem(422, "not-singable", f"This song can't be sung yet. In measure {at.number}, {what}, counted in quarter notes. The scanner probably misread a length.", measureId=at.measure, cause="lengths")
+    part = f" of the {NAMES[at.voice].lower()}" if at.voice in NAMES else ""
+    return Problem(422, "not-singable", f"This song can't be sung, because the app could not prepare measure {at.number}{part}. The note lengths there add up, so this is most likely a fault in the app and not in your song. "
+                   "Claude can't fix that from here. An update of the app has to.", measureId=at.measure, cause="app")
 
 
 def show(path):
@@ -125,6 +144,7 @@ class Vocals:
         self.exports, self.starter = self.home / "Exports", self.home / "Starter.svp"
         self.private = self.home / "App data"  # the song that was sent, and its finished tracks
         self.library = Library(self.private, self.home / "Learning tracks")
+        self.timings = {}
         self.find_studio, self.opener, self.pause = find, opener, pause
         self.installed_voices, self.remembered, self.own_voices, self.voices_seen, self.there = installed_voices, remembered, own_voices, float("-inf"), []
         self.project_opener = project_opener or (open_project if opener is show else opener)
@@ -271,7 +291,9 @@ class Vocals:
         chosen = self.cast(h)
         path, made = self.home / "Songs" / f"{safe(h['title'])}.svp", h.get("project") or {}
         key = [h["id"], {v: voice["name"] for v, voice in chosen.items()}]
-        if path.exists() and made.get("key") == key: return path
+        if path.exists() and made.get("key") == key and digest(path) != self.voices.get("written", {}).get(path.name): return path  # changed by hand
+        self.renew(h)
+        if path.exists() and (h.get("project") or {}).get("key") == key: return path
         project = write_project(read_json(self.private / "song.json"), chosen, self.exports, safe(h["title"]))
         path.parent.mkdir(parents=True, exist_ok=True)
         draft = path.with_suffix(".part")
@@ -317,9 +339,42 @@ class Vocals:
     def public(self):
         h, receipt = self.handoff, read_json(self.home / "received.json") or {}
         out = {k: h[k] for k in ("contractVersion", "id", "title", "scoreSha256", "state", "voices", "found", "remarks", "revision", "problem", "singing") if k in h}
-        if (now := h.get("singing") or {}).get("state") == "singing": out["singing"] = now | dict(share=self.pace.share())
+        if (now := h.get("singing") or {}).get("state") == "singing": out["singing"] = now | dict(shares={v: p.share() for v, p in self.paces.items()})
         # Synthesizer V may have run an older song file, or the script from before receipts, so tracks also count as an arrival.
         return out | dict(received=receipt.get("code") == h["code"] or bool(h.get("project")) or h["state"] in ("mixing", "done"))
+
+    def prepare(self, work):
+        """Builds the song file from the project in the folder `work`. Returns its bytes and the remarks."""
+        try: problems, report = build(work / "project.barbershop", work / "song.json")
+        except (Exception, SystemExit):
+            traceback.print_exc()
+            raise Problem(422, "not-singable", "This song could not be prepared for singing. Check the notes that are marked as doubtful, then try again.")
+        if problems:
+            print("\n".join(problems), file=sys.stderr)
+            raise not_singable(problems)
+        return (work / "song.json").read_bytes(), [f"{REMARKS.get(what) or what[0].upper() + what[1:]}: {', '.join(items)}." for what, items in report.items()]
+
+    def hand_over(self, data):
+        """Puts the song file where the script looks for it."""
+        (self.home / "song.part").write_bytes(data)
+        replace(self.home / "song.part", self.home / "song.json")
+
+    def renew(self, h):
+        """Builds the song file of the song that was sent once more. The one that is kept can come from an older version of the app, with
+        other rules for words and sounds, because a song stays sent when the app is closed and updated."""
+        if not (self.private / "project.barbershop").exists(): return
+        work = self.private / f"new-{secrets.token_hex(4)}"
+        work.mkdir(parents=True)
+        try:
+            shutil.copyfile(self.private / "project.barbershop", work / "project.barbershop")
+            data, remarks = self.prepare(work)
+            if data == (self.private / "song.json").read_bytes(): return
+            replace(work / "song.json", self.private / "song.json")
+            h.update(code=song_code(data), remarks=remarks)
+            for old in ("doubts", "project"): h.pop(old, None)
+            self.keep()
+            self.hand_over(data)
+        finally: shutil.rmtree(work, ignore_errors=True)
 
     def send(self, project, title):
         """`project` is a file that this may move away."""
@@ -328,24 +383,15 @@ class Vocals:
         work.mkdir(parents=True)
         try:
             os.replace(project, work / "project.barbershop")
-            try: problems, report = build(work / "project.barbershop", work / "song.json")
-            except (Exception, SystemExit):
-                traceback.print_exc()
-                raise Problem(422, "not-singable", "This song could not be prepared for singing. Check the notes that are marked as doubtful, then try again.")
-            if problems:
-                print("\n".join(problems), file=sys.stderr)
-                raise Problem(422, "not-singable", f"This song could not be prepared for singing. {problems[0]}")
-            data = (work / "song.json").read_bytes()
+            data, remarks = self.prepare(work)
             song = json.loads(data)
             with self.lock:
                 for name in ("project.barbershop", "song.json"): replace(work / name, self.private / name)
                 for old in self.private.glob("tracks-*"): shutil.rmtree(old, ignore_errors=True)
                 self.handoff = dict(contractVersion=CONTRACT, id=secrets.token_urlsafe(16), title=title, scoreSha256=song["scoreSha256"], state="waiting",
-                                    voices=[p["voice"] for p in song["parts"]], found=[], revision=0, sent=time.time(), code=song_code(data), tried=None,
-                                    remarks=[f"{REMARKS.get(what) or what[0].upper() + what[1:]}: {', '.join(items)}." for what, items in report.items()])
+                                    voices=[p["voice"] for p in song["parts"]], found=[], revision=0, sent=time.time(), code=song_code(data), tried=None, remarks=remarks)
                 self.keep()
-                (self.home / "song.part").write_bytes(data)
-                replace(self.home / "song.part", self.home / "song.json")
+                self.hand_over(data)
                 return self.public()
         finally: shutil.rmtree(work, ignore_errors=True)
 
@@ -356,27 +402,26 @@ class Vocals:
         with self.lock:
             if (h.get("singing") or {}).get("state") == "singing": raise Problem(409, "busy", "This song is being sung already.")
             if self.studio()["problem"] or not plugin_ready(): raise Problem(422, "no-plugin", "The plugin of Synthesizer V Studio 2 was not found on this computer. Install it with the installer of Synthesizer V.")
-            project = write_project(read_json(self.private / "song.json"), self.cast(h), self.exports, safe(h["title"]))
-            mine = h["singing"] = dict(state="singing", done=0, share=0, singer=h["voices"][0])
+            voices = self.cast(h)
+            self.renew(h)
+            project = write_project(read_json(self.private / "song.json"), voices, self.exports, safe(h["title"]))
+            mine = h["singing"] = dict(state="singing")
             h.pop("problem", None)
-            self.pace = Pace(self.private / "pace.json", song_length(project))
-        threading.Thread(target=self.sing_now, args=(h, mine, project, self.pace), daemon=True).start()
+            self.paces = {v: Pace(self.private / "pace-side-by-side.json", song_length(project)) for v in h["voices"]}
+        threading.Thread(target=self.sing_now, args=(h, mine, project, self.paces), daemon=True).start()
         return self.public()
 
-    def sing_now(self, h, mine, project, pace):
+    def sing_now(self, h, mine, project, paces):
         ids, work = {NAMES.get(v, v): v for v in h["voices"]}, self.private / f"singing-{secrets.token_hex(4)}"
         stopped = lambda: self.handoff is not h or h.get("singing") is not mine
 
         def tell(name, done):
-            with self.lock:
-                if done: pace.finished()
-                pace.start()
-                mine.update(singer=ids[name], done=done)
+            with self.lock: paces[ids[name]].finished() if done else paces[ids[name]].start()
         problem, remarks = None, []
         try:
-            made, remarks = sing_all(project, safe(h["title"]), work, stopped, tell)
+            made, missing = sing_all(project, safe(h["title"]), work, stopped, tell)
             if stopped(): return
-            pace.finished()
+            remarks = [self.unheard(name, notes) for name, notes in missing.items()]
             self.exports.mkdir(parents=True, exist_ok=True)
             for path in made.values():
                 os.utime(path)
@@ -393,6 +438,20 @@ class Vocals:
                 h.pop("singing")
                 h["remarks"] = [r for r in h["remarks"] if r not in h.get("doubts", [])] + remarks
                 h["doubts"] = remarks
+
+    def unheard(self, name, notes):
+        """Which notes of a part are missing in the singing, by measure."""
+        song = read_json(self.private / "song.json")
+        with zipfile.ZipFile(self.private / "project.barbershop") as z:
+            score = next(x for x in ("corrected/score.musicxml", "score.musicxml") if x in z.namelist())
+            numbers = {m.get("id"): m.get("number") for m in etree.fromstring(z.read(score)).iter("measure")}
+        starts = [(Fraction(m["at"]), numbers.get(m["measureId"])) for m in song["order"]]
+        begins = {n["id"]: Fraction(n["at"]) for p in song["parts"] for n in p["notes"]}
+        places = {}
+        for _, id, word in notes: places.setdefault([number for at, number in starts if at <= begins[id]][-1], []).append(word if word not in "+-" else "")
+        said = [f"{number}" + (f" ({', '.join(filter(None, words))})" if any(words) else "") for number, words in list(places.items())[:8]]
+        return (f"{name}: {len(notes)} note{'s' if len(notes) > 1 else ''} could not be heard, in measure{'s' if len(said) > 1 else ''} {', '.join(said)}"
+                + (" and later" if len(places) > 8 else "") + ". Listen there, or let the plugin sing the song again.")
 
     # Taking the tracks back
 
@@ -649,6 +708,12 @@ class Vocals:
             case "GET", ["files", given]:
                 path = self.library.path(given)
                 return 200, path.read_bytes(), PLAYABLE[path.suffix.lower()]
+            case "POST", ["files", given, "timing"]:
+                path = self.library.path(given)
+                upload = self.receive(stream, size)
+                try: body = upload.read_bytes()
+                finally: upload.unlink(missing_ok=True)
+                return 200, self.timing(path, body), None
             case "POST", ["folders"]:
                 upload = self.receive(stream, size)
                 try: self.library.settle(read_json(upload))
@@ -663,6 +728,18 @@ class Vocals:
                 finally: upload.unlink(missing_ok=True)
                 return 204, None, None
         raise Problem(404, "not-found", "There is nothing here.")
+
+    def timing(self, path, body):
+        """Where the notes of a song are in a learning track. The answers are kept until the app is closed."""
+        key = path, path.stat().st_mtime_ns, hashlib.sha256(body).digest()
+        if key not in self.timings:
+            try: notes = read_notes(body)
+            except ValueError as why: raise Problem(422, "not-possible", str(why))
+            track = self.library.track(path, path.parent)
+            try: pairs = follow_track(path, notes, track["singer"], track["kind"])
+            except RuntimeError: pairs = None  # a damaged file, which the player will say
+            self.timings[key] = dict(follows=pairs is not None, points=[[round(x, 3) for x in p] for p in pairs or []])
+        return self.timings[key]
 
     def tracks(self, given):
         h = self.find(given)

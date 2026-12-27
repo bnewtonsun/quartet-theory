@@ -8,6 +8,7 @@ import sys
 import threading
 import time
 import zipfile
+from fractions import Fraction
 from pathlib import Path
 
 import pytest
@@ -285,6 +286,54 @@ def test_the_app_writes_the_project_with_the_chosen_voices(studio):
     assert len(list(path.parent.iterdir())) == 2, "a project that nobody changed is simply replaced"
 
 
+def from_an_older_version(v):
+    """Makes the kept song file one that an older version of the app wrote: with other sounds. Returns the service after the update, and the song file as it should be."""
+    path = v.private / "song.json"
+    right, old = path.read_bytes(), json.loads(path.read_text(encoding="utf-8"))
+    for p in old["parts"]:
+        for n in p["notes"]:
+            if n.get("phonemes"): n["phonemes"] = [dict(symbol="d"), dict(symbol="iy")]
+    for place in (path, v.home / "song.json"): place.write_text(json.dumps(old), encoding="utf-8")
+    kept = json.loads((v.private / "handoff.json").read_text(encoding="utf-8"))
+    (v.private / "handoff.json").write_text(json.dumps({**kept, "contractVersion": "0.18", "code": vocals_service.song_code(path.read_bytes())}), encoding="utf-8")
+    return vocals_service.Vocals(v.home, v.find_studio, v.opener, pause=3600, installed_voices=lambda: [], remembered=lambda: [], own_voices=lambda: []), right
+
+
+def test_a_song_that_an_older_version_prepared_is_sung_by_the_rules_of_this_one(studio, monkeypatch):
+    sent = send(studio)
+    ask(studio, "POST", "/voices/project", json.dumps(SAVED).encode())
+    ask(studio, "POST", "/voices", b'{"R": "Liam"}')
+    again, right = from_an_older_version(studio)
+    sung = []
+    monkeypatch.setattr(vocals_service, "plugin_ready", lambda: True)
+    monkeypatch.setattr(vocals_service, "sing_all", lambda project, *_: sung.append(project) or ({}, {}))
+    ask(again, "POST", f"/handoffs/{sent['id']}/sing")
+    for _ in range(100):
+        if sung: break
+        time.sleep(.05)
+    assert (again.private / "song.json").read_bytes() == right == (again.home / "song.json").read_bytes()
+    assert '"d iy"' not in json.dumps(sung[0]) and again.handoff["code"] == vocals_service.song_code(right)
+    assert ask(again, "GET", "")["handoff"]["id"] == sent["id"], "the page still finds it"
+
+
+def test_a_project_from_an_older_version_is_written_anew_unless_changed_by_hand(studio):
+    send(studio)
+    ask(studio, "POST", "/voices/project", json.dumps(SAVED).encode())
+    ask(studio, "POST", "/voices", b'{"R": "Liam"}')
+    again, right = from_an_older_version(studio)
+    renew, again.renew = again.renew, lambda h: None
+    ask(again, "POST", "/open/song")
+    path = studio.home / "Songs/Aura Lee.svp"
+    assert '"d iy"' in path.read_text(encoding="utf-8")
+    again.renew = renew
+    ask(again, "POST", "/open/song")
+    assert '"d iy"' not in path.read_text(encoding="utf-8") and len(list(path.parent.iterdir())) == 1
+    path.write_text("{}")
+    again, right = from_an_older_version(again)
+    ask(again, "POST", "/open/song")
+    assert path.read_text() == "{}"
+
+
 def test_voices_are_found_in_projects_that_are_there_already(studio):
     studio.set_up()
     (studio.home / "Songs").mkdir()
@@ -329,3 +378,20 @@ def test_voices_are_learned_from_the_account(studio):
     assert vocals_service.read_json(studio.private / "voices.json")["known"] == studio.voices["known"]
     chosen = ask(studio, "POST", "/voices", json.dumps(dict(T="SOLARIA")).encode())["voices"]["chosen"]
     assert chosen == dict(T="SOLARIA")
+
+
+def test_a_song_that_cannot_be_sung_names_the_measure_in_words(studio, monkeypatch):
+    from build_song import Fault
+    fault = Fault("song: n358L.1 extends nothing")
+    fault.measure, fault.number, fault.voice = "m85", "85", "L"
+    monkeypatch.setattr(vocals_service, "build", lambda project, out: ([Fault("song: the tempo must begin at 0"), fault], {}))
+    with pytest.raises(vocals_service.Problem) as why: ask(studio, "POST", "/handoffs?title=Song", EXAMPLE.read_bytes())
+    assert why.value.more == dict(measureId="m85", cause="app") and "measure 85 of the lead" in str(why.value) and "fault in the app" in str(why.value) and "n358L" not in str(why.value)
+    wrong = Fault("song: n365T.1 extends nothing")
+    wrong.measure, wrong.number, wrong.voice, wrong.lengths = "m81", "81", "T", [("T", 5, 4), ("R", Fraction(11, 3), 4)]
+    monkeypatch.setattr(vocals_service, "build", lambda project, out: ([fault, wrong], {}))
+    with pytest.raises(vocals_service.Problem) as why: ask(studio, "POST", "/handoffs?title=Song", EXAMPLE.read_bytes())
+    assert why.value.more == dict(measureId="m81", cause="lengths") and "In measure 81, the tenor has 5 beats instead of 4 and the baritone has 3.67 beats instead of 4" in str(why.value)
+    monkeypatch.setattr(vocals_service, "build", lambda project, out: ([Fault("song: the tempo must begin at 0")], {}))
+    with pytest.raises(vocals_service.Problem) as why: ask(studio, "POST", "/handoffs?title=Song", EXAMPLE.read_bytes())
+    assert why.value.more == {} and "tempo" not in str(why.value)

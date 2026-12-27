@@ -26,6 +26,11 @@ export interface FirstHost {
   play(tones: Tone[], onTime?: (seconds: number) => void): Promise<boolean>;
   /** Blows the pitch pipe, and gives true when nothing cut it short. */
   blow(recording: { sound: string; rate: number; seconds?: number }): Promise<boolean>;
+  /** Adds notes to those that are held already. All ring on until `release` or another sound. */
+  join(tones: Pick<Tone, "voice" | "midi">[]): Promise<boolean>;
+  release(): void;
+  /** Whether the notes of the chosen instrument die away by themselves, as on a piano. */
+  fades(): boolean;
   /** Lights the notes that sound now in the music, and outlines the one a singer is to find. */
   light(noteIds: string[], wanted?: string): void;
   /** A number that changes whenever something starts or stops sounding. */
@@ -73,6 +78,8 @@ export class FirstPitchTab {
   private pause = PAUSES.find(([s]) => String(s) === read("firstPause"))?.[0] ?? 5;
   /** Goes up with every practice run. `goOn` ends its silent moment early. */
   private runs = 0;
+  /** The host's sound number while a bell chord is held, so that nobody else's sound is faded. */
+  private held: number | null = null;
   private goOn: (() => void) | null = null;
   private readonly words = h("p", { role: "status" });
   private readonly bar = h("progress", { max: 1, "aria-hidden": "true" });
@@ -85,7 +92,11 @@ export class FirstPitchTab {
   opened(): void { this.stop(); this.key = undefined; this.route = 0; }
 
   /** Ends a practice run, also in a silent moment. */
-  stop(): void { this.turn++; this.runs++; this.goOn = null; this.cue.hidden = true; this.light(null); }
+  stop(): void {
+    if (this.held !== null && this.held === this.host.soundTurn()) this.host.release();
+    this.held = null;
+    this.turn++; this.runs++; this.goOn = null; this.cue.hidden = true; this.light(null);
+  }
 
   /** The measure up to which the music matters for the chosen way. */
   reach(): string | null {
@@ -194,13 +205,16 @@ export class FirstPitchTab {
 
   // ---- Practice, with silence to hear each note inwardly before it sounds
 
-  /** Says what to do, and stays silent until the time is up or the singer goes on. The syllables of a scale light up without a sound. */
-  private silence(words: string, wanted: string | undefined, voice: string, way?: FirstRoute, tag = "mine"): Promise<boolean> {
+  /**
+   * Says what to do, and plays nothing new until the time is up or the singer goes on. The syllables of a scale light up
+   * without a sound. `ringing` are the notes of a chord that is held meanwhile.
+   */
+  private silence(words: string, wanted: string | undefined, voice: string, way?: FirstRoute, tag = "mine", ringing: string[] = []): Promise<boolean> {
     const mine = ++this.turn, sound = this.host.soundTurn(), walk = way && this.walkers.has(voice) ? way.walk : [];
     const step = Math.min(0.9, Math.max(0.5, this.pause / (walk.length + 1) || 0.9)), length = this.pause && Math.max(this.pause, step * (walk.length + 1));
     this.words.textContent = words;
     this.cue.classList.add("waiting");
-    this.light(null, [], wanted);
+    this.light(null, ringing, wanted);
     return new Promise((resolve) => {
       const began = performance.now();
       let shown = -1;
@@ -215,7 +229,7 @@ export class FirstPitchTab {
         const seconds = (performance.now() - began) / 1000, i = Math.min(walk.length - 1, Math.floor(seconds / step));
         if (mine !== this.turn || sound !== this.host.soundTurn()) { end(false); return; }
         if (length) this.bar.value = Math.min(1, seconds / length); else this.bar.removeAttribute("value");
-        if (i !== shown) { shown = i; this.light(`${tag}-${voice} ${tag}-${voice}-${i} ${this.onPipe(walk[i].pitch)}`, [], wanted); }
+        if (i !== shown) { shown = i; this.light(`${tag}-${voice} ${tag}-${voice}-${i} ${this.onPipe(walk[i].pitch)}`, ringing, wanted); }
         if (length && seconds >= length) end(true);
       }, 40);
       this.goOn = next;
@@ -237,25 +251,35 @@ export class FirstPitchTab {
   private readonly hear = (words: string, play: () => Promise<boolean>) => (): Promise<boolean> => { this.words.textContent = words; this.bar.value = 0; return play(); };
   private readonly hearKey = (key: FirstKey, note: number): (() => Promise<boolean>) => this.hear(`Listen to the key note, ${pretty(key.tonic)}.`, () => this.blow(note, 2.5));
 
-  /** One singer after another hears a note inwardly, then all who have theirs sound together. */
+  /**
+   * A bell chord without gaps: every note rings on while the next singer hears theirs inwardly and joins. Only the first
+   * singer has silence, after the key note. Whoever is left out sings to the notes that ring.
+   */
   private practiceBuild(b: FirstBuild, tag: string): (() => Promise<boolean>)[] {
-    return b.steps.flatMap((s, i) => {
-      const who = this.host.nameOf(s.voice), sofar = b.steps.slice(0, i + 1), syllables = s.way.walk.map((w) => w.syllable).join(", ");
-      return [
-        () => this.silence(`${who}, hear your note in your head. ${this.walkers.has(s.voice) ? `Go ${syllables}.` : s.how}`, s.noteId, s.voice, s.way, tag),
-        this.hear(`Here is the ${who.toLowerCase()}'s ${bare(s.pitch)}.`, () => this.perform([
-          { length: 1.2, light: `${tag}-${s.voice}`, notes: [s.noteId], tones: [this.tone(s.voice, s.pitch, 3)] },
-          { length: 1.9, light: `${tag}-${s.voice}`, notes: sofar.map((x) => x.noteId), tones: sofar.slice(0, -1).map((x) => this.tone(x.voice, x.pitch, 1.8)) }])),
-      ];
+    const ask = (s: FirstStep): string => `${this.host.nameOf(s.voice)}, hear your note in your head. ${this.walkers.has(s.voice) ? `Go ${s.way.walk.map((w) => w.syllable).join(", ")}.` : s.how}`;
+    const joins = b.steps.map((s, i) => async (): Promise<boolean> => {
+      const heard = b.steps.slice(0, i + 1).filter((x) => this.sung(x.voice)), next = b.steps[i + 1];
+      // On a piano the notes fade, so all are struck again with the new one, and every two seconds while they are held.
+      const add = this.host.fades() ? heard : heard.filter((x) => x === s), run = this.runs;
+      const strike = (): Promise<boolean> => this.host.join(add.map((x) => ({ voice: `practice-${x.voice}`, midi: midi(x.pitch) })));
+      this.held = this.host.soundTurn();
+      if (add.length && !(await strike())) return false;
+      const again = this.host.fades() && add.length ? setInterval(() => { if (run === this.runs && this.held === this.host.soundTurn()) void strike(); }, 2000) : undefined;
+      const ringing = heard.map((x) => x.noteId), now = this.sung(s.voice) ? `The ${this.host.nameOf(s.voice).toLowerCase()} sings ${bare(s.pitch)}.` : `Now sing your ${bare(s.pitch)}.`;
+      const on = next ? await this.silence(`${now} ${ask(next)}`, next.noteId, next.voice, next.way, tag, ringing) : await this.silence(`${now} Listen until the chord locks.`, this.sung(s.voice) ? undefined : s.noteId, s.voice, undefined, tag, ringing);
+      clearInterval(again);
+      if (on && !next) { this.host.release(); this.held = null; }
+      return on;
     });
+    return [() => this.silence(ask(b.steps[0]), b.steps[0].noteId, b.steps[0].voice, b.steps[0].way, tag), ...joins];
   }
 
   private readonly atOnce = (first: FirstBuild): (() => Promise<boolean>) => this.hear(this.without ? "Now sing your note in the chord." : "Now everyone at once.", () => this.perform([this.together(first, 3.5)]));
 
-  private practiceRow(steps: () => (() => Promise<boolean>)[]): HTMLElement {
+  private practiceRow(steps: () => (() => Promise<boolean>)[], hint = "After the key note, the first singer has a moment of silence. Then every note rings on while the next singer gets ready and joins."): HTMLElement {
     const time = h("select", { id: "first-pause", onchange: () => { this.pause = Number(time.value); write("firstPause", time.value); } }, ...PAUSES.map(([s, name]) => h("option", { value: s, selected: s === this.pause }, name)));
     return h("div", { class: "practice" }, h("div", { class: "row" }, h("button", { class: "strong", id: "first-practice", onclick: () => void this.practice(steps()) }, icon("play"), "Practice"),
-      h("label", { class: "field", for: "first-pause" }, "Silence", time)), h("p", { class: "hint" }, "Hear each note in your head during the silence. Then the app plays it, so that you can check."), this.cue);
+      h("label", { class: "field", for: "first-pause" }, "Time for each", time)), h("p", { class: "hint" }, hint), this.cue);
   }
 
   // ---- The tab
@@ -354,7 +378,7 @@ export class FirstPitchTab {
         () => this.silence(`Now hear your note in your head. ${r.direction === "same" ? "It is the key note, in your own range." : scale ? `Go ${r.walk.map((w) => w.syllable).join(", ")}.` : `Go ${r.direction} ${r.interval}.${tune ? ` That is how ${tune} begins.` : ""}`}`, me.noteId, voice, r),
         this.hear(`Here is your ${bare(me.first)}. Did you have it?`, () => this.perform([{ length: 2.6, light: `mine-${voice}-${r.walk.length - 1}`, notes: [me.noteId], tones: [this.tone(voice, me.first, 2)] }])),
         this.atOnce(found.first),
-      ]),
+      ], "Hear your note in your head during the silence. Then the app plays it, so that you can check."),
       h("ol", { class: "steps" },
         h("li", {}, h("p", {}, `Hear the key note, and hum it where it is comfortable for you${r.direction === "same" ? "" : `, at ${pretty(r.from)}`}.`), this.keyButton(found.key, note)),
         h("li", {}, h("p", {}, think)),
@@ -376,7 +400,7 @@ export class FirstPitchTab {
     return [
       h("p", { class: "mine" }, first.name === "N.C." ? "The song does not start on a full chord. Sing its notes one after another." : `The first chord is ${pretty(first.name)}. Each singer finds a note by listening to the others.`),
       h("div", { class: "row" }, this.keyButton(found.key, note), this.button("Hear it build", () => this.perform(this.bell(first, "first")))),
-      this.practiceRow(() => [this.hearKey(found.key, note), ...this.practiceBuild(first, "first"), this.atOnce(first)]),
+      this.practiceRow(() => [this.hearKey(found.key, note), ...this.practiceBuild(first, "first")]),
       this.table(first.steps, "first"),
       ...(own.first !== sings?.pitch ? [h("p", { class: "hint" }, `Your own first note is ${bare(own.first)}, ${own.enters === "before" ? "before" : "after"} this chord.`)] : []),
       this.all(first),

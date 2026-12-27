@@ -44,6 +44,7 @@ export class Player {
   private readonly lines = new Map<string, { gain: GainNode; pan: StereoPannerNode }>();
   private readonly levels = new Map<string, number>();
   private readonly sounding = new Set<AudioBufferSourceNode>();
+  private readonly shapes = new WeakMap<AudioBufferSourceNode, GainNode>();
   private turn = 0;
   private sung: { track: Track; buffer: AudioBuffer }[] = [];
   instrument: Instrument = "voices";
@@ -174,6 +175,7 @@ export class Player {
     if (joined) source.start(start, LOOP_START + ((tone.start * 0.37) % 1) * (buffer.duration - LOOP_START)); else source.start(start);
     source.stop(fallAt + fall + 0.05);
     this.sounding.add(source);
+    this.shapes.set(source, shape);
     source.onended = () => { this.sounding.delete(source); level.disconnect(); };
   }
 
@@ -205,6 +207,29 @@ export class Player {
   }
 
   /** Reports the time until the end is reached, or until something else plays. */
+  /** Adds notes to what already sounds, and holds them until something stops or releases them. False when stopped before they began. */
+  async join(tones: Pick<Tone, "voice" | "midi" | "level">[]): Promise<boolean> {
+    const mine = this.turn, context = this.ready(), held = phrase(tones.map((t) => ({ ...t, start: 0, length: 3600 })));
+    await this.prepare(held);
+    if (mine !== this.turn) return false;
+    const when = context.currentTime + 0.03;
+    await Promise.all(held.map((t) => this.strike(t, when)));
+    return mine === this.turn;
+  }
+
+  /** Lets everything that sounds fade away quickly. */
+  release(): void {
+    this.turn++;
+    if (!this.context) return;
+    const now = this.context.currentTime;
+    for (const source of this.sounding) {
+      const gain = this.shapes.get(source)?.gain;
+      gain?.cancelAndHoldAtTime(now);
+      gain?.setTargetAtTime(0, now, 0.07);
+      try { source.stop(now + 0.5); } catch { /* It had not started yet. */ }
+    }
+  }
+
   private watch({ mine, origin, from, end, onTime, feed }: { mine: number; origin: number; from: number; end: number; onTime?: (seconds: number) => void; feed?: () => void }): Promise<boolean> {
     const context = this.context!;
     return new Promise((resolve) => {

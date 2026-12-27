@@ -8,7 +8,7 @@ OUT = pathlib.Path(__file__).parent / "sample"
 PROJECT = pathlib.Path(__file__).parent / "sample-project"
 SONG = pathlib.Path(__file__).parent / "sample-song.json"
 VERSION = "0.8"
-CORRECTIONS = "0.12"  # the version of corrections.json, which changed after the others
+CORRECTIONS = "0.22"  # the version of corrections.json, which changed after the others
 # name, start (measure, beat offset in quarters), length in quarters, lyric, {voice: printed pitch}
 CHORDS = [
     ("F",   1, 0, 2, "Ring",  dict(T="C4", L="A3",  R="F3",  B="F2")),
@@ -127,7 +127,7 @@ def analysis():
 def project():
     """The reader missed the baritone in measure 3 and a tie in the tenor. A person added the note, named that chord and
     settled the key. An AI then proposed the tie, which the person accepted, and a new rhythm, which the person rejected.
-    The person also added a word for a second verse, a "Fine" and a "rit." in the last measure."""
+    The person also added a word for a second verse, a "Fine" and, through Claude, a "rit." in the last measure."""
     person, ai = dict(by=dict(kind="person")), dict(by=dict(kind="ai", name="sample-model"), status="proposed")
     edits = [
         dict(id="e1", op="insert", noteId="x1", at=dict(measureId="m3", offset="0"), duration="4", voice="R", after="Db3", **person),
@@ -141,7 +141,8 @@ def project():
         dict(id="e8", op="reject", answers="g1", **person),
         dict(id="e9", op="set", noteId="n6L", field="lyric", verse=2, before="", after="then", **person),
         dict(id="e10", op="set", field="signs", at=dict(measureId="m4", offset="0"), before="", after="fine", **person),
-        dict(id="e11", op="set", field="mark", at=dict(measureId="m4", offset="0"), before="", after="rit.", **person)]
+        dict(id="e11", op="set", field="mark", at=dict(measureId="m4", offset="0"), before="", after="rit.",
+             group="g2", reason="Slow down at the end.", by=dict(kind="person", through="Claude"))]
     read = reading()
     del read["notes"]["n5R"]
     read["issues"].append(dict(kind="missing-voice", noteIds=[], measureId="m3", message="No baritone note or rest was found in this measure."))

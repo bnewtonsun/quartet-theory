@@ -44,6 +44,7 @@ Each file names its score by hash.
 | `tracks.ts` | Where each note is in the sung tracks that `vocals/` adds to a project |
 | `sing.ts` | The optional steps for Synthesizer V, shown when the host passes in `singSongs`, its service has found Synthesizer V and the person has not switched them off |
 | `first.ts`, `pipe.ts` | The "First pitch" tab and its pitch pipe, shown when the host passes in `firstPitch` |
+| `moment.ts` | What is sung at one moment: the words, and the place on the original page. It lights up during playback |
 | `learning.ts`, `deck.ts` | The "Learning tracks" tab with its player and mixer, shown when the host passes in `learningTracks` and its service answers |
 | `voice.ts`, `cut.ts`, `speech.ts` | The spoken explanation |
 | `pdf.ts`, `midi.ts`, `project.ts`, `pages.ts` | Files in and out |
@@ -83,5 +84,5 @@ Voice: recorded with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Ap
 Sounds: [FluidR3_GM](https://github.com/gleitz/midi-js-soundfonts), CC BY 3.0, made louder and shorter. Label font: a
 renamed subset of [Andika](https://software.sil.org/andika/), SIL Open Font License.
 
-The example in `app/` is Aura Lee (George R. Poulton, 1861, public domain) in a setting written for this project. The page
+The app comes without a song. The one for the tests, `app/test/aura-lee.barbershop`, is Aura Lee (George R. Poulton, 1861, public domain) in a setting written for this project. The page
 was made to look scanned and then read by `reader/`, so its doubtful notes and its mistakes are real ones.

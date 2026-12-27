@@ -30,7 +30,12 @@ In the app
 - Singing with the Synthesizer V plugin: singing_host.dll, built from vocals/host in the source code of this app with JUCE 7 by Raw
   Material Software (https://juce.com) and the VST3 SDK by Steinberg (https://github.com/steinbergmedia/vst3sdk), both used under the
   GNU General Public License 3.
-- The example "Aura Lee": George R. Poulton, 1861, public domain, in a setting written for this project.
+
+Rules of music theory, written for this app after
+- the Barbershop Harmony Society's Contest and Judging Handbook, its Singing category description, its directors' manual and "Roots of
+  Barbershop Harmony",
+- "Arranging Barbershop Harmony" by Carole Prietto, and work by Nancy Bergman,
+- the preference rules of the harmonic analyzer by David Temperley and Daniel Sleator. None of its code is used.
 
 Used on this PC to read music and mix singing. The desktop version brings these parts along, each with its license beside it in the
 folder "python". The browser version downloads them from their own makers the first time it starts
@@ -41,7 +46,14 @@ folder "python". The browser version downloads them from their own makers the fi
 - FFmpeg 9.0.2, which makes sound files, as built by Gyan Doshi. GPL-3.0. https://www.gyan.dev/ffmpeg/builds/ and, for its source
   code, https://ffmpeg.org/releases/ (version 9.0.2)
 - Microsoft Visual C++ Runtime.
-- The libraries in reader/windows/requirements.lock. Their source code is at https://pypi.org under the names in that list.
+- ONNX Runtime by Microsoft, MIT, and FlatBuffers and Protocol Buffers by Google, Apache-2.0 and BSD-3-Clause. They run the models.
+- OpenCV, Apache-2.0, Pillow, MIT-CMU, and pypdfium2 with PDFium, BSD-3-Clause and Apache-2.0. They handle pictures and PDF pages.
+- NumPy and SciPy, BSD-3-Clause, Shapely, BSD-3-Clause, pyclipper, MIT, and lxml, BSD-3-Clause.
+- jsonschema, jsonschema-specifications, referencing and rpds-py by Julian Berman, MIT, and attrs by Hynek Schlawack, MIT.
+- certifi, MPL-2.0; charset-normalizer, colorlog, PyYAML, six and urllib3, MIT; colorama, idna and OmegaConf, BSD; imageio-ffmpeg,
+  BSD-2-Clause; packaging and Requests, Apache-2.0; tqdm, MPL-2.0 and MIT; types-pillow, Apache-2.0; typing-extensions, PSF-2.0.
+- The versions of these libraries are in reader/windows/requirements.lock. Their source code is at https://pypi.org under these names.
+- The installer is made with NSIS, zlib/libpng license. https://nsis.sourceforge.io
 - uv, only for the browser version. Apache-2.0 or MIT. https://github.com/astral-sh/uv
 
 Synthesizer V Studio is a product of Dreamtonics and Claude is a product of Anthropic. Both are optional and neither comes with this

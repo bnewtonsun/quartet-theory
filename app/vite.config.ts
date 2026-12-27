@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
+import { extension } from "./extension.ts";
 import { licenses } from "./licenses.ts";
 
 // pdf.js loads its image decoders and spare fonts by name at run time, so they are served as plain files.
@@ -12,7 +13,7 @@ for (const folder of ["wasm", "standard_fonts"]) if (!existsSync(join(target, fo
 
 export default defineConfig({
   base: "./",
-  plugins: [licenses(pdfjs)],
+  plugins: [licenses(pdfjs), extension()],
   build: { target: "es2022", chunkSizeWarningLimit: 9000, assetsInlineLimit: 0 },
   // The PDF reader runs as a program of its own while the app is being worked on.
   server: { fs: { allow: [".."] }, proxy: { "/api": `http://127.0.0.1:${process.env.READER_PORT ?? 8765}` } },

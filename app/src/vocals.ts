@@ -6,14 +6,18 @@ const HOME = "/api/vocals", FOLDER = "vocals/tracks/";
 class SingProblem extends Error {
   override name = "SingProblem";
   readonly gone: boolean;
-  constructor(message: string, gone = false) { super(message); this.gone = gone; }
+  /** The measure to look at, when one is the reason. */
+  readonly measureId?: string;
+  /** "lengths" when the notes there do not add up, so that correcting them helps. */
+  readonly cause?: string;
+  constructor(message: string, gone = false, at: { measureId?: string; cause?: string } = {}) { super(message); this.gone = gone; [this.measureId, this.cause] = [at.measureId, at.cause]; }
 }
 
 async function ask(path: string, init?: RequestInit): Promise<Response> {
   const answer = await fetch(HOME + path, init).catch(() => { throw new SingProblem("The app's window on this computer has stopped. Start the app again. Nothing is lost."); });
   if (answer.ok) return answer;
-  const said = await answer.json().catch(() => null) as { problem?: { message: string } } | null;
-  throw new SingProblem(said?.problem?.message ?? "The Synthesizer V steps stopped with an error.", answer.status === 404);
+  const said = await answer.json().catch(() => null) as { problem?: { message: string; measureId?: string; cause?: string } } | null;
+  throw new SingProblem(said?.problem?.message ?? "The Synthesizer V steps stopped with an error.", answer.status === 404, said?.problem);
 }
 const json = async <T>(path: string, init?: RequestInit): Promise<T> => await (await ask(path, init)).json() as T;
 const post = { method: "POST" };
@@ -50,6 +54,10 @@ export const learningTracks: LearningTracks = {
   belongs: (song, set, yes) => json(about(`/sets/${encodeURIComponent(set)}/${yes ? "yes" : "no"}`, song), post),
   async add(song, file) { await ask(about("/tracks", song, { fileName: file.name }), { method: "POST", body: file }); },
   sound: async (track) => (await ask(`/library/files/${encodeURIComponent(track)}`)).arrayBuffer(),
+  async timing(track, notes) {
+    const found = await json<{ follows: boolean; points: [number, number][] }>(`/library/files/${encodeURIComponent(track)}/timing`, { method: "POST", body: JSON.stringify({ notes }), headers: { "Content-Type": "application/json" } });
+    return found.follows ? found.points : null;
+  },
   settle: (song, wanted) => json(about("/folders", song), { method: "POST", body: JSON.stringify(wanted), headers: { "Content-Type": "application/json" } }),
   folders: (path) => json(`/library/folders${path ? `?${new URLSearchParams({ path })}` : ""}`),
   async openFolder(set) { await ask(`/open/tracks?${new URLSearchParams({ set })}`, post); },

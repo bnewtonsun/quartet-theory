@@ -7,3 +7,5 @@ export { BARBERSHOP_VOICES } from "./musicxml.ts";
 export type { VoiceName } from "./musicxml.ts";
 export { firstPitch } from "./first-pitch.ts";
 export type { FirstPitch } from "./first-pitch.ts";
+export { checkVoicing, rangesOf } from "./voicing.ts";
+export type { Finding } from "./voicing.ts";

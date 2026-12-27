@@ -264,7 +264,7 @@ export function readHarmony(slices: Slice[], measures: Measure[], given: Given[]
   };
 
   // Confidence compares the best whole-piece reading that uses each name with the best that uses another.
-  return slices.map((_, i) => {
+  const read = slices.map((_, i): Reading => {
     const [c, k] = path[i];
     const totals = candidates[i].map((__, x) => KEYS.map((___, y) => forward[i][x][y] + backward[i][x][y]));
     const byChord = share(totals.map((row) => Math.max(...row)));
@@ -274,17 +274,36 @@ export function readHarmony(slices: Slice[], measures: Measure[], given: Given[]
     const twin = (other: Label | null): boolean => label !== null && other?.quality === label.quality
       && SYMMETRIC.includes(label.quality.id)
       && label.quality.tones.every((t) => toneAt(other, mod12(label.root + t.semitones)));
-    // C is no rival to C7 when the seventh is sung, nor Daug7 to D7 when the odd note only decorates: the root and the
-    // chord's work are the same, and the notes that differ are accounted for.
-    const settled = label !== null && slices[i].notes.every((n) => toneAt(label, n.pc) || n.ornament === "passing" || n.ornament === "neighbor" || n.ornament === "suspension");
-    const partOf = (other: Label | null): boolean => settled && other?.root === label.root;
-    const agrees = (other: Label | null): boolean => twin(other) || partOf(other);
-    const confidence = candidates[i].reduce((sum, other, x) => sum + (x === c || agrees(other) ? byChord[x] : 0), 0);
-    const alternatives = candidates[i].flatMap((other, x) => (other && x !== c && !agrees(other) ? [{ label: other, confidence: byChord[x] }] : []))
+    // C is no rival to C7, nor Db to Dbadd9: the root and the chord's work are the same.
+    const sameRoot = (other: Label | null): boolean => label !== null && other?.root === label.root;
+    // F9 without its root, Cm6 and Am7b5 are the same notes. Which name fits is a matter of where the chord goes, which the
+    // best path has settled, and nothing about the chord itself is in doubt. Two different notes are too few to say that.
+    const explains = (l: Label | null): boolean => l !== null && slices[i].notes.every((n) => toneAt(l, n.pc));
+    const sameNotes = (other: Label | null): boolean => slices[i].pcs.size >= 3 && explains(label) && explains(other);
+    // F#dim is D7 without its root.
+    const rootless = (a: Label | null, b: Label | null): boolean => a?.quality.id === "dominant-seventh" && b?.quality.id === "diminished" && b.root === mod12(a.root + 4);
+    const agrees = (other: Label | null): boolean => twin(other) || sameRoot(other) || sameNotes(other) || rootless(label, other) || rootless(other, label);
+    // "No chord" is no rival name either. It takes a share when notes pass by, as over a held bass.
+    const named = (x: number): boolean => label === null || candidates[i][x] !== null;
+    const all = byChord.reduce((sum, p, x) => sum + (named(x) ? p : 0), 0);
+    const confidence = candidates[i].reduce((sum, other, x) => sum + (x === c || agrees(other) ? byChord[x] : 0), 0) / all;
+    const alternatives = candidates[i].flatMap((other, x) => (other && x !== c && !twin(other) && !sameRoot(other) ? [{ label: other, confidence: byChord[x] }] : []))
       .sort((a, b) => b.confidence - a.confidence);
-    const named = label && SYMMETRIC.includes(label.quality.id) && !chordGiven(i) ? settle(label, i) : label;
-    return { label: named, key: KEYS[k], confidence: Math.min(1, confidence), keyConfidence: byKey[k], alternatives };
+    const final = label && SYMMETRIC.includes(label.quality.id) && !chordGiven(i) ? settle(label, i) : label;
+    return { label: final, key: KEYS[k], confidence: Math.min(1, confidence), keyConfidence: byKey[k], alternatives };
   });
+  // One voice that arrives late, for no more than half a beat, makes no chord of its own: C G F# A before C A F# A is D7 already.
+  for (let i = slices.length - 2; i >= 0; i--) {
+    const { notes, beats } = slices[i], own = read[i].label, next = read[i + 1].label;
+    if (beats > 0.5 || !own || !next || own === next || chordGiven(i) || notes.every((n) => toneAt(own, n.pc))) continue;
+    const late = notes.filter((n) => !toneAt(next, n.pc));
+    const held = notes.filter((n) => slices[i + 1].notes.some((m) => m.note.voice === n.note.voice && m.midi === n.midi));
+    if (late.length !== 1 || held.length !== notes.length - 1 || held.includes(late[0])) continue;
+    const goal = slices[i + 1].notes.find((m) => m.note.voice === late[0].note.voice);
+    if (!goal || Math.abs(goal.midi - late[0].midi) > 2) continue;
+    read[i] = { ...read[i], label: next, confidence: read[i + 1].confidence, alternatives: read[i].alternatives.filter((a) => a.label.root !== next.root) };
+  }
+  return read;
 }
 
 function share(scores: number[]): number[] {

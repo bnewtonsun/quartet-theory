@@ -1,5 +1,5 @@
 {
-  "contractVersion": "0.12",
+  "contractVersion": "0.22",
   "scoreSha256": "c3828f651271a2b1b6e95450b589df0fc9517cb0babf1542eb0fc898fd930019",
   "edits": [
     {
@@ -153,8 +153,11 @@
       },
       "before": "",
       "after": "rit.",
+      "group": "g2",
+      "reason": "Slow down at the end.",
       "by": {
-        "kind": "person"
+        "kind": "person",
+        "through": "Claude"
       }
     }
   ]

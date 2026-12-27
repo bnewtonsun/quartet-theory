@@ -12,6 +12,10 @@ export interface Library {
   maybe: TrackSet[]; others: TrackSet[];
 }
 export interface Folders { path: string; parent?: string; folders: { name: string; path: string }[]; places: { name: string; path: string }[] }
+/** A note as it is sung, in seconds. */
+export interface SongNote { voice: string; midi: number; start: number; length: number }
+/** The course of the open song, and what shows a moment of it in the music. */
+export interface Course { notes: SongNote[]; show(seconds: number): void }
 /** The open song. `song` stays the same when notes are corrected. */
 export interface SongRef { title: string; song: string }
 /** An error named "SingProblem" has a message for the person. */
@@ -22,6 +26,8 @@ export interface LearningTracks {
   /** Copies a track into the song's folder. */
   add(song: SongRef, file: File): Promise<void>;
   sound(track: string): Promise<ArrayBuffer>;
+  /** Listens for the notes in a track. Gives pairs of a second in the song and the second in the track, or null when they are not in it. */
+  timing(track: string, notes: SongNote[]): Promise<[number, number][] | null>;
   /** Chooses the folder for new tracks, or all other folders to look in. */
   settle(song: SongRef, wanted: { folder?: string; also?: string[] }): Promise<Library>;
   folders(path?: string): Promise<Folders>;
@@ -33,6 +39,8 @@ export interface LearningHost {
   song(): Promise<SongRef | null>;
   /** The singing in the open project, for the mixer when there are no solo tracks. */
   singing(): { voice: string; bytes: Uint8Array; songStart: number; pan: number }[] | null;
+  /** Null when no music is open. */
+  course(): Course | null;
   /** Stops everything else that sounds. */
   quiet(): void;
   attempt(work: () => Promise<void>): Promise<void>;
@@ -56,7 +64,7 @@ const lastOf = (folder: string): string => folder.split(/[\\/]/).filter(Boolean)
 export class LearningTab {
   private readonly service: LearningTracks;
   private readonly host: LearningHost;
-  private readonly deck = new Deck(() => this.tick(), () => this.paint());
+  private readonly deck = new Deck(() => { this.tick(); this.show(); }, () => this.paint());
   private song: SongRef | null = null;
   private found: Library | null = null;
   /** The set that is shown, when the song has several. */
@@ -64,6 +72,8 @@ export class LearningTab {
   /** The id of the track in the player, or MIX. */
   private current = "";
   private loading = false;
+  /** Which moment of the song is heard when. "lost" when the app cannot find the notes in the track. */
+  private timing: { pairs: [number, number][]; course: Course } | "lost" | null = null;
   private fault = "";
   private readonly sliders: Record<string, number> = { ...USUAL };
   /** Goes up with every song that is opened, so that late answers for another one are dropped. */
@@ -78,7 +88,8 @@ export class LearningTab {
   private readonly heading = h("strong", {});
   private readonly clock = h("span", { class: "clock" });
   private readonly button = h("button", { class: "strong", id: "track-play", onclick: () => this.toggle() });
-  private readonly where = h("input", { type: "range", id: "track-position", min: 0, step: 0.1, "aria-label": "Position in the track", oninput: () => { this.deck.seek(Number(this.where.value)); this.tick(); } });
+  private readonly where = h("input", { type: "range", id: "track-position", min: 0, step: 0.1, "aria-label": "Position in the track", oninput: () => { this.deck.seek(Number(this.where.value)); this.tick(); this.show(); } });
+  private readonly lost = h("p", { class: "hint", id: "track-lost", role: "status", hidden: true }, "The app can't follow this track in the music, so nothing lights up while it plays.");
   private readonly board = h("div", { class: "strips" });
   private readonly strips: Record<string, HTMLElement> = {};
   private readonly sides = [h("span", {}), h("span", {})];
@@ -99,7 +110,7 @@ export class LearningTab {
   opened(): void {
     this.turn++;
     this.deck.clear();
-    [this.song, this.found, this.chosen, this.current, this.loading, this.fault] = [null, null, "", "", false, ""];
+    [this.song, this.found, this.chosen, this.current, this.loading, this.fault, this.timing] = [null, null, "", "", false, "", null];
     this.paint();
     if (this.body.isConnected) void this.look();
   }
@@ -152,7 +163,7 @@ export class LearningTab {
     if (id === this.current && this.deck.length) { this.toggle(); return; }
     const turn = this.turn;
     this.host.quiet();
-    [this.current, this.loading] = [id, true];
+    [this.current, this.loading, this.timing] = [id, true, null];
     this.deck.pause();
     this.paint();
     await this.host.attempt(async () => {
@@ -169,7 +180,35 @@ export class LearningTab {
       this.loading = false;
       this.deck.play();
       this.paint();
+      void this.listen(id);
     });
+  }
+
+  /** Finds out which moment of the song is heard when. The track plays meanwhile. */
+  private async listen(id: string): Promise<void> {
+    const { turn } = this, course = this.host.course();
+    if (!course?.notes.length) return;
+    // The solo tracks of a song all run alike, so one of them is enough.
+    const track = id === MIX ? this.solos()?.[1].id : id;
+    let pairs: [number, number][] | null;
+    if (track) {
+      try { pairs = await this.service.timing(track, course.notes); } catch (error) { console.error(error); pairs = null; }
+    } else {
+      const first = Math.min(...(this.host.singing() ?? []).map((s) => s.songStart));
+      pairs = [[0, first], [1, first + 1]];
+    }
+    if (turn !== this.turn || this.current !== id) return;
+    this.timing = pairs && pairs.length > 1 ? { pairs, course } : "lost";
+    this.paint();
+    this.show();
+  }
+
+  /** Lights the moment of the song that is heard now. */
+  private show(): void {
+    if (!this.timing || this.timing === "lost" || !this.deck.length) return;
+    const { pairs, course } = this.timing, at = this.deck.position, later = pairs.findIndex(([, t]) => t > at), i = later < 0 ? pairs.length - 1 : Math.max(1, later);
+    const [[s1, t1], [s2, t2]] = [pairs[i - 1], pairs[i]];
+    course.show(Math.max(0, t2 > t1 ? s1 + ((at - t1) * (s2 - s1)) / (t2 - t1) : s1));
   }
 
   /** The four voices by themselves: the solo tracks, or the singing in the project. */
@@ -205,7 +244,7 @@ export class LearningTab {
 
   private drawPlayer(): HTMLElement {
     this.lean(0);
-    return h("div", { class: "deck" }, h("div", { class: "now" }, this.heading, this.clock), h("div", { class: "row play-row" }, this.button, this.where),
+    return h("div", { class: "deck" }, h("div", { class: "now" }, this.heading, this.clock), h("div", { class: "row play-row" }, this.button, this.where), this.lost,
       h("div", { class: "lean" }, h("div", { class: "ends" }, this.sides[0], this.center, this.sides[1]), this.side));
   }
 
@@ -243,6 +282,7 @@ export class LearningTab {
     this.where.disabled = !this.deck.length || this.loading;
     const mine = now?.voice ? short(now.voice) : "";
     [this.sides[0].textContent, this.sides[1].textContent] = now?.kind === "left" ? [`Left: ${mine}`, "Right: others"] : now?.kind === "right" ? ["Left: others", `Right: ${mine}`] : ["Left", "Right"];
+    this.lost.hidden = this.timing !== "lost";
     this.tick();
     this.lineUp();
     const mix = this.mixer.querySelector<HTMLButtonElement>("#own-mix")!;

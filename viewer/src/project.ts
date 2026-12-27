@@ -1,6 +1,6 @@
 /** Opens and saves projects. A project is a zip file, so the music in it can be recovered without the app. */
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
-import { type Analysis, CONTRACT_VERSION, type Corrections, type Edit, type Reading, sha256, type VoiceName } from "./contract.ts";
+import { type Analysis, type Corrections, correctionsVersion, type Edit, type Reading, sha256, type VoiceName } from "./contract.ts";
 import { adopt } from "./score.ts";
 
 export const EXTENSION = ".barbershop";
@@ -83,7 +83,7 @@ function decode(bytes: Uint8Array): string {
 
 /** The corrected score and its analysis are stored beside the original, for programs that only want the result. */
 export async function saveProject(p: Project, correctedXml: string, analysis: Analysis): Promise<Uint8Array<ArrayBuffer>> {
-  const corrections: Corrections = { contractVersion: CONTRACT_VERSION, scoreSha256: await sha256(p.xml), edits: p.edits };
+  const corrections: Corrections = { contractVersion: correctionsVersion(p.edits), scoreSha256: await sha256(p.xml), edits: p.edits };
   const pack = (value: unknown): Uint8Array => strToU8(`${JSON.stringify(value, null, 1)}\n`);
   return zipSync({
     // Compressing sound again takes long and saves nothing.

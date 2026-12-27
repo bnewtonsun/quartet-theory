@@ -1,5 +1,5 @@
 /** Lists the notes worth checking against the page, and turns a person's answers into corrections. */
-import type { Analysis, Edit, Reading } from "./contract.ts";
+import type { Analysis, Chord, Edit, Reading } from "./contract.ts";
 import { decisions, isApplied, isPerson, nameOf, openProposals, type Proposal } from "./edits.ts";
 import { lengthName, type Pitch, pitchName, pretty, quarters } from "./pitch.ts";
 import { type Note, type Score, tiedWith } from "./score.ts";
@@ -37,6 +37,15 @@ export const inQuarters = (score: Score, ticks: number): string => {
   return score.ticksPerQuarter === d ? String(ticks / d) : `${ticks / d}/${score.ticksPerQuarter / d}`;
 };
 export const lengthOf = (score: Score, n: Note): string => inQuarters(score, n.length);
+
+/** The moments around chord `at` that share its name, since the name is printed once for all of them. */
+export function chordSpan(score: Score, analysis: Analysis, at: number): { first: Chord; duration: string } {
+  const all = analysis.chords, tick = (c: Chord): number => (score.measures.find((m) => m.id === c.measureId)?.start ?? 0) + Math.round(quarters(c.offset) * score.ticksPerQuarter);
+  let from = at, to = at;
+  while (all[from - 1]?.name === all[at].name) from--;
+  while (all[to + 1]?.name === all[at].name) to++;
+  return { first: all[from], duration: inQuarters(score, tick(all[to]) + Math.round(quarters(all[to].duration) * score.ticksPerQuarter) - tick(all[from])) };
+}
 
 /** `score` is the score with every applied correction. */
 export function findItems(score: Score, reading: Reading | null, analysis: Analysis, edits: Edit[]): Item[] {
@@ -79,6 +88,14 @@ export function findItems(score: Score, reading: Reading | null, analysis: Analy
       items.set(key, { key, kind: "length", measure, noteIds: sung, reasons: [issue.message], candidates: [], settled: full || sung.length > 0 && sung.every(settled) });
     } else if (issue.noteIds.length) for (const id of issue.noteIds) forNote(id, issue.message);
     else items.set(`notice/${items.size}`, { key: `notice/${items.size}`, kind: "notice", measure, noteIds: [], reasons: [issue.message], candidates: [], settled: edits.some((e) => (e.op === "insert" || e.field === "signs") && isApplied(e) && isPerson(e) && e.at?.measureId === issue.measureId) });
+  }
+  // The reader says where a line does not fill its measure. A correction can cause that too.
+  for (const [index, m] of score.measures.entries()) if (!m.pickup) for (const { id: voice, name } of score.voices) {
+    const line = score.notes.filter((n) => n.measure === index && n.voice === voice), key = `${index}/${voice}`;
+    const total = [...new Map(line.map((n) => [n.start, n.length])).values()].reduce((sum, l) => sum + l, 0);
+    if (!total || total === m.expected || items.has(key) || !line.some((n) => edits.some((e) => isApplied(e) && e.noteId === n.id && (e.op === "insert" || e.field === "duration" || e.field === "voice")))) continue;
+    const sung = line.filter((n) => n.pitch).map((n) => n.id), beats = (ticks: number): string => String(Number((ticks / score.ticksPerQuarter).toFixed(2)));
+    items.set(key, { key, kind: "length", measure: index, noteIds: sung, reasons: [`The ${name.toLowerCase()} line has ${beats(total)} beats instead of ${beats(m.expected)} since the corrections, counted in quarter notes.`], candidates: [], settled: sung.every(settled) });
   }
   for (const s of analysis.suspectNotes) forNote(s.noteId, s.reason, s.suggestedPitch ? [{ field: "pitch", value: s.suggestedPitch, from: "harmony" }] : []);
   const open = openProposals(edits), answers = new Set(edits.filter((e) => e.answers && isApplied(e)).map((e) => e.answers));

@@ -60,6 +60,7 @@ def confirm_small_signs(x, y, staff):
             n.signs = n.signs & o.signs if o else set()
             if not o or o.breath != n.breath: n.breath = None
             if not o or o.grace != n.grace: n.grace = []
+            n.raw["slur_seen_twice"] = bool(o and o.raw.get("slur") and n.raw.get("slur"))
 
 
 def combine(a, b, issues):

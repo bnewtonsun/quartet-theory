@@ -20,6 +20,8 @@ export interface Tracks {
   tracks: Track[];
   /** The corrected score that was sung. */
   scoreSha256: string;
+  /** The word that was sung on each note, by note id. A word of two syllables stands at both, and different verses have a slash between them. */
+  words: Record<string, string>;
   perform(score: Score): Performance;
   /** What a click on a note plays: the time through nearest to `position`, or null for a note that was not sung. */
   syllable(noteId: string, position: number): Clip | null;
@@ -53,8 +55,10 @@ export async function openTracks(files: Record<string, Uint8Array>): Promise<Tra
     return bytes ? [{ voice, bytes, songStart: p.songStart, db: p.db, pan: p.pan, even: (timed.get(voice) ?? []).map((n) => ({ at: n.start, level: -(n.note.loudness ?? 0) })) }] : [];
   });
   if (!tracks.length) throw new Error("The audio of the sung tracks is missing.");
+  const words = new Map<string, Set<string>>();
+  for (const n of song.parts.flatMap((p) => p.notes)) if (n.word && !n.extends && n.noteIds.length) words.set(n.noteIds[0], (words.get(n.noteIds[0]) ?? new Set()).add(n.word));
   return {
-    tracks, scoreSha256: song.scoreSha256,
+    tracks, scoreSha256: song.scoreSha256, words: Object.fromEntries([...words].map(([id, all]) => [id, [...all].join("/")])),
 
     perform(score) {
       const known = new Set(score.notes.map((n) => n.id)), starts: number[] = [], spans: Span[] = [];

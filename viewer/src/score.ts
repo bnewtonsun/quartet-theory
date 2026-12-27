@@ -150,15 +150,18 @@ function syllables(note: Element): Note["lyrics"] {
 /** The verse of a lyric in the file. A few programs write names there, which count as the first verse. */
 export const verseOf = (lyric: Element): number => { const n = Number(lyric.getAttribute("number") ?? 1); return Number.isInteger(n) && n > 0 && n < 10 ? n : 1; };
 
-/** What a note is sung to when its measure comes for the `time`th time. `line` is what the same singer has in that measure.
+/** The verse that a singer takes when a measure comes for the `time`th time. `line` is what the singer has in that measure.
  *  Words that are printed once, as in a refrain, serve every time. contract/README.md has the rule. */
-export function syllableAt(note: Note, line: Note[], time: number): Syllable | null {
+export function verseAt(line: Note[], time: number): number {
   const has = (verse: number): boolean => line.some((n) => n.lyrics[verse - 1]);
   const most = Math.max(0, ...line.map((n) => n.lyrics.length));
   let verse = time;
   if (!has(verse)) for (verse = 1; verse < most && !has(verse);) verse++;
-  return note.lyrics[verse - 1] ?? null;
+  return verse;
 }
+
+/** What a note is sung to when its measure comes for the `time`th time. */
+export const syllableAt = (note: Note, line: Note[], time: number): Syllable | null => note.lyrics[verseAt(line, time) - 1] ?? null;
 
 /** All the notes tied together with this one, in order. A tie joins the same pitch in the same voice with no gap. */
 export function tiedWith(score: Score, note: Note): Note[] {

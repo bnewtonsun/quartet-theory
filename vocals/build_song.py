@@ -20,9 +20,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "contract"))
 import performance  # noqa: E402
 import validate  # noqa: E402
 from edits import apply_edits, read_voices, semis  # noqa: E402
-from song import clock, fits, placed  # noqa: E402
+from song import Slight, clock, fits, placed  # noqa: E402
 
-from pronounce import SINGABLE, VOWELS, begins_with_vowel, clean, shape, syllables  # noqa: E402
+from pronounce import BEATS, HUMS, SINGABLE, VOWELS, begins_with_vowel, clean, look_up, shape, spelled, syllables, work_out  # noqa: E402
 
 VERSION, SLIDING = "0.7", "0.12"  # only a song with slides needs the newer script
 BPM = 80  # when neither the score nor the settings give a tempo
@@ -46,12 +46,15 @@ TREE = [.14, .08]  # "t r", set by hand in Synthesizer V for "tree". The script 
 ALONE = {"r": .12, "w": .1, "l": .1, "y": .1, "m": .09, "n": .09}  # sung consonants that stand alone before the vowel
 CLUSTER = .05  # for each consonant of a group, except those listed above
 TAIL = {**STOPS, "cl": .03, "dx": .03, "s": .1, "z": .09, "sh": .1, "zh": .09, "f": .08, "v": .07, "th": .08, "dh": .07, "ch": .08, "jh": .08}  # after the vowel
-OPENING, OPENING_SHARE = .4, .3  # when the "ae" of "now" becomes "aa": seconds after the beat, or this share of a short note
+OPENING, OPENING_SHARE, OPENING_AT_MOST = .4, .3, .7  # when the "ae" of "now" becomes "aa": seconds after the beat, or this share of a short note, but before this share of the way to the next sound
+HUM, HUM_SHARE = .08, .2  # when the "uh" of "dm" gives way to the hum, like the opening of "now"
+NEAR = 8  # quarter notes, for `shares_words`
 LAST_SINGABLE, INNER, OTHER, TURN = .12, .08, .06, .15
 QUICK_TURN = .05  # the "ee" of "shine", set by hand in Synthesizer V: in "aa iy" with a consonant after it
 HELD, HELD_AT_END, LONG = .35, .6, 1.5  # a singable last consonant where a phrase ends, on a syllable of at least LONG seconds
-MOST_LEAD, MOST_TAIL, MOST_GAP = .25, .35, .4  # shares of a short note
-MORE_LEAD, ENOUGH = .3, .6  # share of a note of at least ENOUGH seconds
+MOST_TAIL, MOST_GAP = .35, .4  # shares of a short note
+MOST_LEAD, MOST_LEAD_AND_TAIL = .5, .4  # shares of the note before that the first sounds of a syllable can take, also when that note has last sounds of its own
+LEAST_LEAD, LEAST_VOWEL = .6, .35  # but always this share of their full length, as long as the vowel before keeps this share of its note. Otherwise nobody hears them
 
 
 def number(x): return str(Fraction(x))
@@ -63,10 +66,10 @@ def sha256(path): return hashlib.sha256(path.read_bytes()).hexdigest()
 # What is printed
 
 def read_touches(path):
-    """What belongs to single notes or measures and the contract's own reading leaves out: words, fermatas, breaths, accents, slides."""
+    """What belongs to single notes or measures and the contract's own reading leaves out: words, fermatas, breaths, accents, slides, and what is under a slur."""
     found = dict(lyrics={}, touch=defaultdict(set), grace=[], cut={}, ids=[])
     for part_number, part in enumerate(etree.parse(str(path)).getroot().iter("part")):
-        cut, small = False, False
+        cut, small, slurs = False, False, {}
         for m in part.iter("measure"):
             if m.findtext("attributes/time/beat-type"): cut = m.findtext("attributes/time/beat-type") == "2"
             if part_number == 0:
@@ -81,10 +84,18 @@ def read_touches(path):
                 small = False
                 for lyric in el.iter("lyric"):
                     text = "".join(x.text or "" for x in lyric.iter("text"))
-                    if clean(text): found["lyrics"].setdefault(k, {})[lyric.get("number", "1")] = (clean(text), lyric.findtext("syllabic") or "single")
+                    if word := HOLD if text.strip() == HOLD else clean(text): found["lyrics"].setdefault(k, {})[lyric.get("number", "1")] = (word, lyric.findtext("syllabic") or "single")
                 if next(el.iter("fermata"), None) is not None: found["touch"][k].add("fermata")
                 found["touch"][k] |= {x.tag for x in el.iterfind("notations/articulations/*")}
                 if any(x.get("type") == "start" for tag in ("slide", "glissando") for x in el.iter(tag)): found["touch"][k].add("slide")
+                line, marks = el.findtext("voice"), {(x.get("type"), x.get("number", "1")) for x in el.iterfind("notations/slur")}
+                for (voice, number), under in list(slurs.items()):
+                    if voice != line: continue
+                    under.append(k)
+                    if ("stop", number) in marks:
+                        for x in slurs.pop((voice, number)): found["touch"][x].add("slurred")
+                for kind, number in marks:
+                    if kind == "start": slurs[line, number] = []  # the first note under a slur has a syllable of its own
     return found
 
 
@@ -157,6 +168,9 @@ def sing(voice, schedule, passes, skips, report):
     return out
 
 
+HOLD = "_"  # typed in place of a word: go on with the syllable before, whatever the others sing
+
+
 def printed_words(sung, lyrics):
     """Join the printed syllables of one singer. {start: (word, syllable, how many, text)}
 
@@ -169,7 +183,8 @@ def printed_words(sung, lyrics):
         verse = str(n["pass"]) if str(n["pass"]) in there else min(there, default=None)
         for k in n["noteIds"]:
             if verse in lyrics.get(k, {}):
-                found.append((n["start"], *lyrics[k][verse]))
+                if lyrics[k][verse][0] == HOLD: n["held"] = True
+                else: found.append((n["start"], *lyrics[k][verse]))
                 break
     groups, run = [], []
     for at, text, kind in found:
@@ -181,7 +196,7 @@ def printed_words(sung, lyrics):
             groups.append(run)
             run = []
     if run: groups.append(run)
-    return {at: ("".join(t for _, t in g), i + 1, len(g), text) for g in join_pieces(groups) for i, (at, text) in enumerate(g)}
+    return {at: ("".join(t for _, t in g), i + 1, len(g), text, tuple(t for _, t in g)) for g in join_pieces(groups) for i, (at, text) in enumerate(g)}
 
 
 def join_pieces(groups):
@@ -206,29 +221,65 @@ def join_pieces(groups):
     return groups
 
 
-def give_words(parts, lyrics, report):
+def lenders_for(voice, notes, printed):
+    """Whose words a singer shares in one measure, the best first. When the others sing different words at the same time, it is the one whose
+    words fall on this singer's notes, and nobody who sings something else: a held "and" does not go with "When will you come"."""
+    order = sorted(printed, key=lambda v: "LTRB".find(v) % 9)
+    differ = lambda a, b: any(at in printed[b] and word.lower() != printed[b][at].lower() for at, word in printed[a].items())
+    if not any(differ(a, b) for a in order for b in order): return order
+    starts = {n["start"] for n in notes}
+    fits = lambda v: sum(1 if at in starts else -1 for at in printed[v])
+    agree = lambda v: sum(bool(printed[o]) and not differ(v, o) for o in order)
+    first = max([v for v in order if printed[v]], key=lambda v: (fits(v), agree(v), {voice, v} in ({"T", "L"}, {"R", "B"})))
+    return [first] + [v for v in order if v != first and not differ(first, v)]
+
+
+def shares_words(n, own, other, lines):
+    """Whether a singer with words of their own in this measure sings the other's word on a note that has none. Mostly the words of all stand
+    between the staves, and a singer gets their own only where they part from the others. Then the note is no longer syllable, unless a slur says so
+    or the words of the two differ nearby. Without any slurs in the song, they may not have been read, so the measures around it count too."""
+    near = [m for m in lines if (abs(m["start"] - n["start"]) <= NEAR if not lines[0]["slurs"] else m["place"][0] == n["place"][0] and m["pass"] == n["pass"])]
+    return not n["slurred"] and all(own[m["start"]][3].lower() == other[m["start"]][3].lower() for m in near if m["start"] in own and m["start"] in other)
+
+
+def give_words(parts, lyrics, touch, report):
     """Every note gets a word, or goes on with the syllable before it. Words that are printed once are shared by all singers."""
+    slurs = any("slurred" in marks for marks in touch.values())
+    for sung in parts.values():
+        for n in sung: n.update(slurs=slurs, slurred="slurred" in touch[n["noteIds"][0]])
     printed = {v: printed_words(sung, lyrics) for v, sung in parts.items()}
-    lenders = sorted(parts, key=lambda v: "LTRB".find(v) % 9)
+    bars = defaultdict(lambda: {v: {} for v in parts})  # {(measure, pass): {singer: {start: syllable}}}
+    for v, sung in parts.items():
+        for n in sung:
+            if n["start"] in printed[v]: bars[n["place"][0], n["pass"]][v][n["start"]] = printed[v][n["start"]][3]
     for voice, sung in parts.items():
         own = printed[voice]
-        with_words = {(n["place"][0], n["pass"]) for n in sung if n["start"] in own}
+        with_words = {(n["place"][0], n["pass"]) for n in sung if n["start"] in own or "held" in n}
         before = last = None
+        run = []  # the notes that sing the word so far
+        notes = defaultdict(list)
+        for n in sung: notes[n["place"][0], n["pass"]].append(n)
+        lenders = {bar: lenders_for(voice, there, {v: words for v, words in bars[bar].items() if v != voice}) for bar, there in notes.items()}
         for n in sung:
             lender = voice if n["start"] in own else None
-            if not lender and (n["place"][0], n["pass"]) not in with_words: lender = next((v for v in lenders if n["start"] in printed[v]), None)
+            if not lender and "held" not in n:
+                alone = (n["place"][0], n["pass"]) in with_words
+                lender = next((v for v in lenders[n["place"][0], n["pass"]] if n["start"] in printed[v] and (not alone or shares_words(n, own, printed[v], sung))), None)
             joined = before and before["stop"] == n["start"]
             if lender:
-                word, syllable, count, text = printed[lender][n["start"]]
-                if syllable > 1 and last != (word, syllable - 1, count):  # the beginning of the word was not sung here
-                    sounds = syllables(word, count)
-                    n.update(word=text, syllable=1, sounds=sounds and sounds[syllable - 1])
+                word, syllable, count, text, pieces = printed[lender][n["start"]]
+                sounds, sure = work_out(pieces) or (None, False)
+                begun = syllable > 1 and last and [p.lower() for p in last[3]] == [p.lower() for p in pieces[:syllable - 1]] and last[1] == last[2] == syllable - 1
+                if begun:  # printed for this singer up to here, and the rest only for another one
+                    for i, m in enumerate(run): m.update(word=word, sounds=sounds and sounds[i], sure=sure, whole=word)
+                run = run + [n] if begun or syllable > 1 and last and last[:3] == (word, syllable - 1, count) else [n]
+                if syllable > 1 and len(run) == 1:  # the beginning of the word was not sung here
+                    n.update(word=text, syllable=1)
                     last = None
                 else:
-                    sounds = syllables(word, count)
-                    n.update(word=word, syllable=syllable, sounds=sounds and sounds[syllable - 1])
-                    last = (word, syllable, count)
-                if not sounds: report["unknown words"].append(word)
+                    n.update(word=word, syllable=syllable)
+                    last = (word, syllable, count, pieces)
+                n.update(sounds=sounds and sounds[syllable - 1], sure=sure, whole=word)
                 if lender != voice: n["wordFrom"] = lender
             elif joined and ("word" in before or "extends" in before): n["extends"] = True
             else:
@@ -236,6 +287,11 @@ def give_words(parts, lyrics, report):
                 last = None
             before = n
         spoken = [n for n in sung if "word" in n]
+        for n in spoken:
+            if not n["sounds"]: report["unknown words"].append(n["whole"])
+            elif not n["sure"]: report["words sung as they are spelled"].append(n["whole"])
+        for n, name in zip(spoken, spelled([n["word"] for n in spoken])):
+            if name and n["word"].lower() in BEATS: n["sounds"] = look_up(n["word"])[-1]
         for n, after in zip(spoken, spoken[1:]):  # "thee" air, but "thuh" blackbird
             if n["word"].lower() == "the" and n["sounds"] == ["dh", "ax"] and begins_with_vowel(after["word"], after["sounds"]): n["sounds"] = ["dh", "iy"]
 
@@ -318,11 +374,11 @@ def set_gaps(parts, touch, lyrics, short, adjustments, breath, seconds):
     """Mark where phrases end, and cut staccato notes short. What is printed for one singer is done by all who end a syllable there.
 
     A breath mark inside a word of any verse is not followed: it holds for all verses, so it was misread. A person can still ask for a breath there."""
-    ends, cut = defaultdict(list), {}
+    ends, resting, cut = defaultdict(list), defaultdict(list), {}
     for sung in parts.values():
         kinds = set()  # of the printed syllable in each verse, which can go on over several notes
         for n, after in zip(sung, sung[1:] + [None]):
-            kinds = {kind for k in n["noteIds"] for _, kind in lyrics.get(k, {}).values()} or kinds
+            kinds = {kind for k in n["noteIds"] for text, kind in lyrics.get(k, {}).values() if text != HOLD} or kinds
             wish = [a["phraseEnd"] for a in adjustments if "phraseEnd" in a and fits(a["where"], n)][-1:]
             finishes, joined = not after or "extends" not in after, after and after["start"] == n["stop"]
             if not after: n["phraseEnd"] = "end"
@@ -332,16 +388,28 @@ def set_gaps(parts, touch, lyrics, short, adjustments, breath, seconds):
             elif finishes and any("fermata" in touch[k] for k in n["noteIds"]): n["phraseEnd"] = "fermata"
             share = min((short[x] for x in touch[n["noteIds"][-1]] if x in short), default=1)
             if share < 1 and finishes: cut[n["start"], n["stop"]] = min(share, cut.get((n["start"], n["stop"]), 1))
+            if not joined and wish != [False]: resting[n["stop"]].append(n)
             if joined and finishes and wish != [False]: ends[n["stop"]].append((n, bool(wish), any(touch[k] & {"breath-mark", "caesura"} for k in n["noteIds"]), bool(kinds & {"begin", "middle"})))
     for stop, notes in ends.items():
         if not any(asked for _, asked, *_ in notes) and (not any(marked for _, _, marked, _ in notes) or any(within for *_, within in notes)): continue
-        gap = round(min([breath] + [MOST_GAP * (seconds(stop) - seconds(n["start"])) for n, *_ in notes]), 3)
+        gap = round(min([breath] + [MOST_GAP * (seconds(stop) - seconds(n["start"])) for n in [*(n for n, *_ in notes), *resting[stop]]]), 3)
         for n, *_ in notes: n.update(phraseEnd="breath", gap=gap)
+        for n in resting[stop]: n["gap"] = gap  # whoever has a rest there stops with the others
     for sung in parts.values():
         for n, after in zip(sung, sung[1:] + [None]):
             share = cut.get((n["start"], n["stop"]), 1)
             if share < 1 and not (after and "extends" in after):
                 n["gap"] = max(n.get("gap", 0), min(5, round((1 - share) * (seconds(n["stop"]) - seconds(n["start"])), 3)))
+    # The rules above go by notes, and singers can divide the same syllable into different notes. They still stop together.
+    together = defaultdict(list)
+    for sung in parts.values():
+        for s in group(sung, seconds): together[s["key"]].append(s["notes"][-1])
+    for lasts in together.values():
+        if any(n.get("gap") for n in lasts):
+            gap = min(n.get("gap") or round(MOST_GAP * (seconds(n["stop"]) - seconds(n["start"])), 3) for n in lasts)
+            for n in lasts: n["gap"] = gap
+    for sung in parts.values():
+        for n in sung:
             for a in adjustments:
                 if "gap" in a and fits(a["where"], n): n["gap"] = a["gap"]
 
@@ -354,11 +422,15 @@ def group(sung, seconds):
         else: out.append(dict(notes=[n]))
     for s in out:
         first, last = s["notes"][0], s["notes"][-1]
-        s.update(first=first, begin=seconds(first["start"]), stop=seconds(last["stop"]) - last.get("gap", 0), next=None, room=float("inf"),
+        s.update(first=first, begin=seconds(first["start"]), stop=seconds(last["stop"]) - last.get("gap", 0), next=None, follower=None, room=float("inf"),
                  key=(first["start"], last["stop"], first.get("word", "").lower(), first.get("syllable"), tuple(first.get("sounds") or ())))
         s["seconds"] = s["stop"] - s["begin"]
     for a, b in zip(out, out[1:]):
-        b["room"] = b["begin"] - a["stop"] + (MORE_LEAD if a["seconds"] >= ENOUGH else MOST_LEAD) * a["seconds"]
+        sounds, own = a["first"].get("sounds"), b["first"].get("sounds")
+        ends = not sounds or bool(shape(sounds)[2])
+        least = min(LEAST_LEAD * sum(lead_lengths(shape(own)[0])), (1 - LEAST_VOWEL - (.1 if ends else 0)) * a["seconds"]) if own else 0
+        b["room"] = b["begin"] - a["stop"] + max((MOST_LEAD_AND_TAIL if ends else MOST_LEAD) * a["seconds"], least)
+        a["follower"] = b
         if a["notes"][-1]["stop"] == b["first"]["start"] and not a["notes"][-1].get("gap"): a["next"] = b
     return out
 
@@ -402,19 +474,24 @@ def place_sounds(parts, adjustments, seconds):
         if not mine[0]["after"]: continue
         followers = [s["next"] for s in mine if s["next"]]
         untimed = any(f["lead"] is None for f in followers)
-        reserve = max([f["lead"] for f in followers if f["lead"]] or [0])
+        # The first sounds of the next syllable can begin before a short gap does.
+        reserve = max(0, *((s["follower"]["lead"] or 0) - (s["follower"]["begin"] - s["stop"]) if s["follower"] else 0 for s in mine))
         ends = {s["notes"][-1].get("phraseEnd") for s in mine}
         length, after = min(s["seconds"] for s in mine), mine[0]["after"]
         hold = 0 if None in ends or length < LONG else HELD_AT_END if ends == {"end"} else HELD
         opens = after[:2] == ["aa", "uh"] and mine[0]["times"][-1][0] == "ae"
         if opens:
-            for s in mine: s["times"].append(("aa", None if untimed else min(OPENING, OPENING_SHARE * s["seconds"])))
             after = after[1:]
+        if mine[0]["first"]["sounds"][-1] in HUMS:
+            for s in mine: s["times"].append((after[0], None if untimed else min(HUM, HUM_SHARE * s["seconds"])))
+            continue
         lengths = tail_lengths(after, hold, mine[0]["times"][-1][0])
-        share = min(1, max(MOST_TAIL * length, .01) / sum(lengths))
+        most = min(MOST_TAIL * length, max((1 - LEAST_VOWEL) * length - reserve, .1 * length))
+        share = min(1, max(most, .01) / sum(lengths))
         for s in mine:
             for i, x in enumerate(after):
                 late = s["seconds"] - reserve - sum(lengths[i:]) * share
+                if opens and i == 0: s["times"].append(("aa", None if untimed else min(OPENING, OPENING_SHARE * s["seconds"], OPENING_AT_MOST * late)))
                 s["times"].append((x, None if untimed else late))
     for s in every:
         if "times" in s: s["first"]["phonemes"] = [dict(symbol=x, **({} if t is None else {"start": round(t, 4) + 0.0})) for x, t in s["times"]]
@@ -470,7 +547,7 @@ def make(folder):
     tempo = make_tempo(steps, time, settings.get("fermata", FERMATA), fermata_spans(starred))
     seconds = clock(tempo)
 
-    give_words(parts, found["lyrics"], report)
+    give_words(parts, found["lyrics"], touch, report)
     report["grace notes that are not sung"] += found["grace"]
     if follow: slide(parts, touch)
     chords = json.loads((fixed / "analysis.json").read_text(encoding="utf-8"))["chords"] if (fixed / "analysis.json").exists() else []
@@ -492,8 +569,33 @@ def make(folder):
     return song, {k: list(dict.fromkeys(v)) for k, v in report.items() if v}
 
 
+class Fault(str):
+    """A problem in words for a programmer, with the place in the music: a measure id with its printed number, and a singer, or None.
+
+    `lengths` has (singer, quarter notes, quarter notes in the measure) for each line there that does not add up. Without one, the notes are hardly the reason."""
+    measure = number = voice = None
+    lengths = ()
+
+
+def find_place(problem, folder):
+    """The problem with the first measure and singer that it names."""
+    fault, numbers = Fault(problem), {m.get("id"): m.get("number") for m in etree.parse(str(folder / "corrected/score.musicxml")).getroot().iter("measure")}
+    notes, sizes = validate.read_score(folder / "corrected/score.musicxml")
+    reading = folder / "reading.json"
+    singers = read_voices(notes, json.loads(reading.read_text(encoding="utf-8")) if reading.exists() else None)
+    for word in re.findall(r"[^\s,;:']+", problem):
+        note = notes.get(word) or notes.get(re.sub(r"\.\d+$", "", word))
+        if note: fault.voice = fault.voice or singers.get((note["part"], note["voice"]))
+        fault.measure = fault.measure or (note["measure"] if note else word if word in numbers else None)
+    fault.number, full, lines = numbers.get(fault.measure), sizes.get(fault.measure), defaultdict(set)
+    for n in notes.values():
+        if n["measure"] == fault.measure and (n["part"], n["voice"]) in singers: lines[singers[n["part"], n["voice"]]].add((n["start"], n["dur"]))
+    if full: fault.lengths = [(voice, total, full) for voice, line in lines.items() if (total := sum(d for _, d in line)) != full]
+    return fault
+
+
 def build(project, out):
-    """Write the song file of a project, and check it against the contract. Returns (problems, report)."""
+    """Write the song file of a project, and check it against the contract. Returns (problems, report). Slight problems are only printed."""
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(project)
         if folder.is_file():
@@ -502,7 +604,10 @@ def build(project, out):
         song, report = make(folder)
         draft = Path(tmp) / "song-draft.json"
         draft.write_text(json.dumps(song, indent=1), encoding="utf-8", newline="\n")
-        problems = validate.check(folder, draft)
+        found = validate.check(folder, draft)
+        for problem in found:
+            if isinstance(problem, Slight): print(problem, file=sys.stderr)
+        problems = [find_place(p, folder) for p in found if not isinstance(p, Slight)]
         if not problems:
             Path(out).parent.mkdir(parents=True, exist_ok=True)
             Path(out).write_bytes(draft.read_bytes())

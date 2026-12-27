@@ -3,7 +3,7 @@ name: Store
 on:
   workflow_dispatch:
   push:
-    paths: ["desktop/store/**", "desktop/src/**", "desktop/*.py", "app/changes.json", "desktop/test/plugin.ps1", "vocals/host/**", "reader/windows/requirements.lock", "reader/service.py", ".github/workflows/store.yml"]
+    paths: ["desktop/store/**", "desktop/src/**", "desktop/*.py", "app/changes.json", "desktop/test/**", "assistant/**", "vocals/host/**", "reader/windows/requirements.lock", "reader/service.py", ".github/workflows/store.yml"]
 permissions:
   contents: read
 jobs:
@@ -24,7 +24,7 @@ jobs:
           python desktop/store/pack.py C:/package C:/app.msix
           if ($LASTEXITCODE -ne 0) { throw "Packing did not work." }
           # Microsoft's own tool has to accept the package, and has to find the same files in it.
-          & $kit unpack /p C:/app.msix /d C:/unpacked /o | Select-Object -Last 3
+          & $kit unpack /v /p C:/app.msix /d C:/unpacked /o | Select-Object -Last 12
           if ($LASTEXITCODE -ne 0) { throw "makeappx does not accept the package." }
           Push-Location C:/package; $before = Get-ChildItem -Recurse -File | ForEach-Object { "$(Resolve-Path $_ -Relative) $((Get-FileHash $_).Hash)" }; Pop-Location
           Push-Location C:/unpacked; $after = Get-ChildItem -Recurse -File -Exclude AppxBlockMap.xml, "[[]Content_Types[]].xml" | ForEach-Object { "$(Resolve-Path $_ -Relative) $((Get-FileHash $_).Hash)" }; Pop-Location
@@ -77,7 +77,7 @@ jobs:
           $script = Get-ChildItem $scripts -Recurse -Filter barbershop-sing.lua
           "Seen from outside the app: $($script.FullName)"
           if (-not $script) { throw "Synthesizer V would not see the script." }
-          $sent = Ask "/vocals/handoffs?title=Aura%20Lee" Post @{ InFile = "app/public/examples/aura-lee.barbershop"; ContentType = "application/octet-stream" }
+          $sent = Ask "/vocals/handoffs?title=Aura%20Lee" Post @{ InFile = "app/test/aura-lee.barbershop"; ContentType = "application/octet-stream" }
           # The stand-in looks where a Mac keeps the script.
           $mac = "$env:USERPROFILE/Library/Application Support/Dreamtonics/Synthesizer V Studio 2/scripts"
           New-Item -ItemType Directory $mac | Out-Null

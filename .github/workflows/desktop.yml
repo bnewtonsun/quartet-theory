@@ -2,7 +2,7 @@
 name: Desktop
 on:
   push:
-    paths: ["desktop/**", "app/**", "viewer/**", "reader/**", "vocals/*.py", "vocals/host/**", ".github/workflows/desktop.yml"]
+    paths: ["desktop/**", "app/**", "viewer/**", "assistant/**", "reader/**", "vocals/*.py", "vocals/host/**", ".github/workflows/desktop.yml"]
 permissions:
   contents: read
 concurrency:
@@ -101,6 +101,16 @@ jobs:
           if (-not (Test-Path "$folder/Barbershop.exe")) { throw "The program that was missing did not come back." }
           if ((Get-Content "$folder/app/build.txt") -ne $new) { throw "The older version is still there." }
           if (Test-Path "$folder/app/only in the older version.txt") { throw "A file of the older version is still there." }
+          # The Claude app keeps the plugin's server running, with the app's own Python.
+          $start = New-Object Diagnostics.ProcessStartInfo "$folder/python/python.exe", "-I `"$folder/assistant/server.py`""
+          $start.UseShellExecute = $false; $start.RedirectStandardInput = $true
+          $server = [Diagnostics.Process]::Start($start)
+          Start-Sleep 3
+          if ($server.HasExited) { throw "The plugin's server did not keep running." }
+          Set-Old
+          $code = Install
+          if (-not $server.WaitForExit(1000)) { throw "The plugin's server did not end for the update." }
+          if ($code -ne 0 -or (Get-Content "$folder/app/build.txt") -ne $new) { throw "The update did not work while the Claude app was open." }
       - name: Let the test reach the page in the window
         shell: powershell
         run: |  # WebView2 takes this from an administrator's policy only, because programs on this PC run as administrator

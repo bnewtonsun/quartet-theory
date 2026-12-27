@@ -14,7 +14,7 @@ from build_song import build
 from learning_tracks import RATE, SPREAD, ffmpeg
 from song import clock
 
-EXAMPLE = Path(__file__).resolve().parent.parent / "app/public/examples/aura-lee.barbershop"
+EXAMPLE = Path(__file__).resolve().parent.parent / "app/test/aura-lee.barbershop"
 
 
 def sing(notes, seconds, start, buzz=True):
@@ -102,7 +102,7 @@ def test_files_are_matched_by_the_name_of_the_singer(made, export, tmp_path):
 
 
 def test_the_tones_of_the_contract_begin_where_it_says():
-    folder = EXAMPLE.parents[3] / "contract/sample-project/vocals/tracks"
+    folder = EXAMPLE.parents[2] / "contract/sample-project/vocals/tracks"
     song, tracks = (json.loads((folder / f).read_text()) for f in ("song.json", "tracks.json"))
     for part in song["parts"]:
         about = tracks["parts"][part["voice"]]

@@ -35,6 +35,7 @@ class Note:
     signs: set = field(default_factory=set)  # accent, strong-accent, tenuto, staccato, staccatissimo
     grace: list = field(default_factory=list)  # pitches of the small notes before it
     slide: bool = False  # a line leads to the singer's next note
+    slurs: list = field(default_factory=list, repr=False)  # ("start" or "stop", the note at the other end, whether it bends up)
 
     @property
     def end(self): return self.start + self.dur
@@ -195,6 +196,23 @@ def jump(sign, text):
     return f'<direction placement="above"><direction-type>{kind}</direction-type><sound {SOUND[sign]}/></direction>'
 
 
+def slur_ends(score, voices):
+    """{id of a note: [(start or stop, number, placement)]}. Slurs that are open at the same time get different numbers."""
+    order = {id(n): k for k, n in enumerate(n for bar in score.bars for v in voices for n in bar.line(v))}
+    ends, taken = {}, {}
+    for bar in score.bars:
+        for v in voices:
+            for n in bar.line(v):
+                for kind, other, up in n.slurs:
+                    if kind != "start" or order.get(id(other), -1) <= order[id(n)]: continue
+                    number = next(k for k in range(1, 99) if taken.get(k, -1) < order[id(n)])
+                    if number > 6: continue  # MusicXML has no more
+                    taken[number] = order[id(other)]
+                    ends.setdefault(id(n), []).append(("start", number, "above" if up else "below"))
+                    ends.setdefault(id(other), []).insert(0, ("stop", number, None))
+    return ends
+
+
 def musicxml(score):
     esc = html.escape
     div = 24
@@ -208,6 +226,7 @@ def musicxml(score):
     out.append("<part-list>" + "".join(f'<score-part id="{p}"><part-name>{n}</part-name></score-part>' for p, n, _, _ in parts) + "</part-list>")
     for pid, _, voices, clef in parts:
         out.append(f'<part id="{pid}">')
+        slurs = slur_ends(score, voices)
         last, tied, sliding = None, {v: set() for v in voices}, dict.fromkeys(voices, False)  # tied: the pitches that go on
         for bar in score.bars:
             out.append(f'<measure number="{bar.id[1:]}" id="{bar.id}"' + (' implicit="yes">' if bar.implicit else ">"))
@@ -251,8 +270,10 @@ def musicxml(score):
                     if n.pitch: x.append(f"<stem>{'down' if k else 'up'}</stem>")
                     slid, sliding[v] = sliding[v], n.slide
                     played = "".join(f"<{s}/>" for s in sorted(n.signs)) + (f"<{n.breath}/>" if n.breath else "")
-                    if stop or n.tie or n.fermata or played or slid or n.slide:
-                        x.append("<notations>" + ('<tied type="stop"/>' if stop else "") + ('<tied type="start"/>' if n.tie else "") + (f"<articulations>{played}</articulations>" if played else "")
+                    if stop or n.tie or n.fermata or played or slid or n.slide or id(n) in slurs:
+                        x.append("<notations>" + ('<tied type="stop"/>' if stop else "") + ('<tied type="start"/>' if n.tie else "")
+                                 + "".join(f'<slur type="{kind}" number="{number}"' + (f' placement="{side}"/>' if side else "/>") for kind, number, side in slurs.get(id(n), []))
+                                 + (f"<articulations>{played}</articulations>" if played else "")
                                  + ('<slide type="stop" line-type="solid"/>' if slid else "") + ('<slide type="start" line-type="solid"/>' if n.slide else "") + ("<fermata/>" if n.fermata else "") + "</notations>")
                     for i, (text, syl) in enumerate(n.lyrics, 1):
                         if text: x.append(f'<lyric number="{i}"><syllabic>{syl}</syllabic><text>{esc(text)}</text></lyric>')

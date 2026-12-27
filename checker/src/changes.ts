@@ -2,7 +2,7 @@
 import { type Edit, isApplied, isPerson } from "./contract.ts";
 import { otherVerses, type Printed, sameWord } from "./line.ts";
 import { type Signs, otherMarks, signsText } from "./signs.ts";
-import { type Corrected, inQuarters, QUARTER, matter, type Note } from "./score.ts";
+import { type Corrected, height, inQuarters, QUARTER, matter, type Note } from "./score.ts";
 
 export interface Verdict {
   /** Two looks at the page agreed. Otherwise the change is only proposed. */
@@ -85,6 +85,9 @@ function decide(now: Corrected, drafts: Draft[], verdict: Verdict, earlier: Edit
  */
 export function corrections(now: Corrected, measure: string, singer: string, line: Printed[], verdict: Verdict, earlier: Edit[], names: Names): Edit[] {
   const printed = line.filter((p) => p.pitch), pairs = pair(now.line(measure, singer), printed);
+  const first = pairs.get(printed[0]), before = now.line(now.measures[now.measures.indexOf(measure) - 1], singer).at(-1);
+  // A sharp or flat holds through a tie into the next measure without being printed again.
+  if (first?.start === 0 && before && now.isTied(before) && height(before.pitch!) === height(first.pitch!) && first.pitch![0] === printed[0].pitch![0] && first.pitch!.at(-1) === printed[0].pitch!.at(-1)) printed[0].pitch = first.pitch;
   let drafts: Draft[];
   for (;;) {
     const off: Printed[] = [];

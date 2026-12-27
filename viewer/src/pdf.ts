@@ -1,7 +1,7 @@
 /** Saves the music as PDF: the original pages with chords written on them, or a clean new copy. */
 import type { Box, Chord, PageText, Reading } from "./contract.ts";
 import { shade, strength } from "./balance.ts";
-import { annotate, draw, type Label, type Marks } from "./engrave.ts";
+import { annotate, draw, type Label, type Marks, uprightSigns } from "./engrave.ts";
 import { asPdf } from "./pages.ts";
 import { pretty } from "./pitch.ts";
 import regularUrl from "../assets/BarbershopSans-Regular.ttf?url";
@@ -169,6 +169,7 @@ export async function cleanCopy(xml: string, title: string, texts: PageText[], m
   try {
     holder.innerHTML = await draw(xml, { width: 1000, scale: 46, labels: marks.labels });
     const svg = holder.querySelector("svg")!;
+    uprightSigns(svg);
     annotate(svg, { ...marks, doubtful: new Set(), corrected: new Set(), reworded: undefined });
     for (const t of svg.querySelectorAll(".chord-name")) t.setAttribute("fill", "#6b1a29");
     for (const t of svg.querySelectorAll(".degree")) t.setAttribute("fill", "#175499");

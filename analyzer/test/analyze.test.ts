@@ -232,3 +232,37 @@ test("a diminished seventh is named for where it goes, or else for its bass", as
   const stays = await analyze(score(["G4 E4 C4 C3", "F#4 D#4 A3 C3", "G4 E4 C4 C3"]));
   assert.equal(names(stays)[1], "Cdim7");
 });
+
+test("the harmony questions a note only where the reader doubts it", async () => {
+  const xml = score(["C4 A3 F3 F2", "C4 A3 F#3 D3", "D4 C4 F3 G2", "E4 Bb3 G3 C3", "F4 B3 C3 F2"], -1);
+  const about = async (pitch?: number): Promise<string[]> =>
+    (await analyze(xml, undefined, [], pitch === undefined ? {} : { n5L: { confidence: { pitch } } })).suspectNotes.map((s) => s.noteId);
+  assert.ok((await about(0.6)).includes("n5L"));
+  assert.ok(!(await about(0.99)).includes("n5L"));
+  assert.ok((await about()).includes("n5L"));
+});
+
+test("a common chord raises no question when nothing is known about the reading", async () => {
+  // G7 with its seventh in the bass, and a walking tenor.
+  const a = await analyze(score(["G4 D4 B3 G3", "G4 D4 B3 F3", "G4 C4 G3 E3", "F4 D4 B3 G2", "E4 C4 G3 C3"]));
+  assert.equal(a.chords[1].name, "G7");
+  assert.deepEqual(a.suspectNotes, []);
+});
+
+test("a second name for the same notes does not put a chord in doubt, but is still offered", async () => {
+  const a = await analyze(score(["G4 C4 Bb3 E3", "A4 C4 F3 F2", "F4 D4 A3 C3", "G4 C4 Bb3 E3", "A4 C4 F3 F2"], -1));
+  assert.equal(a.chords[2].name, "F6");
+  assert.ok(sure(a)[2]);
+  assert.deepEqual(a.chords[2].alternatives.map((x) => x.name), ["Dm7"]);
+});
+
+test("a held bass under a passing chord does not put the chord in doubt", async () => {
+  const a = await analyze(score(["F4 F4 Db4 Ab3", { notes: "G4 Eb4 Bb3 Ab3", quarters: 1 }, "Ab4 Eb4 C4 Ab3"], -4));
+  assert.equal(a.chords[1].name, "Eb");
+  assert.ok(sure(a)[1]);
+});
+
+test("a voice that arrives half a beat late makes no chord of its own", async () => {
+  const a = await analyze(score(["B3 G3 D3 G2", { notes: "C4 G3 F#3 D3", quarters: 0.5 }, "C4 A3 F#3 D3", "B3 G3 D3 G2"], 1).replaceAll("<divisions>1<", "<divisions>2<").replaceAll(/<duration>([\d.]+)</g, (_, d) => `<duration>${Number(d) * 2}<`));
+  assert.deepEqual(names(a), ["G", "D7", "D7", "G"]);
+});

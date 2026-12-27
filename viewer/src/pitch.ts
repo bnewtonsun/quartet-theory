@@ -56,6 +56,6 @@ export function written(q: number): { type: string; dots: number; triplet: boole
 }
 
 /** Lengths a person can choose from, longest first. */
-export const COMMON_LENGTHS = ["4", "3", "2", "3/2", "1", "3/4", "2/3", "1/2", "1/3", "1/4"];
+export const COMMON_LENGTHS = ["4", "3", "2", "3/2", "4/3", "1", "3/4", "2/3", "1/2", "1/3", "1/4"];
 
 export const lengthName = (length: string): string => written(quarters(length))?.words ?? `${length} quarter notes`;

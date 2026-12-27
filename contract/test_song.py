@@ -76,7 +76,7 @@ def test_a_song_that_strays_is_caught(project, change, problem):
 
 def test_words_that_singers_share_are_timed_alike(project):
     late = lambda d: sounds(d, "n4L.1", -.06, 0, 1.24, 1.38)
-    assert problems(project, late, without_rules) == ["song: L and R and B sing 'once' together at 6 but time it differently"]
+    assert problems(project, late, without_rules) == ["song: L and R and B sing 'once' together in m2 but time it differently"]
     timed = [dict(symbol="w", beforeBeat=.06), dict(symbol="ah", beforeBeat=0), dict(symbol="n", beforeEnd=.26), dict(symbol="s", beforeEnd=.12)]
     assert problems(project, late, adjust(where=dict(word="ONCE", voice="L"), phonemes=timed)) == []
 
@@ -124,7 +124,7 @@ def test_a_breath_shortens_the_syllable(project):
             n.update(gap=.3, phraseEnd="breath")
             n["phonemes"][-1].update(start=1.06)
     assert problems(project, breath) == []
-    assert problems(project, lambda d: note(d, "n2L.1").pop("gap"))[-1] == "song: T and L and R and B sing 'that' together at 2 but time it differently"
+    assert problems(project, lambda d: note(d, "n2L.1").pop("gap"))[-1] == "song: T and L and R and B sing 'that' together in m1 but time it differently"
 
 
 @pytest.mark.parametrize("change, problem", [
