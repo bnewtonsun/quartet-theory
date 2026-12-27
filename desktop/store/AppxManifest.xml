@@ -2,12 +2,10 @@
 <!-- What Windows needs to know about the Store version. build.py fills in the words in {braces}. -->
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
-  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
   xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
-  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
   xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-  IgnorableNamespaces="uap uap3 uap5 desktop desktop4 rescap">
+  IgnorableNamespaces="uap uap5 desktop4 rescap">
   <Identity Name="{NAME}" Publisher="{PUBLISHER}" Version="{VERSION}" ProcessorArchitecture="x64" />
   <Properties>
     <DisplayName>Quartet Theory</DisplayName>
@@ -19,7 +17,8 @@
   </Dependencies>
   <Resources><Resource Language="en-us" /></Resources>
   <Applications>
-    <Application Id="App" Executable="Barbershop.exe" EntryPoint="Windows.FullTrustApplication">
+    <!-- Several at once, because Claude may start its part more than once. The window itself still opens only once, see desktop/src/Program.cs. -->
+    <Application Id="App" Executable="Barbershop.exe" EntryPoint="Windows.FullTrustApplication" desktop4:SupportsMultipleInstances="true">
       <uap:VisualElements DisplayName="Quartet Theory" Description="Reads barbershop sheet music, names the chords, and plays and explains them." BackgroundColor="transparent"
         Square150x150Logo="store\Square150x150Logo.png" Square44x44Logo="store\Square44x44Logo.png" />
       <Extensions>
@@ -29,16 +28,9 @@
             <uap:SupportedFileTypes><uap:FileType>.barbershop</uap:FileType></uap:SupportedFileTypes>
           </uap:FileTypeAssociation>
         </uap:Extension>
-        <uap3:Extension Category="windows.appExecutionAlias" Executable="Barbershop.exe" EntryPoint="Windows.FullTrustApplication">
-          <uap3:AppExecutionAlias><desktop:ExecutionAlias Alias="Barbershop.exe" /></uap3:AppExecutionAlias>
-        </uap3:Extension>
-      </Extensions>
-    </Application>
-    <!-- The app's Python under a name that stays the same in every version. The plugin for the Claude app starts it, see assistant/plugin.py. -->
-    <Application Id="Claude" Executable="python\python.exe" EntryPoint="Windows.FullTrustApplication" desktop4:Subsystem="console" desktop4:SupportsMultipleInstances="true">
-      <uap:VisualElements DisplayName="Quartet Theory for Claude" Description="Connects the Claude app with Quartet Theory." BackgroundColor="transparent" AppListEntry="none"
-        Square150x150Logo="store\Square150x150Logo.png" Square44x44Logo="store\Square44x44Logo.png" />
-      <Extensions>
+        <!-- The app's Python under a name that stays the same in every version. The plugin for the Claude app starts it, see assistant/plugin.py.
+             It belongs to this one entry, because the Store refuses a second one that is hidden from the Start menu. Windows allows only one such name
+             for each entry, so Barbershop.exe has none. -->
         <uap5:Extension Category="windows.appExecutionAlias" Executable="python\python.exe" EntryPoint="Windows.FullTrustApplication">
           <uap5:AppExecutionAlias desktop4:Subsystem="console"><uap5:ExecutionAlias Alias="quartet-theory-claude.exe" /></uap5:AppExecutionAlias>
         </uap5:Extension>

@@ -22,8 +22,6 @@ export interface ConnectClaude {
   find(): Promise<"installed" | "missing" | "unknown">;
   /** The file that the person adds in the Claude app. */
   plugin(): Promise<Blob>;
-  /** The older way, which also works in ordinary chats. */
-  extension(): Promise<Blob>;
   /** When Claude last asked for something since the app was opened, or null. */
   lastAsked(): Date | null;
 }
@@ -99,28 +97,22 @@ export function helpWindows(host: HelpHost): { guide(): void; whatsNew(): void; 
     const found = await claude.find().catch(() => "unknown" as const);
     const said = h("p", { class: "hint", role: "status" }), last = claude.lastAsked();
     if (last) said.textContent = `It is connected. Claude last looked at your song at ${last.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}.`;
-    const save = async (name: string, file: () => Promise<Blob>): Promise<void> => {
-      try { if (await host.save(name, await file())) said.textContent = "Saved. Now go on with the next step."; }
+    const save = async (): Promise<void> => {
+      try { if (await host.save("Quartet Theory plugin for Claude.zip", await claude.plugin())) said.textContent = "Saved. Now go on with the next step."; }
       catch (e) { console.error(e); said.textContent = "The file could not be saved. Try another folder."; }
     };
     const page = h("a", { href: "https://claude.ai/customize/plugins", target: "_blank", rel: "noopener" }, "claude.ai/customize/plugins");
-    const steps = h("ol", {}, h("li", {}, h("button", { class: "strong", onclick: () => void save("Quartet Theory plugin for Claude.zip", claude.plugin) }, "Save the plugin")),
+    const steps = h("ol", {}, h("li", {}, h("button", { class: "strong", onclick: () => void save() }, "Save the plugin")),
       h("li", {}, "In the Claude app, open Customize, then Plugins. Choose Add, “Upload plugin”, and pick the file. You can also do this in your browser, at ", page, "."),
-      h("li", {}, "Close the Claude app completely and start it again."),
-      h("li", {}, "Keep Quartet Theory open. In the Claude app on this PC, start a new Cowork task and ask."));
-    const otherWay = h("details", {}, h("summary", {}, "If Claude doesn't find Quartet Theory"),
-      h("p", {}, "The plugin works in Cowork and Claude Code. In an ordinary chat it works only in some versions of the Claude app. If Cowork doesn't find it either, or you want to use ordinary chats, there is an older way, the extension. Remove the plugin first, so that Claude doesn't get everything twice."),
-      h("ol", {}, h("li", {}, h("button", { class: "plain", onclick: () => void save("Quartet Theory for Claude.mcpb", claude.extension) }, "Save the extension")),
-        h("li", {}, "In the Claude app, open Settings, then “Desktop app”, and choose Manage next to Extensions. In older versions, Extensions is in Settings itself."),
-        h("li", {}, "Open “Advanced settings”, choose “Install Extension…” and pick the file.")),
-      h("p", {}, "If Extensions is not there, update the Claude app and sign in. A company or school can also have turned it off."));
+      h("li", {}, "Quit the Claude app completely and start it again. Until then, it doesn't know the plugin. Closing its window may not be enough: if Claude still has an icon near the clock, right-click it and choose Quit."),
+      h("li", {}, "Keep Quartet Theory open. In the Claude app on this PC, start a new chat and ask."));
     show("help-title", "Connect Claude", h("p", {}, "Ask Claude for what you want done, in your own words. You see it happen here."),
       h("ul", { class: "asks" }, h("li", {}, "Small changes you can undo: “Swap the lead and the baritone in measure 12.”"),
         h("li", {}, "Bigger ones to try out, saved as a new version: “Remove the key change.” “End the tag an octave lower.”"),
         h("li", {}, "A whole folder of sheet music: “Make song files and learning tracks from everything in Documents, Sheet music.”")),
       h("p", {}, "It uses your normal Claude plan and no key. ", found === "missing" ? "The Claude app was not found on this PC. Install it first, from " : found === "unknown" ? "It needs the Claude app on this PC, from " : "The Claude app is on this PC.",
         (found === "missing" || found === "unknown") && h("a", { href: "https://claude.com/download", target: "_blank", rel: "noopener" }, "claude.com/download"), (found === "missing" || found === "unknown") && "."),
-      steps, said, h("p", { class: "hint" }, "If you added the extension before, remove it in the Claude app. The plugin replaces it. If you install Quartet Theory in another place or on another PC, save the plugin again there."), otherWay,
+      steps, said, h("p", { class: "hint" }, "If you added the extension before, remove it in the Claude app. The plugin replaces it. If you install Quartet Theory in another place or on another PC, save the plugin again there. If Claude doesn't find the app, the user guide says what to try."),
       h("p", {}, "Claude can misjudge what sounds good, so sing a bigger change through before you rely on it. Leave real arranging to people, and ask the owner before you change an arrangement that is under copyright."),
       h("p", { class: "hint" }, "When you ask, Claude gets the notes, words and chords it needs, and pictures of the printed page. In a folder that you name, it also gets the names of the music files. They go to Anthropic as part of your chat. Nothing is sent until you ask."));
   }

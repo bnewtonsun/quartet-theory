@@ -1,23 +1,21 @@
-/** What Claude does with a folder of sheet music: read, correct, save, sing, make learning tracks, and rewrite, from the extension to the files. */
+/** What Claude does with a folder of sheet music: read, correct, save, sing, make learning tracks, and rewrite, from the plugin to the files. */
 import assert from "node:assert/strict";
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createInterface } from "node:readline";
 import { after, before, test } from "node:test";
 import { strFromU8, unzipSync } from "fflate";
 import { type Browser, chromium, type Page } from "playwright";
+import { startPlugin } from "./plugin.ts";
 
 const root = new URL("../..", import.meta.url).pathname, home = mkdtempSync(join(tmpdir(), "folder-")), python = process.env.PYTHON ?? "python3", address = "http://localhost:8775";
 const example = join(root, "app/test/aura-lee.barbershop"), sheets = join(home, "Documents/Sheets"), inside = unzipSync(readFileSync(example));
-let server: ChildProcess, extension: ChildProcess, browser: Browser, page: Page;
+let server: ChildProcess, plugin: ReturnType<typeof startPlugin>, browser: Browser, page: Page;
 const problems: string[] = [], built = Boolean(process.env.SINGING_HOST && process.env.SINGING_PLUGIN);
 
 interface Result { content: { type: string; text?: string }[]; isError?: boolean }
-let count = 0;
-const waiting = new Map<number, (message: { result: Result }) => void>();
-const use = async (name: string, args: object = {}): Promise<Result> => (await new Promise<{ result: Result }>((done) => { waiting.set(++count, done); extension.stdin!.write(`${JSON.stringify({ jsonrpc: "2.0", id: count, method: "tools/call", params: { name, arguments: args } })}\n`); })).result;
+const use = async (name: string, args: object = {}): Promise<Result> => (await plugin.say("tools/call", { name, arguments: args })).result as Result;
 const words = async (name: string, args: object = {}): Promise<string> => { const r = await use(name, args); assert.ok(!r.isError, r.content[0].text); return r.content[0].text!; };
 const refused = async (name: string, args: object, why: RegExp): Promise<void> => { const r = await use(name, args); assert.ok(r.isError, r.content[0].text); assert.match(r.content[0].text!, why); };
 /** As Claude does, waits until the app is done. */
@@ -33,9 +31,7 @@ before(async () => {
   copyFileSync(example, join(sheets, "Tags/Other.barbershop"));
   server = spawn(python, [join(root, "app/serve.py"), "--pages", join(root, "app/dist"), "--port", "8775"], { env: { ...process.env, HOME: home, LOCALAPPDATA: join(home, "local") }, stdio: "ignore" });
   for (let i = 0; i < 100 && !await fetch(`${address}/api/app`).then((a) => a.ok, () => false); i++) await new Promise((r) => setTimeout(r, 100));
-  for (const [name, bytes] of Object.entries(unzipSync(readFileSync(join(root, "app/dist/quartet-theory.mcpb"))))) { mkdirSync(join(home, "extension", name, ".."), { recursive: true }); writeFileSync(join(home, "extension", name), bytes); }
-  extension = spawn(process.execPath, [join(home, "extension/server/index.js")], { env: { ...process.env, QUARTET_THEORY_PORT: "8775" }, stdio: ["pipe", "pipe", "inherit"] });
-  createInterface({ input: extension.stdout! }).on("line", (line) => { const m = JSON.parse(line); waiting.get(m.id)?.(m); });
+  plugin = startPlugin(python, join(home, "plugin"), "8775");
   browser = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"], ...(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {}) });
   page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   page.setDefaultTimeout(15000);
@@ -59,7 +55,7 @@ before(async () => {
   });
   await page.goto(address);
 });
-after(async () => { await browser?.close(); extension?.kill(); server?.kill(); rmSync(home, { recursive: true, force: true }); });
+after(async () => { await browser?.close(); plugin?.process.kill(); server?.kill(); rmSync(home, { recursive: true, force: true }); });
 
 test("a PDF from a folder is read, compared with its page, corrected and saved beside it", { timeout: 90000 }, async () => {
   assert.match(await words("list_folder"), /Folders in it: "Documents"/);

@@ -18,11 +18,6 @@ export const connectClaude: ConnectClaude = {
     if (!answer.ok) throw new Error(`The app's program gave ${answer.status}.`);
     return new Blob([await answer.arrayBuffer()], { type: "application/zip" });
   },
-  async extension() {
-    const answer = await fetch(new URL("quartet-theory.mcpb", document.baseURI));
-    if (!answer.ok) throw new Error("The extension is missing.");
-    return new Blob([await answer.arrayBuffer()], { type: "application/octet-stream" });
-  },
   lastAsked: () => last,
 };
 
