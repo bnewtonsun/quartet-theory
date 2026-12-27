@@ -1,0 +1,15 @@
+# A trial: how Windows hands an extension to the Claude app. Installs that app on a test PC and looks.
+name: Trial
+on:
+  push:
+    branches: [store-try]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: .github/trial.ps1
