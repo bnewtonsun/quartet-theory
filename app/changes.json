@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.27",
+    "date": null,
+    "title": "Easier looping, and the pitch pipe from E to E",
+    "changes": [
+      "Loop: its settings open right above the button, beside the progress bar, and the other buttons stay where they are.",
+      "Loop: the button that goes back to the start goes to the start of the loop while measures repeat.",
+      "Loop: the measures repeat in time, without a gap.",
+      "First pitch: the pitch pipe starts from E to E again, also if A to A was chosen in an earlier version."
+    ]
+  },
+  {
     "version": "0.26",
     "date": "2026-12-29",
     "title": "Transpose, songbooks, slow practice, notes for each part, and a song map",

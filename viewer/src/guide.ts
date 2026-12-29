@@ -106,10 +106,11 @@ export const GUIDE: Topic[] = [
         "Notes are easiest to compare with the printed page in the original key. Your corrections count in every key.",
         "Saving the project keeps the key you chose."]] },
     { title: "Practice a few measures over and over", body: [
-      "Press **Loop** at the bottom and choose the first and last measure. They are shaded in the music, and **Play** repeats them, with one beat between the times to breathe. This works with every sound, sung tracks included.",
+      "Press **Loop** at the bottom, and choose the first and last measure in the box that opens above it. They are shaded in the music, and **Play** repeats them without a gap. This works with every sound, sung tracks included.",
       ["Set a slower **Tempo** first if the place is hard. With “5% faster each time” or “10% faster each time”, the tempo then rises until it is back at the song's own.",
         "Double-click your part to hear it alone, or turn it off and sing it yourself with the other three.",
         "If the song sings those measures more than once, the time through that you are in is repeated.",
+        "The button left of **Play** goes back to the start of the loop.",
         "Press **Loop** again to play the whole song."]] },
     { title: "Order of singing", body: [
       "Repeats, endings, D.S., D.C., Coda and Fine are followed, and each verse gets its own words. If the song goes to the wrong place, correct it under “Repeats, tempo and loudness” (see “Checking and correcting”)."] },

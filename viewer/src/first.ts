@@ -64,7 +64,8 @@ const PAUSES: [number, string][] = [[3, "3 seconds"], [5, "5 seconds"], [10, "10
 
 export class FirstPitchTab {
   private readonly host: FirstHost;
-  private pipe: PipeModel = read("pipe") === "A" ? "A" : "E";
+  // Kept under a new name since 0.27, so that everybody starts from E to E again.
+  private pipe: PipeModel = read("pipeModel") === "A" ? "A" : "E";
   private voice = read("firstVoice") ?? "L";
   private way: Way = WAYS.find(([w]) => w === read("firstWay"))?.[0] ?? "straight";
   /** The singers who walk the scale to their note, as do re mi. The others take the interval in one jump. */
@@ -301,7 +302,7 @@ export class FirstPitchTab {
     const notes = pipeNotes(this.pipe), note = pipeNoteFor(notes, midi(`${key.tonic}4`) % 12);
 
     const pipe = pipePicture({ model: this.pipe, notes, marked: note, blow: (m) => void this.blow(m) });
-    const model = h("select", { id: "pipe-model", onchange: () => { this.pipe = model.value as PipeModel; write("pipe", this.pipe); this.host.redraw(); } }, ...PIPES.map(([id, name]) => h("option", { value: id, selected: id === this.pipe }, name)));
+    const model = h("select", { id: "pipe-model", onchange: () => { this.pipe = model.value as PipeModel; write("pipeModel", this.pipe); this.host.redraw(); } }, ...PIPES.map(([id, name]) => h("option", { value: id, selected: id === this.pipe }, name)));
 
     const own = this.host.find()!.key, same = (a: FirstKey, b: FirstKey): boolean => a.tonic === b.tonic && a.mode === b.mode;
     const choices = [own, ...["major", "minor"].flatMap((mode) => KEYS.map((tonic) => ({ tonic, mode })))].filter((k, i) => !i || !same(k, own));
