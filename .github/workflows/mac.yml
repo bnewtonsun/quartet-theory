@@ -1,0 +1,75 @@
+# Builds the Mac version, then installs and uses it on a real Mac. Only a public repository gets these Macs for free.
+name: Mac
+on:
+  push:
+    paths: ["desktop/**", "!desktop/store/**", "app/**", "viewer/**", "assistant/**", "reader/**", "vocals/**", "contract/**", ".github/workflows/mac.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: npm ci && npx vite build
+        working-directory: app
+        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1 }
+      - run: git clone --quiet --depth 1 --branch 7.0.12 https://github.com/juce-framework/JUCE.git ../juce
+      - run: python desktop/mac/build.py app/dist "Quartet Theory.dmg"
+        env: { JUCE_MODULES: "${{ github.workspace }}/../juce/modules" }
+      - name: Build the stand-in for the Synthesizer V plugin
+        run: |
+          cmake -S vocals/host/mac -B ../standin -DSTANDIN=ON -DJUCE_MODULES="$PWD/../juce/modules" -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 > /dev/null
+          cmake --build ../standin --parallel | tail -3
+          mkdir standin && ditto ../standin/Pretend.vst3 standin/Pretend.vst3
+          codesign --force --sign - standin/Pretend.vst3
+          ditto -c -k --keepParent standin/Pretend.vst3 Pretend.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: mac, path: "Quartet Theory.dmg\nPretend.zip", retention-days: 1 }  # only for the next jobs, not for people
+  use:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix: { system: [macos-15, macos-26] }
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: mac }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: npm ci --ignore-scripts
+        working-directory: app
+        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1 }
+      - run: pip install --quiet -r vocals/requirements.txt -r contract/requirements.txt pypdfium2==5.16.0 pillow
+      - name: Install
+        run: |
+          hdiutil attach -quiet -nobrowse -mountpoint /tmp/image "Quartet Theory.dmg"
+          ls -la /tmp/image
+          ditto "/tmp/image/Quartet Theory.app" "/Applications/Quartet Theory.app"
+          hdiutil detach -quiet /tmp/image
+          codesign --verify --deep --strict "/Applications/Quartet Theory.app"
+          du -sh "/Applications/Quartet Theory.app" "Quartet Theory.dmg"
+      - name: Test the parts that differ on a Mac, also with the app's own audio host
+        run: |
+          ditto -x -k Pretend.zip pretend
+          export SINGING_PLUGIN="$PWD/pretend/Pretend.vst3" SINGING_HOST="/Applications/Quartet Theory.app/Contents/Resources/files/vocals/host/libsinging_host.dylib"
+          python -m pytest -q vocals
+          python -m pytest -q assistant
+      - name: Use the app
+        working-directory: app
+        run: node ../desktop/test/window.mjs "/Applications/Quartet Theory.app" ../results
+      - name: Sing with a stand-in for the Synthesizer V plugin
+        run: |
+          python desktop/test/plugin_mac.py "/Applications/Quartet Theory.app" pretend/Pretend.vst3
+      - name: Nothing was changed inside the app
+        run: codesign --verify --deep --strict "/Applications/Quartet Theory.app"
+      - name: The app's own log
+        if: always()
+        run: cat ~/Library/Application\ Support/Quartet\ Theory/desktop-log.txt || true

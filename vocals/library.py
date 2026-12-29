@@ -8,6 +8,7 @@ import json
 import os
 import re
 import shutil
+import sys
 import threading
 import unicodedata
 from difflib import SequenceMatcher
@@ -18,6 +19,7 @@ from learning_tracks import MARK, file_name
 SOUNDS = {".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".aac": "audio/aac", ".wav": "audio/wav", ".flac": "audio/flac", ".ogg": "audio/ogg", ".opus": "audio/ogg"}
 MOST = 20_000  # files that are looked at, in case someone chooses a folder with everything in it
 ONLINE_ONLY = 0x400000  # Windows downloads such a file, for example from OneDrive, as soon as anyone reads from it
+NOT_HERE = 0x40000000  # the same on a Mac, for example from iCloud
 LIKE = 0.82  # how alike two titles have to be before the app asks whether they are the same song
 
 VOICES = {"tenor": "T", "lead": "L", "baritone": "R", "bari": "R", "bass": "B"}
@@ -128,7 +130,7 @@ class Library:
 
     def check(self, given, new=False):
         path = Path(str(given).strip().strip('"'))
-        if not path.is_absolute(): raise Refusal("Give the whole path of the folder, such as C:\\Music\\Learning tracks.")
+        if not path.is_absolute(): raise Refusal("Give the whole path of the folder, such as " + ("C:\\Music\\Learning tracks." if os.name == "nt" else f"{Path.home()}/Music/Learning tracks."))
         path = Path(os.path.normpath(path))
         if path == path.parent or path in (Path.home(), *Path.home().parents): raise Refusal(f"{path} holds much more than learning tracks. Choose a folder inside it.")
         try:
@@ -164,6 +166,9 @@ class Library:
         except OSError: raise Refusal(f"{path} cannot be opened.")
         places = [(home.name or "Home", home), *((n, home / n) for n in ("Desktop", "Documents", "Downloads", "Music", "OneDrive"))]
         places += [(d, Path(d)) for d in getattr(os, "listdrives", lambda: [])()]
+        if sys.platform == "darwin":
+            cloud = home / "Library/Mobile Documents/com~apple~CloudDocs"
+            places += [("iCloud Drive", cloud), *((p.name, p) for p in sorted(Path("/Volumes").glob("*")))]
         return dict(path=str(path), **({"parent": str(path.parent)} if path != path.parent else {}), folders=[dict(name=n, path=str(path / n)) for n in inside],
                     places=[dict(name=n, path=str(p)) for n, p in places if p.is_dir()])
 
@@ -182,7 +187,7 @@ class Library:
         stamp = (facts.st_size, facts.st_mtime_ns)
         if self.tags.get(path, (None,))[0] != stamp:
             tags = {}
-            if path.suffix.lower() == ".mp3" and not getattr(facts, "st_file_attributes", 0) & ONLINE_ONLY:
+            if path.suffix.lower() == ".mp3" and not getattr(facts, "st_file_attributes", 0) & ONLINE_ONLY and not getattr(facts, "st_flags", 0) & NOT_HERE:
                 try: tags = read_tags(path)
                 except (OSError, ValueError): pass
             self.tags[path] = stamp, tags

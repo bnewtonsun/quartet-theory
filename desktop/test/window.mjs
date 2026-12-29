@@ -1,11 +1,12 @@
-/** Uses the installed desktop version on a real Windows PC as a person would.
- * It reaches the page through port 9333, which .github/workflows/desktop.yml opens on the test PC.
- * Usage, from app/ (for its Playwright): node ../desktop/test/window.mjs <Barbershop.exe> <folder for results> [--packaged, for the Store version] */
+/** Uses the installed desktop version on a real Windows PC or a real Mac as a person would.
+ * It reaches the page through port 9333, which .github/workflows/desktop.yml opens on the test PC. mac.mjs holds what is done in another way on a Mac.
+ * Usage, from app/ (for its Playwright): node ../desktop/test/window.mjs <Barbershop.exe or Quartet Theory.app> <folder for results> [--packaged, for the Store version] */
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { execFileSync, spawn } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as pause } from "node:timers/promises";
@@ -16,7 +17,8 @@ const [program, results] = [process.argv[2], resolve(process.argv[3])];
 mkdirSync(results, { recursive: true });
 const began = Date.now();
 const step = (words) => console.log(`${((Date.now() - began) / 1000).toFixed(1).padStart(6)} s  ${words}`);
-const screen = (what, options = {}) => JSON.parse(execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", new URL("screen.ps1", import.meta.url).pathname.slice(1), "-Do", what, ...Object.entries(options).flat()], { encoding: "utf8" }));
+const mac = process.platform === "darwin" ? await import("./mac.mjs") : null, home = homedir();
+const screen = mac?.screen ?? ((what, options = {}) => JSON.parse(execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", new URL("screen.ps1", import.meta.url).pathname.slice(1), "-Do", what, ...Object.entries(options).flat()], { encoding: "utf8" })));
 let pictures = 0;
 function picture(name) {
   const file = join(results, `${++pictures} ${name}.jpg`);
@@ -24,8 +26,8 @@ function picture(name) {
   // Printed as well, for whoever can read the log but not the results.
   console.log(`PICTURE ${name} ${readFileSync(file).toString("base64")}`);
 }
-const start = (file) => spawn(program, file ? [file] : [], { detached: true, stdio: "ignore" });
-const running = (name) => execFileSync("tasklist", ["/FI", `IMAGENAME eq ${name}`, "/NH"], { encoding: "utf8" }).includes(name);
+const start = (file) => mac ? mac.start(program, file) : spawn(program, file ? [file] : [], { detached: true, stdio: "ignore" });
+const running = (name) => mac ? mac.running(name) : execFileSync("tasklist", ["/FI", `IMAGENAME eq ${name}`, "/NH"], { encoding: "utf8" }).includes(name);
 const black = () => screen("windows").filter((w) => /ConsoleWindowClass|CASCADIA/.test(w.kind) && w.title.match(/python|barbershop|start\.ps1|ffmpeg|uv/i) || /^python/.test(w.program ?? ""));
 
 // Playwright would otherwise take over saving files and questions, which are the window's to handle.
@@ -64,7 +66,7 @@ async function save(page, what, target) {
   await pause(500);
   if (!existsSync(target)) {
     console.log(JSON.stringify(dialog), await page.locator(".notice").innerText().catch(() => ""));
-    for (const f of ["Documents", "Downloads", "Desktop"]) console.log(f, readdirSync(join(process.env.USERPROFILE, f)).join(", "));
+    for (const f of ["Documents", "Downloads", "Desktop"]) console.log(f, readdirSync(join(home, f)).join(", "));
   }
   return readFileSync(target);
 }
@@ -75,7 +77,7 @@ async function ended() {
 }
 /** Does what the Claude app does with the plugin that the app makes. */
 async function claude(page, pdf) {
-  const folder = join(process.env.USERPROFILE, "Documents", "Sheet müsic"), at = join(results, "plugin");
+  const folder = join(home, "Documents", "Sheet müsic"), at = join(results, "plugin");
   mkdirSync(folder, { recursive: true });
   copyFileSync(pdf, join(folder, "Aura Lee.pdf"));
   const packed = new Uint8Array(await (await fetch("http://127.0.0.1:8765/api/assistant/plugin")).arrayBuffer());
@@ -107,7 +109,7 @@ async function claude(page, pdf) {
     await use("show_page", { from: "1" });
     const note = /Lead: \[(\w+)\]/.exec(await use("read_measures", { from: "1" }))[1];
     await use("change_song", { song: songCode(about), reason: "A test.", changes: [{ do: "word", note, word: "Oh" }] });
-    for (let i = 0; i < 2; i++) assert.match(await use("save_song"), /Saved as .*Sheet müsic\\Aura Lee\.barbershop/);
+    for (let i = 0; i < 2; i++) assert.match(await use("save_song"), /Saved as .*Sheet müsic[\\/]Aura Lee\.barbershop/);
     const made = await use("rewrite_song", { song: songCode(await use("get_song")), version: "in C", reason: "A test.", steps: [{ do: "change_key", from: "1", to: "8", key: "C major" }] });
     assert.match(made, /The song it was made from is unchanged/);
     await page.click("#tab-check");
@@ -171,7 +173,7 @@ async function practice(page) {
   const finger = screen("finger", { "-Text": places });
   await pause(1000);
   picture("a line drawn with a finger");
-  assert.equal(finger.fault, 0, "Windows did not take the finger");
+  assert.equal(finger.fault, 0, "the computer did not take the finger");
   const drawn = await line();
   assert.ok(drawn?.length > 200, `no line was drawn: ${drawn}`);
   const kept = unzipSync(await save(page, "Project", join(results, "With a map.barbershop")));
@@ -247,7 +249,7 @@ try {
   step("files are saved where the person chose");
 
   // A track that the person already has, in the usual folder, and another folder to choose in the settings.
-  const home = process.env.USERPROFILE, usual = join(home, "Barbershop", "Learning tracks"), other = join(home, "Music", "More tracks");
+  const usual = join(home, "Barbershop", "Learning tracks"), other = join(home, "Music", "More tracks");
   for (const folder of [join(usual, "Aura Lee"), other]) mkdirSync(folder, { recursive: true });
   copyFileSync("../viewer/assets/pipe/69.mp3", join(usual, "Aura Lee", "Aura Lee - Bari-Left.mp3"));
   await page.click("#tab-tracks");
@@ -304,9 +306,10 @@ try {
   await page.click("#track-folders >> text=Change");
   await page.waitForSelector(".browse .folders button");
   const places = await page.locator(".browse .row button").allInnerTexts();
-  assert.ok(places.some((name) => /^C:/.test(name)), `no drive among: ${places}`);
-  await page.click(".browse .row >> text=/^C:/");
-  await page.waitForSelector(".browse .folders >> text=Windows");
+  const drive = mac ? /^Macintosh HD/ : /^C:/;
+  assert.ok(places.some((name) => drive.test(name)), `no drive among: ${places}`);
+  await page.click(`.browse .row >> text=${drive}`);
+  await page.waitForSelector(`.browse .folders >> text=${mac ? "Applications" : "Windows"}`);
   await page.locator(".browse .row button", { hasText: "Music" }).click();
   await page.click(".browse .folders >> text=More tracks");
   await page.waitForFunction((want) => document.getElementById("folder-path").value === want, other);
@@ -321,12 +324,13 @@ try {
   picture("first pitch");
   await page.click("#tab-chord");
 
-  assert.equal(screen("front").program, "Barbershop");
+  const files = mac ? "Finder" : "explorer";
+  assert.equal(screen("front").program, mac ? "Quartet Theory" : "Barbershop");
   assert.ok(await page.evaluate(() => fetch("/api/vocals/open/scripts", { method: "POST" }).then((a) => a.ok)));
   let front;
-  for (let i = 0; i < 20 && (front = screen("front").program) !== "explorer"; i++) await pause(500);
+  for (let i = 0; i < 20 && (front = screen("front").program) !== files; i++) await pause(500);
   picture("a folder opened from the app");
-  assert.equal(front, "explorer", "the folder opened behind the window");
+  assert.equal(front, files, "the folder opened behind the window");
   step("a folder that the app opens comes to the front");
   if (process.argv.includes("--packaged")) {
     // The test computers may have no Store, so this only tells what happened. Once, Windows never answered.
@@ -370,7 +374,7 @@ try {
   await page.waitForSelector("g.note .degree");
   assert.equal(await page.evaluate(() => localStorage.getItem("barbershop.trial")), "kept");
   step("a project opened from a folder starts the app with it, and settings are kept");
-  execFileSync("taskkill", ["/F", "/IM", "Barbershop.exe"]);
+  if (mac) mac.kill(); else execFileSync("taskkill", ["/F", "/IM", "Barbershop.exe"]);
   await ended();
   step("nothing is left behind when the window's program is ended by force");
 
@@ -379,12 +383,16 @@ try {
   page = await theApp(browser, 1);
   await page.waitForSelector(".welcome");
   // Up to 0.23, Ctrl and the wheel could enlarge the whole window. Whoever left it like that has to get the normal size back.
-  const normal = await page.evaluate(() => { WheelEvent.prototype.preventDefault = () => {}; return devicePixelRatio; });
-  screen("wheel", { "-Text": await over("body") });
-  await pause(1000);
-  const enlarged = await page.evaluate(() => devicePixelRatio);
-  console.log(JSON.stringify({ normal, enlarged }));
-  assert.ok(enlarged > normal, "the window was not enlarged, so this shows nothing");
+  // On a Mac there never was a way to do that.
+  const normal = await page.evaluate(() => devicePixelRatio);
+  if (!mac) {
+    await page.evaluate(() => { WheelEvent.prototype.preventDefault = () => {}; });
+    screen("wheel", { "-Text": await over("body") });
+    await pause(1000);
+    const enlarged = await page.evaluate(() => devicePixelRatio);
+    console.log(JSON.stringify({ normal, enlarged }));
+    assert.ok(enlarged > normal, "the window was not enlarged, so this shows nothing");
+  }
   screen("close");
   await ended();
   step("without changes, the app closes at once");
@@ -412,8 +420,8 @@ try {
   // The Store version keeps its Python to itself, so nothing else can be started with it.
   if (!process.argv.includes("--packaged")) {
     // A copy that runs already, such as the ZIP version.
-    const app = join(program, "..", "app");
-    spawn(join(program, "../python/python.exe"), [join(app, "serve.py"), "--pages", join(app, "dist")], { stdio: "ignore" });
+    const app = mac ? join(mac.files(program), "app") : join(program, "..", "app");
+    spawn(mac ? mac.python(program) : join(program, "../python/python.exe"), [join(app, "serve.py"), "--pages", join(app, "dist")], { stdio: "ignore" });
     for (let i = 0; i < 60 && !(await fetch("http://127.0.0.1:8765/api/app").catch(() => null)); i++) await pause(500);
     start();
     browser = await connect();

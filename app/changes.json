@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.27",
+    "date": null,
+    "title": "Quartet Theory for the Mac",
+    "changes": [
+      "There is a version for the Mac, with everything that the Windows version does. It needs a Mac with an Apple chip (M1 or later) and macOS 15 or later."
+    ]
+  },
+  {
     "version": "0.26",
     "date": "2026-12-29",
     "title": "Transpose, songbooks, slow practice, notes for each part, and a song map",

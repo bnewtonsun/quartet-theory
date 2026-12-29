@@ -92,8 +92,9 @@ class Reader:
             if job.removed: return
             # A lower priority keeps the rest of the computer responsive.
             quiet = dict(creationflags=subprocess.BELOW_NORMAL_PRIORITY_CLASS) if os.name == "nt" else {}
+            polite = ["/usr/bin/nice", "-n", "5"] if sys.platform == "darwin" else []
             job.process = subprocess.Popen(
-                [*(self.book_command if job.book else self.command), "--json", f"--name={job.info['fileName']}", str(source), str(job.folder)], stdin=subprocess.DEVNULL,
+                [*polite, *(self.book_command if job.book else self.command), "--json", f"--name={job.info['fileName']}", str(source), str(job.folder)], stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", env={**os.environ, "PYTHONUTF8": "1"}, **quiet)
         problem, began = None, time.monotonic()
         for line in job.process.stdout:

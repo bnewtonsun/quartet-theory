@@ -2,6 +2,7 @@
 import ctypes as c
 import hashlib
 import os
+import sys
 import time
 from pathlib import Path
 
@@ -10,7 +11,7 @@ import numpy as np
 import plugin_state
 
 RATE, BLOCK, QUARTER = 44100, 2048, 705600000  # the host waits a moment after each block, so short ones make a pass slow
-LIBRARY = "singing_host.dll" if os.name == "nt" else "libsinging_host.so"
+LIBRARY = "singing_host.dll" if os.name == "nt" else "libsinging_host.dylib" if sys.platform == "darwin" else "libsinging_host.so"
 START = 150  # milliseconds that the song stands still after the first 32 samples. The plugin begins to sing when it is ready, a few blocks later (0.05 to 0.4 s
 # on one computer), and stays that late to the end. `delay` measures it. The wait keeps it small
 LONGER = 2  # seconds that are recorded after the end, so that late singing is not cut off
@@ -117,7 +118,9 @@ def delay(sound, notes, longest=2.0):
 
 
 def keep_awake():
-    """Ask Windows not to slow this process down because it has no window in front. Its short waits took up to 16 ms instead of 1."""
+    """Ask Windows not to slow this process down because it has no window in front. Its short waits took up to 16 ms instead of 1.
+    macOS does the same to programs without a window ("App Nap"), and takes the wish to stay awake as an activity."""
+    if sys.platform == "darwin": return keep_a_mac_awake()
     if os.name != "nt": return
     from ctypes import wintypes
 
@@ -127,6 +130,19 @@ def keep_awake():
     kernel.GetCurrentProcess.restype = wintypes.HANDLE
     kernel.SetProcessInformation.argtypes = [wintypes.HANDLE, c.c_int, c.c_void_p, wintypes.DWORD]
     kernel.SetProcessInformation(kernel.GetCurrentProcess(), 4, c.byref(wish), c.sizeof(wish))  # older versions of Windows refuse, which does no harm
+
+
+def keep_a_mac_awake():
+    objc, _ = c.CDLL("/usr/lib/libobjc.A.dylib"), c.CDLL("/System/Library/Frameworks/Foundation.framework/Foundation")
+    objc.objc_getClass.restype = objc.sel_registerName.restype = c.c_void_p
+    objc.objc_getClass.argtypes = objc.sel_registerName.argtypes = [c.c_char_p]
+
+    def ask(who, what, *more, takes=()):
+        return c.CFUNCTYPE(c.c_void_p, c.c_void_p, c.c_void_p, *takes)(("objc_msgSend", objc))(who, objc.sel_registerName(what), *more)
+    why = ask(objc.objc_getClass(b"NSString"), b"stringWithUTF8String:", b"Singing a song", takes=[c.c_char_p])
+    options = 0x00FFFFFF | 0xFF00000000  # NSActivityUserInitiated and NSActivityLatencyCritical: no nap, no idle sleep, exact timers
+    activity = ask(ask(objc.objc_getClass(b"NSProcessInfo"), b"processInfo"), b"beginActivityWithOptions:reason:", options, why, takes=[c.c_uint64, c.c_void_p])
+    ask(activity, b"retain")  # it ends with the process
 
 
 class Plugin:

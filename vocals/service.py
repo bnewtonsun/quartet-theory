@@ -24,7 +24,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from add_tracks import FOLDER, NAMES, SOUNDS, Refused, add  # noqa: E402
 from build_song import build  # noqa: E402
-from find_studio import find_program, find_studio, installed_voices, own_voices, remembered_projects  # noqa: E402
+from find_studio import find_mac_program, find_program, find_studio, installed_voices, own_voices, remembered_projects  # noqa: E402
 from learning_tracks import PARTS, file_name as safe, make_tracks, recipes  # noqa: E402
 from follow import follow_track, read_notes  # noqa: E402
 from library import SOUNDS as PLAYABLE, Library, Refusal  # noqa: E402
@@ -99,6 +99,7 @@ def open_project(path):
     """Open a project in Synthesizer V Studio 2 itself. An older version beside it could own the file type."""
     program = find_program() if os.name == "nt" else None
     if program: subprocess.Popen([str(program), str(path)], cwd=Path(program).parent)  # it stays open, and must not keep the app's folder in use
+    elif sys.platform == "darwin" and (app := find_mac_program()): subprocess.Popen(["open", "-a", str(app), str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     else: show(path)
 
 

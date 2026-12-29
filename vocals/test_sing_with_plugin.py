@@ -249,3 +249,19 @@ def test_a_library_that_may_not_run_from_the_apps_folder_is_copied(tmp_path, mon
     assert plugin_host.open_library(file) == plugin_host.open_library(file) == "loaded"
     copies = [p for p in (tmp_path / "data").rglob("*") if p.is_file()]
     assert [str(p) for p in copies] == [tried[-1]] and copies[0].read_bytes() == b"library"
+
+
+def test_the_free_memory_of_a_mac():
+    said = "Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:                               65536.\nPages active:                            400000.\nPages inactive:                          131072.\nPages speculative:                        65536.\n"
+    assert sing_with_plugin.mac_memory(said) == 4 and sing_with_plugin.mac_memory("") == 0
+
+
+def test_the_plugin_on_a_mac(tmp_path, monkeypatch):
+    monkeypatch.delenv("SINGING_PLUGIN", raising=False)
+    monkeypatch.setattr(sing_with_plugin.sys, "platform", "darwin")
+    monkeypatch.setattr(sing_with_plugin.Path, "home", lambda: tmp_path)
+    folder = tmp_path / "Library/Audio/Plug-Ins/VST3"
+    (folder / "Synthesizer V Studio 2 ARA Plugin.vst3/Contents/MacOS").mkdir(parents=True)
+    assert sing_with_plugin.find_plugin() is None
+    (folder / "Synthesizer V Studio 2 Plugin.vst3/Contents/MacOS").mkdir(parents=True)
+    assert sing_with_plugin.find_plugin() == folder / "Synthesizer V Studio 2 Plugin.vst3"
