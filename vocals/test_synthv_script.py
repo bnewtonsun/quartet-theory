@@ -48,31 +48,31 @@ def test_every_note_arrives_with_its_pitch_words_and_timing(studio):
     made = tracks(studio.host)
     assert set(made) == {"Tenor", "Lead", "Baritone", "Bass"}
     for part, name in zip(SONG["parts"], ("Tenor", "Lead", "Baritone", "Bass")):
-        notes, lines = list(made[name].notes.values()), list(made[name].lines.values())
-        assert len(notes) == len(lines) == len(part["notes"])
-        for n, note, line in zip(part["notes"], (x.s for x in notes), (x.s for x in lines)):
+        notes = list(made[name].notes.values())
+        assert len(notes) == len(part["notes"]) and not list(made[name].lines.values())
+        for n, note in zip(part["notes"], (x.s for x in notes)):
             assert note.on == (Fraction(n["at"]) + COUNT_IN) * QUARTER and note.dur == Fraction(n["duration"]) * QUARTER
             assert note.lyric == n["word"] and note.ph == " ".join(p["symbol"] for p in n["phonemes"]) and note.data.barbershopId == n["id"]
             assert [p.leftOffset for p in note["at"].values()] == [p["start"] for p in n["phonemes"]]
-            assert line.pitch == pytest.approx(note.pitch + n["cents"] / 100)
+            assert abs(note.det - n["cents"]) <= .5
         assert [v[2] for v in made[name].params.vibratoEnv.values()] == [0, 0]
         assert [v[2] for v in made[name].params.loudness.values()] == [n["loudness"] for n in part["notes"] for _ in range(2)]
     assert list(made["Tenor"].notes.values())[0].s.pitch == 60  # C4
     assert dict(studio.host.marks) == {0: 80, 16 * QUARTER: 72}
 
 
-def test_singers_drift_a_little_each_in_their_own_way(studio):
+def test_singers_flutter_a_little_each_in_their_own_way(studio):
     song = json.loads(json.dumps(SONG))
     for part in song["parts"]:
         for n in part["notes"]: n.pop("bends", None)
     studio(song, natural=False)
-    lines = lambda: {name: [p[2] * 100 for x in made.lines.values() for p in x.s.points.values()] for name, made in tracks(studio.host).items()}
-    first = lines()
+    lanes = lambda: {name: [p[2] for p in made.params.pitchDelta.values()] for name, made in tracks(studio.host).items()}
+    first = lanes()
     for name, cents in first.items():
-        assert abs(np.mean(cents)) < 3 and 4 < np.std(cents) < 8 and max(map(abs, cents)) < 25
-        assert all(abs(np.corrcoef(cents, other)[0, 1]) < .5 for who, other in first.items() if who != name and len(other) == len(cents))
+        assert abs(np.mean(cents)) < 1 and 2.5 < np.std(cents) < 8 and max(map(abs, cents)) < 30
+        assert all(abs(np.corrcoef(cents[:500], other[:500])[0, 1]) < .3 for who, other in first.items() if who != name)
     studio(song, natural=False)
-    assert lines() == first
+    assert lanes() == first
 
 
 def test_the_voice_keeps_its_own_movement_and_is_moved_onto_the_chord(studio):
@@ -125,8 +125,8 @@ def test_each_singer_has_a_tone_and_tree_is_sung_firmly(studio):
     assert "Song file code" in message and "did not work" not in message and message != studio()
     studio(song)
     made = tracks(studio.host)
-    tones = {name: tuple(made[name].params[k][1][2] for k in ("gender", "tension", "breathiness")) for name in made}
-    assert len(set(tones.values())) == 4 and tones["Lead"] == (0, .1, -.05)
+    tones = {name: tuple(made[name].params[k][1][2] for k in ("tension", "breathiness")) for name in made}
+    assert tones == dict(Tenor=(-.075, .05), Lead=(-.075, .15), Baritone=(-.075, .05), Bass=(-.075, .15))
     note = list(made["Lead"].notes.values())[1].s
     assert [p.strength for p in note["at"].values()] == [.3, .5, 0]
 

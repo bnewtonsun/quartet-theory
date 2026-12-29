@@ -5,24 +5,25 @@ local TITLE = "Barbershop - sing the song"
 local QUARTER = 705600000
 local COUNT_IN = 4 -- empty quarter notes at the start, so that the first consonant can come before the beat
 local EDGE = 21168000 -- the part at each end of a note that is left free for the slide to the next, 0.03 quarter notes
-local NATURAL = false -- false: a steady line for each note, with a small drift. true: the voice's own pitch movement, moved onto the tuned chords
-local VARIATION = 6 -- for steady lines: cents that a singer drifts around the tuned pitch, as a standard deviation. 0 makes the pitch perfectly still
-local LOOK = 0.05 -- seconds between the points of a drifting pitch line
+local NATURAL = false -- false: each note is tuned as a whole and flutters a little. true: the script also measures the voice and moves it onto the tuned chords
+local LOOK = 0.02 -- seconds between the points of the flutter
+local BACK = 1000000 -- just before the end of a note, where the next one has its own tuning again
 local GLIDE, GLIDE_SHARE = 0.45, 0.5 -- seconds before the end where a printed slide to the next pitch begins, and the most of a short note it may take
 local EARLY, LATE = 0.04, 0.08 -- seconds before and after a change of chord in which a held note moves to its new tuning
 local SLIDE, OFF = 6, 20 -- hundredths of a second in which a voice may slide to a note, and how many cents still count as sliding
 local CLOSE, ROUNDS, PATIENCE = 3, 4, 90 -- cents a note may be off, how often to correct, and seconds to wait for Synthesizer V
 local NAMES = { T = "Tenor", L = "Lead", R = "Baritone", B = "Bass" }
 local PREFIX = "Barbershop"
-local VERSION = 10 -- goes up with every change, so that the app can tell whether Synthesizer V runs the newest script
--- A slightly different tone for each singer, because the same voice often sings two parts. Chosen by ear.
--- A script can't see which voice a track has. The app can, and leaves out tone and drift for a voice that sings one part only.
+local VERSION = 11 -- goes up with every change, so that the app can tell whether Synthesizer V runs the newest script
+-- Set by ear against the buzz of a chord. A little breath and less tension soften the bright tones, which bring the buzz out.
+-- The flutter, in cents, moves each singer in their own quick way, too fast to hear as a change of pitch.
 local TONE = {
-  Tenor = { gender = 0.12, tension = -0.10, breathiness = 0.10 },
-  Lead = { gender = 0, tension = 0.10, breathiness = -0.05 },
-  Baritone = { gender = 0.10, tension = -0.10, breathiness = 0.08 },
-  Bass = { gender = -0.12, tension = 0.05, breathiness = 0 },
+  Tenor = { tension = -0.075, breathiness = 0.05 },
+  Lead = { tension = -0.075, breathiness = 0.15 },
+  Baritone = { tension = -0.075, breathiness = 0.05 },
+  Bass = { tension = -0.075, breathiness = 0.15 },
 }
+local FLUTTER = { Tenor = 3.4, Lead = 3.9, Baritone = 4.2, Bass = 6.2 }
 local LOUDER = { ["t r"] = { 0.3, 0.5 } } -- strength of the sounds at the start of a syllable, set by hand for "tree"
 local BURSTS = { p = 1, t = 1, k = 1, b = 1, d = 1, g = 1 } -- sounds that burst when the mouth opens
 local BURST = 0.25 -- how soon it opens, as a share of the sound. Set by hand for "got"
@@ -219,25 +220,24 @@ local function lyric(n)
   return n.syllable > 1 and "+" or n.word
 end
 
--- A slow, irregular drift for one singer, about 1 in size: twelve waves between 0.5 and 7 a second. It depends only on
+-- A quick, irregular movement for one singer, about 1 in size: 24 waves between 2 and 16 a second. It depends only on
 -- the singer and the time, so running the script again gives the same singing.
-local function drifter(name)
-  local seed, waves, power = 1, {}, 0
+local function flutterer(name)
+  local seed, waves = 1, {}
   for i = 1, #name do seed = (seed * 31 + name:byte(i)) % 2147483647 end
   local function random()
     seed = seed * 48271 % 2147483647
     return seed / 2147483647
   end
   for _ = 1, 5 do random() end
-  for i = 0, 11 do
-    local rate = 0.5 * 14 ^ ((i + random()) / 12)
-    waves[#waves + 1] = { rate = rate, size = rate ^ -0.4, phase = random() }
-    power = power + waves[#waves].size ^ 2 / 2
+  for i = 0, 23 do
+    local rate = 2 + 14 * (i + random()) / 24
+    waves[#waves + 1] = { rate = rate, phase = random() }
   end
   return function(seconds)
     local sum = 0
-    for _, w in ipairs(waves) do sum = sum + w.size * math.sin(2 * math.pi * (w.rate * seconds + w.phase)) end
-    return sum / math.sqrt(power)
+    for _, w in ipairs(waves) do sum = sum + math.sin(2 * math.pi * (w.rate * seconds + w.phase)) end
+    return sum / math.sqrt(12)
   end
 end
 
@@ -252,7 +252,35 @@ local function bent(axis, n, now)
   return moved
 end
 
-local function addNote(group, axis, n, drift, natural)
+-- The flutter of the singer, and the held notes that move when the chord changes, as pitch deviation
+local function addPitchLane(group, axis, notes, name)
+  if #notes == 0 then return end
+  local flutter, size, stop, bending = flutterer(name), FLUTTER[name] or 4, 0, {}
+  for _, t in ipairs(notes) do
+    stop = math.max(stop, t.stop)
+    if t.n.bends and #t.n.bends > 0 and not t.n.slideTo then bending[#bending + 1] = t end
+  end
+  local first, places = axis:getSecondsFromBlick(notes[1].start), {}
+  for i = 0, math.floor((axis:getSecondsFromBlick(stop) - first) / LOOK) do
+    local at, free = math.floor(axis:getBlickFromSeconds(first + i * LOOK)), true
+    for _, t in ipairs(bending) do if at > t.stop - 2 * BACK and at < t.stop + BACK then free = false end end
+    if free then places[#places + 1] = at end
+  end
+  for _, t in ipairs(bending) do -- a bent note stays bent to its end, and no other note moves
+    places[#places + 1] = t.stop - BACK
+    places[#places + 1] = t.stop
+  end
+  table.sort(places)
+  local lane = group:getParameter("pitchDelta")
+  for _, at in ipairs(places) do
+    local now = axis:getSecondsFromBlick(at)
+    local cents = size * flutter(now)
+    for _, t in ipairs(bending) do if t.start < at and at < t.stop then cents = cents + bent(axis, t.n, now) end end
+    lane:add(at, math.floor(cents * 100 + 0.5) / 100)
+  end
+end
+
+local function addNote(group, axis, n, natural)
   local start = blicks(n.at) + COUNT_IN * QUARTER
   local length = blicks(n.duration)
   if n.gap and n.gap > 0 then
@@ -282,24 +310,20 @@ local function addNote(group, axis, n, drift, natural)
     note:setScriptData("barbershopMade", fingerprint(note))
   end)
   local edge = math.min(EDGE, length // 8)
-  if NATURAL then
-    try("the tuning", function() note:setDetune(math.floor(n.cents + 0.5)) end)
-    natural[#natural + 1] = { note = note, cents = n.cents, slides = n.slideTo ~= nil }
-  else try("the pitch lines", function()
+  if NATURAL or not n.slideTo then try("the tuning", function() note:setDetune(math.floor(n.cents + 0.5)) end) end
+  if NATURAL then natural[#natural + 1] = { note = note, cents = n.cents, slides = n.slideTo ~= nil }
+  elseif n.slideTo then try("the printed slides", function()
     local line, half = SV:create("PitchControlCurve"), length // 2 - edge
     line:setPosition(start + length // 2)
     line:setPitch(pitch + n.cents / 100)
-    local points, steps = {}, 1
+    local points = {}
     local seconds = function(at) return axis:getSecondsFromBlick(start + length // 2 + at) end
     local stop = seconds(half)
-    local glide, way = math.min(GLIDE, GLIDE_SHARE * (stop - seconds(-half))), n.slideTo and pitchNumber(n.slideTo) - pitch or 0
-    if VARIATION > 0 or way ~= 0 or n.bends then
-      steps = math.max(1, math.ceil((axis:getSecondsFromBlick(start + length) - axis:getSecondsFromBlick(start)) / LOOK))
-    end
+    local glide, way = math.min(GLIDE, GLIDE_SHARE * (stop - seconds(-half))), pitchNumber(n.slideTo) - pitch
+    local steps = math.max(1, math.ceil((axis:getSecondsFromBlick(start + length) - axis:getSecondsFromBlick(start)) / LOOK))
     for i = 0, steps do
       local at = -half + 2 * half * i // steps
-      local cents = VARIATION > 0 and VARIATION * drift(seconds(at)) or 0
-      points[i + 1] = { at, cents / 100 + bent(axis, n, seconds(at)) / 100 + way * math.max(0, 1 - (stop - seconds(at)) / glide) }
+      points[i + 1] = { at, bent(axis, n, seconds(at)) / 100 + way * math.max(0, 1 - (stop - seconds(at)) / glide) }
     end
     line:setPoints(points)
     group:addPitchControl(line)
@@ -311,7 +335,7 @@ local function addNote(group, axis, n, drift, natural)
       loudness:add(start + length - edge, n.loudness)
     end)
   end
-  return start + length
+  return start, start + length
 end
 
 local function fill(project, axis, part, name, natural)
@@ -325,8 +349,13 @@ local function fill(project, axis, part, name, natural)
   local group = SV:create("NoteGroup")
   group:setName(PREFIX .. " " .. name)
   project:addNoteGroup(group)
-  local stop, drift, first = 0, drifter(name), #natural + 1
-  for _, n in ipairs(part.notes) do stop = addNote(group, axis, n, drift, natural) end
+  local stop, first, notes = 0, #natural + 1, {}
+  for _, n in ipairs(part.notes) do
+    local from, to = addNote(group, axis, n, natural)
+    stop = math.max(stop, to)
+    notes[#notes + 1] = { n = n, start = from, stop = to }
+  end
+  if not NATURAL then try("the movement of the voice", function() addPitchLane(group, axis, notes, name) end) end
   try("no vibrato", function()
     local vibrato = group:getParameter("vibratoEnv")
     vibrato:add(0, 0)

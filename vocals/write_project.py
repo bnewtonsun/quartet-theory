@@ -1,7 +1,7 @@
 """Writes a finished Synthesizer V project from the song file that build_song.py wrote: write_project.py <song.json> <project.svp> <voices.json>
 
-It holds what `synthv/barbershop-sing.lua` would make inside the program with its steady pitch lines, plus the voices and
-the settings of the Render panel. The tests compare the two, so change both together. The project format is plain JSON.
+It holds what `synthv/barbershop-sing.lua` would make inside the program, plus the voices, their vocal modes, the takes
+and the settings of the Render panel. The tests compare the two, so change both together. The project format is plain JSON.
 """
 import json
 import math
@@ -14,25 +14,26 @@ from fractions import Fraction
 from pathlib import Path
 
 QUARTER, COUNT_IN, EDGE, BACK = 705600000, 4, 21168000, 1000000
-STYLE = 3  # goes up when the same song is written in another way, so that the app writes its project again
-VARIATION, LOOK, GLIDE, GLIDE_SHARE = 6, .05, .45, .5
+STYLE = 4  # goes up when the same song is written in another way, so that the app writes its project again
+LOOK, GLIDE, GLIDE_SHARE = .02, .45, .5
 EARLY, LATE = .04, .08  # seconds before and after a change of chord in which a held note moves to its new tuning
 NAMES = {"T": "Tenor", "L": "Lead", "R": "Baritone", "B": "Bass"}
 PREFIX, FORMAT = "Barbershop", 204
-# Drift and tone keep two parts that one voice sings from sounding like one stiff voice. A singer with a voice of their own gets neither,
-# and no pitch lines: the voice moves by itself, Rigid keeps it straight, and the note is tuned as a whole.
+# Set by ear against the buzz of a chord. A little breath and less tension soften the bright tones, which bring the buzz out. The flutter, in
+# cents, moves each singer in their own quick way, about as much as a good barbershop singer moves, too fast to hear as a change of pitch.
 TONE = {
-    "Tenor": dict(gender=.12, tension=-.10, breathiness=.10),
-    "Lead": dict(gender=0, tension=.10, breathiness=-.05),
-    "Baritone": dict(gender=.10, tension=-.10, breathiness=.08),
-    "Bass": dict(gender=-.12, tension=.05, breathiness=0),
+    "Tenor": dict(tension=-.075, breathiness=.05),
+    "Lead": dict(tension=-.075, breathiness=.15),
+    "Baritone": dict(tension=-.075, breathiness=.05),
+    "Bass": dict(tension=-.075, breathiness=.15),
 }
+FLUTTER = {"Tenor": 3.4, "Lead": 3.9, "Baritone": 4.2, "Bass": 6.2}
 LOUDER = {("t", "r"): (.3, .5)}
 RIGID = dict(expValueX=-1.0, expValueY=-1.0)  # the corner of the expression pad that Synthesizer V calls Rigid
 BURST = dict(position=.25, activity=1.0)  # how soon the closed mouth opens, as a share of the sound. Set by hand for "got"; left alone it is .6 to .8
 BURSTS = set("ptkbdg")
-# The vocal modes that suit a voice in a quartet, set by ear. Synthesizer V counts from 0 to 150.
-MODES = {"Hayden 2": dict(Powerful=150), "Liam": dict(Bright=150, Heavy=40), "ASTERIAN II": dict(Clear=150, Warm=35)}
+# The vocal modes that suit a voice in the part it was tried in, set by ear. Synthesizer V counts from 0 to 150. More of them buzzes in chords.
+MODES = {("Hayden 2", "Tenor"): dict(Powerful=37.5), ("Liam", "Baritone"): dict(Bright=37.5, Heavy=10), ("ASTERIAN II", "Bass"): dict(Clear=37.5, Warm=8.75)}
 KINDS = ("pitchDelta", "vibratoEnv", "loudness", "tension", "breathiness", "voicing", "gender", "toneShift", "mouthOpening")
 COLORS = ("ff7db235", "ff4794cb", "ffe2a634", "ffc35c5c")
 STEPS = dict(C=0, D=2, E=4, F=5, G=7, A=9, B=11)
@@ -63,24 +64,30 @@ class Axis:
             seconds -= span
 
 
-def drifter(name):
-    """The slow, irregular drift of one singer, the same as in the script."""
+def draws(name):
+    """Whole numbers from 1 to 2147483646 that look random and are the same for this singer every time."""
     seed = 1
     for byte in name.encode(): seed = (seed * 31 + byte) % 2147483647
     def draw():
         nonlocal seed
         seed = seed * 48271 % 2147483647
-        return seed / 2147483647
+        return seed
     for _ in range(5): draw()
-    waves = []
-    for i in range(12):
-        rate = .5 * 14 ** ((i + draw()) / 12)
-        waves.append((rate, rate ** -.4, draw()))
-    power = sum(size ** 2 / 2 for _, size, _ in waves)
-    return lambda seconds: sum(size * math.sin(2 * math.pi * (rate * seconds + phase)) for rate, size, phase in waves) / math.sqrt(power)
+    return draw
 
 
-def takes(): return dict(activeTakeId=0, takes=[dict(id=0, seedDuration=0, seedPitch=0, seedTimbre=0, liked=False)])
+def flutterer(name):
+    """The quick, irregular movement of one singer, about 1 in size, between 2 and 16 times a second. The same as in the script."""
+    draw, waves = draws(name), []
+    for i in range(24): waves.append((2 + 14 * (i + draw() / 2147483647) / 24, draw() / 2147483647))
+    return lambda seconds: sum(math.sin(2 * math.pi * (rate * seconds + phase)) for rate, phase in waves) / math.sqrt(12)
+
+
+def takes(draw=None):
+    """The random numbers with which Synthesizer V sings a note. Its own are 0 for every note of every singer, so that all voices would move alike.
+    `draw` gives this note numbers of its own, as AI Retakes would, but keeps the timing."""
+    plain = dict(id=0, seedDuration=0, seedPitch=0, seedTimbre=0, liked=False)
+    return dict(activeTakeId=0, takes=[plain]) if not draw else dict(activeTakeId=1, takes=[plain, dict(plain, id=1, seedPitch=draw(), seedTimbre=draw())])
 
 
 def lua_number(value, places): return f"{value:.{places}f}"
@@ -95,7 +102,7 @@ def fingerprint(note):
     return " ".join(parts)
 
 
-def make_note(axis, n):
+def make_note(axis, n, draw):
     start, length = blicks(n["at"]) + COUNT_IN * QUARTER, blicks(n["duration"])
     if n.get("gap"): length = math.floor(axis.blick(axis.seconds(start + length) - n["gap"])) - start
     sounds, attributes = n.get("phonemes") or [], dict(RIGID, muted=False, evenSyllableDuration=True)
@@ -104,7 +111,7 @@ def make_note(axis, n):
         attributes["phonemes"] = [{**({"leftOffset": p["start"]} if "start" in p else {}), "strength": louder[i] if i < len(louder) else 0, "alt": 0, **(BURST if p["symbol"] in BURSTS else {})} for i, p in enumerate(sounds)]
     note = dict(uuid=secrets.token_hex(8), musicalType="singing", lyrics="-" if n.get("extends") else "la" if not n.get("word") else "+" if n["syllable"] > 1 else n["word"],
                 phonemes=" ".join(p["symbol"] for p in sounds), accent="", onset=start, duration=length, pitch=pitch_number(n["pitch"]), detune=0,
-                attributes=attributes, takes=takes())
+                attributes=attributes, takes=takes(draw))
     note["scriptData"] = dict(barbershopId=n["id"], barbershopMade=fingerprint(note))
     return note
 
@@ -119,15 +126,23 @@ def bent(axis, n, now):
     return moved
 
 
-def bend_lane(axis, n, note):
-    """The same as points for Synthesizer V's pitch deviation. It is 0 at both ends, so that no other note moves."""
-    start, stop = note["onset"], note["onset"] + note["duration"]
-    corners = {int(axis.blick(axis.seconds(blicks(b["at"]) + COUNT_IN * QUARTER) + shift)) for b in n["bends"] for shift in (-EARLY, LATE)}
-    corners = sorted(c for c in corners if start < c < stop - BACK) + [stop - BACK]
-    return [start, 0, *(x for c in corners for x in (c, round(bent(axis, n, axis.seconds(c)), 2))), stop, 0]
+def pitch_lane(axis, name, pairs):
+    """Points for Synthesizer V's pitch deviation: the flutter of the singer, and the held notes that move when the chord changes."""
+    if not pairs: return []
+    flutter, size = flutterer(name), FLUTTER.get(name, 4)
+    first, last = axis.seconds(pairs[0][1]["onset"]), axis.seconds(max(note["onset"] + note["duration"] for _, note in pairs))
+    bending = [(note["onset"], note["onset"] + note["duration"], n) for n, note in pairs if n.get("bends") and not n.get("slideTo")]
+    # a bent note stays bent to its end, and no other note moves
+    places = [at for at in (int(axis.blick(first + i * LOOK)) for i in range(math.floor((last - first) / LOOK) + 1)) if not any(stop - 2 * BACK < at < stop + BACK for _, stop, _ in bending)]
+    points = []
+    for at in sorted(places + [at for _, stop, _ in bending for at in (stop - BACK, stop)]):
+        now = axis.seconds(at)
+        points += [at, round(size * flutter(now) + sum(bent(axis, n, now) for start, stop, n in bending if start < at < stop), 2)]
+    return points
 
 
-def pitch_line(axis, n, note, drift, number):
+def pitch_line(axis, n, note, number):
+    """Holds a note that slides to the next pitch, as printed."""
     start, length, pitch = note["onset"], note["duration"], note["pitch"]
     middle, half = start + length // 2, length // 2 - min(EDGE, length // 8)
     stop, first = axis.seconds(middle + half), axis.seconds(middle - half)
@@ -136,7 +151,7 @@ def pitch_line(axis, n, note, drift, number):
     for i in range(steps + 1):
         at = -half + 2 * half * i // steps
         now = axis.seconds(middle + at)
-        points += [at, (VARIATION * drift(now) / 100 if drift else 0) + bent(axis, n, now) / 100 + way * max(0, 1 - (stop - now) / glide)]
+        points += [at, bent(axis, n, now) / 100 + way * max(0, 1 - (stop - now) / glide)]
     return dict(pos=middle, pitch=pitch + n["cents"] / 100, id=str(number), type="curve", points=points)
 
 
@@ -159,39 +174,38 @@ def mixer():
         reverb=dict(enabled=False, type="clean", preDelay=.05, decay=1.0, dryWetRatio=.5)))
 
 
+def sing(axis, part, name):
+    """The note group of one singer. No pitch is drawn, except for a printed slide: a still line sounds robotic. The voice moves by itself, Rigid
+    keeps it straight, and each note is tuned as a whole. It is the same for a voice that sings two parts."""
+    draw = draws(name)
+    notes = [make_note(axis, n, draw) for n in part["notes"]]
+    pairs = list(zip(part["notes"], notes))
+    lines = [pitch_line(axis, n, note, i) for i, (n, note) in enumerate((n, note) for n, note in pairs if n.get("slideTo"))]
+    for n, note in pairs:
+        if not n.get("slideTo"): note["detune"] = math.floor(n["cents"] + .5)
+    stop, loudness = max((n["onset"] + n["duration"] for n in notes), default=QUARTER), []
+    for n, note in pairs:
+        edge = min(EDGE, note["duration"] // 8)
+        if n.get("loudness") is not None: loudness += [note["onset"] + edge, n["loudness"], note["onset"] + note["duration"] - edge, n["loudness"]]
+    flat = {kind: [0, amount, stop, amount] for kind, amount in dict(TONE.get(name, {}), vibratoEnv=0).items()}
+    return group(f"{PREFIX} {name}", notes, lines, loudness=loudness, pitchDelta=pitch_lane(axis, name, pairs), **flat)
+
+
 def shared_voices(names):
     """The singers whose voice sings another part too, or is not known. `names` holds the name of the voice for every singer."""
     parts = Counter(names.values())
     return {singer for singer, name in names.items() if not name or parts[name] > 1}
 
 
-def sing(axis, part, name, shares):
-    """The note group of one singer. `shares` says that the same voice sings another part."""
-    notes = [make_note(axis, n) for n in part["notes"]]
-    drift = drifter(name) if shares else None
-    drawn = [(n, note) for n, note in zip(part["notes"], notes) if shares or n.get("slideTo")]
-    lines, bends = [pitch_line(axis, n, note, drift, i) for i, (n, note) in enumerate(drawn)], []
-    for n, note in zip(part["notes"], notes):
-        if shares or n.get("slideTo"): continue
-        note["detune"] = math.floor(n["cents"] + .5)
-        if n.get("bends"): bends += bend_lane(axis, n, note)
-    stop, loudness = max((n["onset"] + n["duration"] for n in notes), default=QUARTER), []
-    for n, note in zip(part["notes"], notes):
-        edge = min(EDGE, note["duration"] // 8)
-        if n.get("loudness") is not None: loudness += [note["onset"] + edge, n["loudness"], note["onset"] + note["duration"] - edge, n["loudness"]]
-    flat = {kind: [0, amount, stop, amount] for kind, amount in dict(vibratoEnv=0, **(TONE.get(name, {}) if shares else {})).items()}
-    return group(f"{PREFIX} {name}", notes, lines, loudness=loudness, pitchDelta=[x for i in range(0, len(bends), 2) if i + 2 >= len(bends) or bends[i] != bends[i + 2] for x in bends[i:i + 2]], **flat)
-
-
 def write_project(song, voices, exports="", title="Song"):
     """The project. `voices` holds the `database` of a voice for every singer id, such as "T"."""
-    axis, library, tracks, shared = Axis(song), [], [], shared_voices({p["voice"]: voices[p["voice"]]["name"] for p in song["parts"]})
+    axis, library, tracks = Axis(song), [], []
     for i, part in enumerate(song["parts"]):
         name = NAMES.get(part["voice"], part["voice"])
-        own, main = sing(axis, part, name, part["voice"] in shared), group("main")
+        own, main = sing(axis, part, name), group("main")
         library.append(own)
         tracks.append(dict(name=name, dispColor=COLORS[i % len(COLORS)], dispOrder=i, renderEnabled=True, mixer=mixer(), mainGroup=main,
-                           mainRef=reference(main, voices[part["voice"]]), groups=[reference(own, NO_VOICE, MODES.get(voices[part["voice"]]["name"]))]))
+                           mainRef=reference(main, voices[part["voice"]]), groups=[reference(own, NO_VOICE, MODES.get((voices[part["voice"]]["name"], name)))]))
     return dict(version=FORMAT, uuid=str(uuid.uuid4()),
                 time=dict(meter=[dict(index=0, numerator=4, denominator=4)], tempo=[dict(position=at, bpm=bpm) for at, bpm in axis.marks], startTimeSeconds=0.0),
                 library=library, tracks=tracks,

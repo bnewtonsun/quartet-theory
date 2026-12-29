@@ -32,7 +32,7 @@ function make.NoteGroup(isMain)
     getNumNotes = function() return #s.notes end, getNote = function(_, i) return s.notes[i] end,
     addPitchControl = function(_, c) s.lines[#s.lines + 1] = c end,
     getParameter = function(_, name)
-      assert(({ vibratoEnv = 1, loudness = 1, gender = 1, tension = 1, breathiness = 1 })[name])
+      assert(({ pitchDelta = 1, vibratoEnv = 1, loudness = 1, gender = 1, tension = 1, breathiness = 1 })[name])
       s.params[name] = s.params[name] or {}
       return strict({ add = function(_, at, v) table.insert(s.params[name], { at, v }) end })
     end })

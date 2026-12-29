@@ -1,7 +1,7 @@
 [
   {
     "version": "0.27",
-    "date": "2026-12-29",
+    "date": null,
     "title": "A version for the Mac, better singing, Save and Save as, tracks from your chorus's website, and a spell check",
     "changes": [
       "There is a version for the Mac, with everything that the Windows version does. It needs macOS 14 or later. There is one download for Macs with an Apple chip (M1 or later) and one for older Macs with an Intel chip.",
@@ -18,12 +18,12 @@
       "Singing: when one letter of a word was misread for one singer, such as “doyn” where the others sing “down”, the app sings what the others sing, and says so. The words after it are no longer lost either.",
       "Check: a spell check lists sung words that look misread, with likely words to put in their place. It needs no Claude key, and it also works for songs you saved earlier.",
       "Store version: saved songs have a sharper icon in folders.",
-      "Singing: when every part has a voice of its own, the voices move by themselves, and the app no longer draws their pitch or changes their tone and timing. That only helps when one voice sings two parts.",
+      "Singing: chords buzz less and sound less synthetic. The voices move by themselves instead of along drawn pitch lines, each singer moves a little in their own way, and the tone has less edge and a little more breath. This is the same with four voices as with two.",
       "Singing: every note uses the Rigid expression of Synthesizer V, and p, t, k, b, d and g open sooner, so the gaps between words are shorter.",
       "Singing: chords are tuned more like the judges of the Barbershop Harmony Society describe it. The key stays put, the melody only lowers a major third, and nobody moves a repeated note or the key note far, so nobody seems to sing out of key.",
       "Singing: when the chord changes while a singer holds a note, the note moves to its new place in the chord, as a singer would do.",
       "Singing: “for” now has the vowel of “more”, and words that end in “-ify” or “-ity” have a clear “ih” before the ending.",
-      "Singing: the voices Hayden 2, Liam and ASTERIAN II get vocal modes that suit a quartet."
+      "Singing: Hayden 2 as tenor, Liam as baritone and ASTERIAN II as bass get vocal modes that suit a quartet."
     ]
   },
   {

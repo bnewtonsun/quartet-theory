@@ -110,7 +110,7 @@ def test_a_new_folder_leaves_everything_where_it_is(lib, tmp_path):
 
 
 def test_folders_can_be_looked_through(tmp_path, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path))
+    for home in ("HOME", "USERPROFILE"): monkeypatch.setenv(home, str(tmp_path))
     for name in ("Music/b", "Music/A", "Music/.hidden"): (tmp_path / name).mkdir(parents=True)
     home = Library.browse()
     # a Mac adds its disks after these
