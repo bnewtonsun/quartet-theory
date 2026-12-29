@@ -1,0 +1,13 @@
+name: Mac with an Apple chip
+on:
+  push:
+    paths: ["desktop/**", "!desktop/store/**", "app/**", "viewer/**", "assistant/**", "reader/**", "vocals/**", "contract/**", ".github/workflows/mac*.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: mac-apple-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  mac:
+    uses: ./.github/workflows/mac.yml
+    with: { build_on: macos-15, use_on: '["macos-15", "macos-26"]' }

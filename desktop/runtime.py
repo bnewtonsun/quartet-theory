@@ -101,6 +101,8 @@ def build(target, system="windows"):
         with zipfile.ZipFile(io.BytesIO(fetch(f"{MODELS}{name}.zip", wanted))) as z: (packages / "homr" / folder / f"{name}.onnx").write_bytes(z.read(f"{name}.onnx"))
     for pattern in UNUSED_ON_MAC if mac else UNUSED:
         for found in list(target.glob(pattern)): shutil.rmtree(found) if found.is_dir() and not found.is_symlink() else found.unlink()
+    # The app says this to the Python it starts itself, but Claude and others can start it too.
+    if mac: (packages / "sitecustomize.py").write_text("import sys\nsys.dont_write_bytecode = True  # a file more inside the app would break its signature\n")
     # The Store version cannot write beside its files, and a file more would break the signature on a Mac, so what Python would keep there after the first start is made now.
     if sys.version_info[:2] == (3, 13): compileall.compile_dir(library, quiet=2, workers=0, stripdir=str(target), invalidation_mode=compileall.py_compile.PycInvalidationMode.UNCHECKED_HASH)
     else: raise SystemExit("This needs Python 3.13, the version that goes into the app.")

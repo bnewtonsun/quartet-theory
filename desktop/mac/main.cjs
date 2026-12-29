@@ -27,6 +27,12 @@ function ask(message, buttons, more = {}) {
   try { return window ? dialog.showMessageBoxSync(window, what) : dialog.showMessageBoxSync(what); } finally { asking--; }
 }
 
+/** The same, but the app goes on while the question is open. */
+async function askMeanwhile(message, buttons, more = {}) {
+  asking++;
+  try { return (await dialog.showMessageBox(window, { type: "warning", message, buttons, defaultId: 0, cancelId: buttons.length - 1, ...more })).response; } finally { asking--; }
+}
+
 // ---- Starting
 
 function begin() {
@@ -87,7 +93,7 @@ async function start() {
   busy = true;
   try {
     tell("Starting…");
-    await server.prepare((message, detail) => ask(message, ["OK", "Cancel"], { detail }) === 0);
+    await server.prepare(async (message, detail) => await askMeanwhile(message, ["OK", "Cancel"], { detail }) === 0);
     await server.start(tell);
     if (!done) await window.loadURL(server.address);
   } catch (error) {

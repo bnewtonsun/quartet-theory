@@ -36,7 +36,7 @@ class Server {
     if (await isFree(PORTS[0])) return;
     const home = `http://127.0.0.1:${PORTS[0]}/`, about = await (await get(`${home}api/reader`))?.text().catch(() => "");
     if (!about?.includes("barbershop reader")) return;  // another program; start() takes another port
-    if (!mayClose("Another copy of the app is still running. Close it and start this one?", "If you have unsaved work or a PDF being read in it, finish and save that first."))
+    if (!await mayClose("Another copy of the app is still running. Close it and start this one?", "If you have unsaved work or a PDF being read in it, finish and save that first."))
       throw new StartProblem("Another copy of the app is still open. Finish and close it, then choose Try again.");
     await get(`${home}api/app/stop`, { method: "POST" });
     for (let i = 0; i < 40 && !await isFree(PORTS[0]); i++) await pause(250);

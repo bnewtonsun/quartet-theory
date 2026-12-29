@@ -1,19 +1,14 @@
 # Builds the Mac version, then installs and uses it on a real Mac. Only a public repository gets these Macs for free.
+# mac-apple.yml and mac-intel.yml use this, one for each kind of chip, so that waiting for one kind of Mac does not hold up the other.
 name: Mac
 on:
-  push:
-    paths: ["desktop/**", "!desktop/store/**", "app/**", "viewer/**", "assistant/**", "reader/**", "vocals/**", "contract/**", ".github/workflows/mac.yml"]
-permissions:
-  contents: read
-concurrency:
-  group: mac-${{ github.ref }}
-  cancel-in-progress: true
+  workflow_call:
+    inputs:
+      build_on: { type: string, required: true }
+      use_on: { type: string, required: true }  # a list as JSON
 jobs:
   build:
-    strategy:
-      fail-fast: false
-      matrix: { chip: [Apple, Intel] }
-    runs-on: ${{ matrix.chip == 'Intel' && 'macos-15-intel' || 'macos-15' }}
+    runs-on: ${{ inputs.build_on }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -33,19 +28,18 @@ jobs:
           codesign --force --sign - standin/Pretend.vst3
           ditto -c -k --keepParent standin/Pretend.vst3 Pretend.zip
       - uses: actions/upload-artifact@v4
-        with: { name: "mac-${{ matrix.chip }}", path: "Quartet Theory.dmg\nPretend.zip", retention-days: 1 }  # only for the next jobs, not for people
+        with: { name: mac, path: "Quartet Theory.dmg\nPretend.zip", retention-days: 1 }  # only for the next jobs, not for people
   use:
     needs: build
-    if: ${{ !cancelled() }}  # one kind of Mac is tried even if the other could not be built
     strategy:
       fail-fast: false
-      matrix: { system: [macos-15, macos-26, macos-15-intel] }
+      matrix: { system: "${{ fromJSON(inputs.use_on) }}" }
     runs-on: ${{ matrix.system }}
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { name: "mac-${{ contains(matrix.system, 'intel') && 'Intel' || 'Apple' }}" }
+        with: { name: mac }
       - uses: actions/setup-python@v5
         with: { python-version: "3.13" }
       - run: npm ci --ignore-scripts
@@ -91,7 +85,7 @@ jobs:
           python -m pytest -q assistant
       - name: Nothing was changed inside the app
         if: ${{ !cancelled() }}
-        run: codesign --verify --deep --strict "/Applications/Quartet Theory.app"
+        run: codesign --verify --deep --strict --verbose=2 "/Applications/Quartet Theory.app"
       - name: The app's own log
         if: always()
         run: cat ~/Library/Application\ Support/Quartet\ Theory/desktop-log.txt || true
