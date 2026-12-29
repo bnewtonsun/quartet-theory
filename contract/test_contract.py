@@ -3,6 +3,7 @@ import hashlib, json, pathlib, shutil, zipfile
 
 import pytest
 
+import transpose
 import validate
 
 SAMPLE = pathlib.Path(__file__).parent / "sample"
@@ -259,6 +260,45 @@ def test_a_project_that_does_not_add_up_is_caught(project, name, change, problem
     assert any(problem in p for p in validate.check(project))
 
 
+@pytest.mark.parametrize("change, problem", [
+    (lambda d: d["notes"][0].update(voice="X"), "n1 is for an unknown singer X"),
+    (lambda d: d["notes"][1].update(id="n1"), "two notes have the same id"),
+    (lambda d: d["notes"][0].update(text=""), "notes"),
+    (lambda d: d["notes"][0].pop("voice"), "'voice' is a required property"),
+])
+def test_bad_notes_for_the_singers_are_caught(project, change, problem):
+    edit(project, "viewer/notes", change)
+    assert any(problem in p for p in validate.check(project))
+
+
+def test_notes_may_be_missing_or_about_a_measure_that_is_gone(project):
+    edit(project, "viewer/notes", lambda d: d["notes"][0].update(measureId="gone"))
+    assert validate.check(project) == []
+    (project / "viewer/notes.json").unlink()
+    assert validate.check(project) == []
+
+
+@pytest.mark.parametrize("change, problem", [
+    (lambda d: d["notes"][0].update(kind="loud"), "plan"),
+    (lambda d: d["line"].pop(), "the line does not fit"),
+    (lambda d: d["line"].__setitem__(0, 1.2), "plan"),
+    (lambda d: d["sections"][0].update(at=1), "does not begin with the song"),
+    (lambda d: d["sections"].append(dict(at=0, letter="B", name="")), "not in order"),
+    (lambda d: d.update(peak=999), "after the end"),
+    (lambda d: d["notes"][1].update(id="n1"), "two notes have the same id"),
+])
+def test_a_bad_song_map_is_caught(project, change, problem):
+    edit(project, "viewer/plan", change)
+    assert any(problem in p for p in validate.check(project))
+
+
+def test_a_song_map_may_be_missing_or_name_a_measure_that_is_gone(project):
+    edit(project, "viewer/plan", lambda d: d["measures"][0].update(id="gone"))
+    assert validate.check(project) == []
+    (project / "viewer/plan.json").unlink()
+    assert validate.check(project) == []
+
+
 def test_a_project_without_its_corrected_score_is_caught(project):
     (project / "corrected/score.musicxml").unlink()
     assert validate.check(project) == ["project: corrected/score.musicxml is missing"]
@@ -289,6 +329,12 @@ def test_the_sample_of_the_vocals_service_and_its_rules():
     assert not check(state="failed", problem=dict(code="wrong-tracks", message="Tenor is silent."))
 
 
+def test_the_sample_of_the_songs_in_a_book():
+    data = json.loads((SAMPLE.parent / "sample-songs.json").read_text())
+    assert validate.schema_problems("songs", data) == []
+    assert validate.schema_problems("songs", {**data, "songs": [{"title": "", "first": 0, "last": 1}]})
+
+
 def test_the_sample_of_the_library():
     data = json.loads((SAMPLE.parent / "sample-library.json").read_text())
     assert validate.schema_problems("library", data) == []
@@ -306,3 +352,78 @@ def test_notes_on_one_stem_count_once(folder):
     for name in ("reading", "analysis", "corrections"):
         edit(folder, name, lambda d: d.update(scoreSha256=sha))
     assert not any("fills" in p for p in validate.check(folder))
+
+
+CASES = json.loads((SAMPLE.parent / "transpose-cases.json").read_text())
+
+
+def test_the_rules_for_transposing():
+    for c in CASES["shifts"]:
+        assert list(transpose.shifts({i: [k] for i, k in enumerate(c["keys"])}, c["semitones"]).values()) == c["fifths"], c
+    for c in CASES["pitches"]:
+        assert transpose.move_pitch(c["pitch"], c["fifths"], c["semitones"]) == c["becomes"], c
+        assert validate.semis(c["becomes"]) - validate.semis(c["pitch"]) == c["semitones"], c
+    for c in CASES["names"]:
+        assert transpose.move_name(c["field"], c["name"], c["fifths"]) == c["becomes"], c
+
+
+def move_project(project, semitones, keys=0):
+    """Does with the corrected files what the app does. `keys` is a mistake in the key signatures."""
+    path = project / "corrected/score.musicxml"
+    fifths = set(transpose.read_shifts(project / "score.musicxml", semitones).values()).pop()
+    tree = validate.etree.parse(str(path))
+    for p in tree.iter("pitch"):
+        name = p.findtext("step") + {-1: "b", 0: "", 1: "#"}[int(p.findtext("alter") or 0)] + p.findtext("octave")
+        new = transpose.move_pitch(name, fifths, semitones)
+        for el in list(p): p.remove(el)
+        for tag, text in (("step", new[0]), ("alter", str(new.count("#") - new[1:].count("b"))), ("octave", new[-1])):
+            validate.etree.SubElement(p, tag).text = text
+    for k in tree.iter("fifths"): k.text = str(int(k.text) + fifths + keys)
+    tree.write(str(path))
+    def move(d):
+        d["scoreSha256"] = validate.sha256(path)
+        for c in d["chords"]:
+            for m in c["members"]: m.update({f: transpose.move_pitch(m[f], fifths, semitones) for f in ("printed", "spelled")})
+            for x in (c, c.get("standsFor", {})):
+                if x.get("root"): x.update(name=transpose.move_chord(x["name"], fifths), root=transpose.move_chord(x["root"], fifths), fifthsFromC=x["fifthsFromC"] + fifths)
+        for k in d["keys"]: k.update(tonic=transpose.move_chord(k["tonic"], fifths), fifthsFromC=k["fifthsFromC"] + fifths)
+    edit(project, "corrected/analysis", move)
+    edit(project, "corrections", lambda d: d.update(transpose=semitones))
+
+
+@pytest.mark.parametrize("semitones", [2, -2, 5])
+def test_a_transposed_project_passes(project, semitones):
+    shutil.rmtree(project / "vocals")
+    move_project(project, semitones)
+    assert validate.check(project) == []
+    edit(project, "corrections", lambda d: d.update(transpose=semitones + 1))
+    assert any("does not follow from the corrections" in p for p in validate.check(project))
+
+
+def test_key_signatures_move_with_the_notes(project):
+    move_project(project, 2, keys=1)
+    assert any("the key signature in m1 does not follow" in p for p in validate.check(project))
+
+
+@pytest.mark.parametrize("wrong", [0, 13, 1.5])
+def test_only_whole_half_steps_within_an_octave(project, wrong):
+    edit(project, "corrections", lambda d: d.update(transpose=wrong))
+    assert validate.check(project)
+
+
+@pytest.mark.parametrize("change, problem", [
+    (lambda d: d["melody"].pop(), "leaves out correction e12"),
+    (lambda d: d["melody"][2].update(voice="T"), "melody in m4 does not follow"),
+    (lambda d: d["melody"][1].update(fromCorrection="e12"), "melody in m3 does not follow"),
+    (lambda d: d["melody"].pop(0), "has to begin with the song"),
+    (lambda d: d.pop("melody"), "does not say who has the melody"),
+])
+def test_the_melody_must_follow_from_the_corrections(tmp_path, change, problem):
+    shutil.copytree(PROJECT, tmp_path / "project")
+    edit(tmp_path / "project/corrected", "analysis", change)
+    assert any(problem in p for p in validate.check(tmp_path / "project"))
+
+
+def test_a_line_for_the_melody_leads_from_note_to_note(folder):
+    edit(folder, "reading", lambda d: d["melodyLines"].append({"from": "n1L", "to": "n99B"}))
+    assert any("leads to an unknown note" in p for p in validate.check(folder))

@@ -5,7 +5,7 @@ from itertools import groupby
 
 from performance import check_signs, is_known, signs_text
 
-NAMES = ("chord-name", "key")  # these fields belong to a place in the score, not to a note
+NAMES = ("chord-name", "key", "melody")  # these fields belong to a place in the score, not to a note
 SEMITONE = dict(C=0, D=2, E=4, F=5, G=7, A=9, B=11)
 
 
@@ -197,7 +197,7 @@ def apply_edits(edits, notes, lengths, voices):
 
 
 def named_places(edits, starts):
-    """(problems, the chord names and keys that hold) with each one as (field, start, stop, edit), in quarter notes from the
+    """(problems, the chord names, keys and melody that hold) with each one as (field, start, stop, edit), in quarter notes from the
     start of the piece. A key has no length of its own, so it stops where it starts."""
     problems, held = [], []
     for edit in edits:

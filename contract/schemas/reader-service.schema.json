@@ -10,7 +10,8 @@
         "0.5",
         "0.6",
         "0.7",
-        "0.8"
+        "0.8",
+        "0.25"
       ]
     },
     "reader": {
@@ -40,6 +41,11 @@
     "maxMegabytes": {
       "type": "number",
       "exclusiveMinimum": 0
+    },
+    "maxBookMegabytes": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "The largest songbook in which the service finds the songs. Left out when it can't find them."
     },
     "secondsPerPage": {
       "type": "number",

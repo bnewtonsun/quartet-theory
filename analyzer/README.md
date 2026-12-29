@@ -51,6 +51,8 @@ In minor keys the key note is "la". It reads only the finished analysis, so noth
 
 ## Names given by a person
 
+For a song that was moved to another key, a fifth argument gives the root of each chord, so that the names move with the notes.
+
 `analyze(xml, voices, edits)` takes the edits from `corrections.json`. It uses the chords and keys they name as given, with
 a confidence of 1, and works out the rest around them. `xml` must already contain any changes to notes.
 
@@ -82,7 +84,37 @@ a confidence of 1, and works out the rest around them. `xml` must already contai
   change after listening.
 - Not everyone agrees with the method. [One barbershop coach](https://helpingyouharmonise.com/balancingchords) argues that singers
   should balance by listening and not by adjusting volumes.
-- The melody is taken to be in the lead. Where another part has the tune, the levels are wrong for that passage.
+- The levels follow the singer who has the melody, as found below. Where that is wrong, so are the levels.
+
+## Who has the melody
+
+`melody.ts` says who has the melody at each moment. The first of these that says something counts:
+
+1. A person, with a `melody` edit in `corrections.json`.
+2. A dashed line on the page, which the reader reports as `melodyLines`. The Barbershop Harmony Society's notation manual (B.11)
+   has arrangers draw one where the melody goes to another part. Without a line back, the handover lasts to the end of the words, or
+   to the end of the song in its last 8 measures.
+3. The notes and words. Another part gets the melody when it moves alone, or sings the words while the lead rests, holds a note or
+   sings a syllable such as "doo".
+4. Otherwise the lead has it.
+
+Without the dashed lines, step 3 found 39 of 54 measures in which another part has the melody, with 6 false alarms in 2,060 measures of
+the lead. The points were tuned on these same songs, and most of the right answers were judged by an AI from the page, so expect less on
+new songs. Where all four sing the same words in the same rhythm, it nearly always misses the handover: of 9 full measures that dashed
+lines give to another part, a longer version with a trained classifier found 2.
+
+## Landmarks of a part
+
+`form.ts` suggests how a song divides into sections, and gives the same letter to those with the same melody. It works on the melody in
+the order of singing, without chords. It finds ABAC in "Let Me Call You Sweetheart" and AABA in "Aura Lee", but a melody that the
+arranger varied much gets a new letter. There is no answer key for it yet, so it stays a suggestion that people change.
+
+`landmarks.ts` gives each singer's range and the places worth knowing before singing them: larger steps while the chord changes,
+tritones, one note sung eight times or more in a row, the first note in a new key, and notes a half step from another
+singer's. Each has a `message` that says what happens and a `why`, and a `tip` that
+follows published advice, named beside each tip in the file. The top of the file names the sources and
+the weights. The sources say what matters but not how much, so the weights are our estimate. Whatever rests on a doubtful note is
+left out, and the messages never say that a place is hard.
 
 ## Where the rules come from
 

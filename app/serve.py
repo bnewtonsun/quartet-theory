@@ -130,3 +130,7 @@ if __name__ == "__main__":
         except Exception: traceback.print_exc()
     # A page address of its own for every build, because builds up to 2026-12-24 let the browser keep their pages.
     reader.main(handler_with(module, vocals, load("assistant", "the Claude app")), "/?" + urllib.parse.urlencode({"version": build() or "unpacked"}))
+    # Python would first wait for a song that is being sung, part by part. The parts end by themselves once this program is gone.
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(0)

@@ -14,6 +14,8 @@ export interface ScoreNote {
   fermata: boolean;
   /** The words sung on this note end a phrase, going by punctuation. */
   endsPhrase: boolean;
+  /** The syllable of the first verse, or nothing. */
+  word: string;
 }
 
 export interface Measure {
@@ -111,6 +113,7 @@ export function readScore(xml: string, voices: VoiceName[] = BARBERSHOP_VOICES):
               pitch: { step: text(child(p, "step")), alter: Number(text(child(p, "alter"))) || 0, octave: Number(text(child(p, "octave"))) },
               tiedFromPrevious: kids(el).some((k) => tag(k) === "tie" && attr(k, "type") === "stop"),
               fermata: Boolean(at(el, "notations", "fermata")),
+              word: text(at(el, "lyric", "text")),
               endsPhrase: /[.,;:!?]["'”’)]*$/.test(text(at(el, "lyric", "text"))),
             });
           }

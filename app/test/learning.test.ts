@@ -214,16 +214,34 @@ test("the chord and the words light up while a track plays, in the music and on 
   await page.click("text=Original page");
 });
 
-test("all five tabs fit in the narrowest panel", async () => {
+test("tracks in another key than the music are named, and those of the same key come first", async () => {
+  await page.click("[aria-label='Up a half step']");
+  await page.waitForSelector("#track-key >> text=these tracks are in the original key, B♭ major. The music is in B major now.");
+  const moved = join(library, "Aura Lee (B major)");
+  mkdirSync(moved);
+  for (const f of readdirSync(join(made, "tracks"))) copyFileSync(join(made, "tracks", f), join(moved, f.replace("Aura Lee", "Aura Lee (B major)")));
+  await page.evaluate(() => { window.dispatchEvent(new Event("focus")); });
+  await page.waitForFunction(() => document.querySelector<HTMLSelectElement>("#track-set")?.selectedOptions[0].textContent?.startsWith("Aura Lee (B major)"));
+  assert.equal(await page.locator("#track-key").count(), 0);
+  assert.equal(await page.locator(".grid .cell").count(), 16);
+  await page.click("#original-key");
+  await page.waitForFunction(() => !document.querySelector<HTMLSelectElement>("#track-set")?.selectedOptions[0].textContent?.includes("major"));
+  assert.equal(await page.locator("#track-key").count(), 0);
+});
+
+test("all six tabs fit in the narrowest panel", async () => {
   await page.click("#menu-button");
   await page.click("#menu >> text=Settings");
   await page.check(".ask .choice input");
   await page.click(".ask >> text=Done");
+  const spill = (): Promise<boolean> => page.evaluate(() => { const bar = document.querySelector(".tabs")!; return bar.scrollWidth > bar.clientWidth || [...bar.querySelectorAll("button")].some((b) => b.scrollWidth > b.clientWidth); });
+  assert.equal(await page.locator(".tabs button").count(), 6);
+  assert.equal(await spill(), false, "in the usual width");
+  await keep("usual");
   await page.focus(".border");
   await page.keyboard.press("Home");
-  assert.equal(await page.locator(".tabs button").count(), 5);
-  const spilled = await page.evaluate(() => { const bar = document.querySelector(".tabs")!; return bar.scrollWidth > bar.clientWidth || [...bar.querySelectorAll("button")].some((b) => b.scrollWidth > b.clientWidth); });
-  assert.equal(spilled, false);
+  assert.equal(await spill(), false, "in the narrowest");
+  assert.deepEqual(await page.locator(".tabs button > span:not(.tab-icon):visible").allInnerTexts(), [await page.locator(".tabs [aria-selected=true] > span:not(.tab-icon)").innerText()], "only the open tab has its word");
   assert.equal(await page.locator(".body").evaluate((el) => el.scrollWidth > el.clientWidth), false);
   await keep("narrow");
   await page.keyboard.press("End");

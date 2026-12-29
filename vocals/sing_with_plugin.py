@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import traceback
 import wave
@@ -30,8 +31,9 @@ class Failed(Exception):
 def find_plugin():
     """The instrument of Synthesizer V Studio 2, or None. One of its plugins works only inside a recording program, and version 1 has some too."""
     if os.environ.get("SINGING_PLUGIN"): return Path(os.environ["SINGING_PLUGIN"])
-    if os.name != "nt": return None
-    roots = [Path(os.environ[v]) / more for v, more in (("CommonProgramW6432", "VST3"), ("CommonProgramFiles", "VST3"), ("LOCALAPPDATA", "Programs/Common/VST3")) if os.environ.get(v)]
+    if os.name == "nt": roots = [Path(os.environ[v]) / more for v, more in (("CommonProgramW6432", "VST3"), ("CommonProgramFiles", "VST3"), ("LOCALAPPDATA", "Programs/Common/VST3")) if os.environ.get(v)]
+    elif sys.platform == "darwin": roots = [Path("/Library/Audio/Plug-Ins/VST3"), Path.home() / "Library/Audio/Plug-Ins/VST3"]
+    else: return None
     found = [p for root in roots if root.is_dir() for p in sorted(root.rglob("*.vst3")) if re.search(r"synthesizer v studio 2(?!\d)", p.stem, re.I)
              and not re.search(r"\bara\b", p.stem, re.I) and not any(up.suffix.lower() == ".vst3" for up in p.parents)]
     return found[0] if found else None
@@ -106,7 +108,20 @@ def sing(job, tell):
     os.replace(draft, job["sound"])
 
 
+def end_with_the_parent():
+    """Outside Windows, nothing ends this process when the app is gone, so it looks for itself. The system gives it another parent then."""
+    parent = os.getppid()
+
+    def look():
+        while os.getppid() == parent: time.sleep(1)
+        os._exit(1)
+    threading.Thread(target=look, daemon=True).start()
+
+
 def main():
+    if os.name != "nt":
+        end_with_the_parent()
+        os.nice(5)  # keeps the rest of the computer responsive, as the lower priority does on Windows
     job = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
     last = [0.0, ""]
 
@@ -189,8 +204,20 @@ def sing_track(name, job, folder, stopped):
     return [note for line in re.findall(r"^MISSING (.+)$", text, re.M) for note in json.loads(line)]
 
 
+def mac_memory(said):
+    """The free gigabytes in the answer of vm_stat."""
+    size = re.search(r"page size of (\d+) bytes", said)
+    pages = {name: int(n) for name, n in re.findall(r"^Pages ([\w -]+):\s+(\d+)\.", said, re.M)}
+    return int(size[1]) * sum(pages.get(name, 0) for name in ("free", "inactive", "speculative", "purgeable")) / 2 ** 30 if size else 0
+
+
 def free_memory():
     """In gigabytes."""
+    if sys.platform == "darwin":
+        # What macOS can hand out at once. Files that it keeps in memory for later count, because it drops them when needed.
+        try: said = subprocess.run(["/usr/bin/vm_stat"], capture_output=True, text=True, timeout=10).stdout
+        except (OSError, subprocess.SubprocessError): return 0
+        return mac_memory(said)
     if os.name != "nt": return os.sysconf("SC_AVPHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") / 2 ** 30
     import ctypes
 

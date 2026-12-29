@@ -16,7 +16,7 @@ export const ABOUT: Part[] = [
     "**In a data center of Anthropic**, the company that makes Claude. Both are optional, and nothing is sent until you start them:",
     ["**Check with Claude**: compares the notes with pictures of your pages.",
       "**Connect Claude**: answers questions about your song and makes the changes you ask for."],
-    "**Without AI**, on your PC: the chord names, numbers, explanations and loudness, the way to your first note, playing, mixing and following learning tracks, and the PDFs. They come from written rules. The pitch pipe is a recording of a real one."] },
+    "**Without AI**, on your PC: the chord names, numbers, explanations and loudness, the way to your first note, playing, mixing and following learning tracks, and the PDFs. They come from written rules. Learning tracks from your chorus's website come straight from there, when you ask for them. The pitch pipe is a recording of a real one."] },
   { title: "Please use it responsibly", body: [
     ["**Respect copyright.** Use music that you have a right to use, and get a paid copy for every singer. Ask the owner before you share or change an arrangement, or make or share recordings of it. Having an AI do it does not replace permission.",
       "**Leave the art to people.** Please don't use AI to make expressive art. Use it as a learning aid that helps you become a better artist: to understand why a chord rings, to learn your part, or to train your ear. Leave the arranging, the interpretation and the performing to people. If you want a new arrangement, work with an arranger.",
@@ -32,5 +32,8 @@ export const CREDITS: Part = { title: "Built on the work of others", body: [
     "**Drawing music and pages**: Verovio, PDF.js by Mozilla, pdf-lib, jsPDF, svg2pdf.js and fflate. The label font is made from Andika by SIL.",
     "**Singing**: the connection to Synthesizer V uses JUCE by Raw Material Software and the VST3 SDK by Steinberg. Pronunciations come from the CMU Pronouncing Dictionary by Carnegie Mellon University. FFmpeg makes the sound files.",
     "**Sounds**: the voices, piano and organ are from FluidR3 GM by Frank Wen, prepared by Benjamin Gleitzman. The speaking voice is Kokoro by hexgrad.",
-    "**Music theory**: the rules for chords and balance follow published guides of the Barbershop Harmony Society and of barbershop arrangers and coaches."],
-  "Synthesizer V Studio is a product of Dreamtonics, and Claude is a product of Anthropic. Neither comes with this app, and neither company is connected with it."] };
+    "**Music theory**: the rules for chords and balance follow published guides of the Barbershop Harmony Society and of barbershop arrangers and coaches.",
+    "**Landmarks and tips in the Notes tab**: written in our own words after Liz Garnett (Helping You Harmonise), Jim Henry (“I Love to Ring 'Em”), Timothy Chenette (Foundations of Aural Skills), Carole Prietto (Arranging Barbershop Harmony) and the Barbershop Harmony Society's manual “Directing a Barbershop Chorus”, and after a study by Philip Fine, Anna Berry and Burton Rosner. They had no part in making this app.",
+    "**The steps beside the song map**: written in our own words after “Directing a Barbershop Chorus” and the Contest and Judging Handbook of the Barbershop Harmony Society, “Song Maps” by Liz Garnett and the Judging Category Description Book of Sweet Adelines International. They had no part in making this app either.",
+    "**The emotion wheel**: the idea comes from “The Feeling Wheel” by Gloria Willcox (1982). The words and the drawing are our own."],
+  "Synthesizer V Studio is a product of Dreamtonics, Claude is a product of Anthropic, and HarmonySite is a product of its own company. None of them comes with this app, and none of the companies is connected with it."] };

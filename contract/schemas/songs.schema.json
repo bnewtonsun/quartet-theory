@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Songs in a book",
+  "description": "Where each song in a songbook is. See contract/README.md.",
+  "type": "object",
+  "properties": {
+    "contractVersion": {
+      "enum": [
+        "0.25"
+      ]
+    },
+    "pageCount": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "songs": {
+      "type": "array",
+      "description": "In the order of the book. Two short songs can share a page.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "first": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The first page, counted from the start of the file and not as printed."
+          },
+          "last": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "title",
+          "first",
+          "last"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "contractVersion",
+    "pageCount",
+    "songs"
+  ],
+  "additionalProperties": false
+}

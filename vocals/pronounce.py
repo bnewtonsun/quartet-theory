@@ -53,13 +53,14 @@ def sung(word, sounds):
     for i, s in enumerate(sounds):
         plain, before, after = s.rstrip("012").lower(), out[-1] if out else "", sounds[i + 1] if i + 1 < len(sounds) else ""
         vowel_next = after[-1:].isdigit()
-        if plain == "ao" and after != "R": plain = "aa"  # all, strong, walk
+        if plain == "ao" and after != "R": plain = "aa"  # all, strong, walk. Not "oh": Synthesizer V 2 takes it, but Kevin 2 and Liam then sing nothing
         elif plain == "uw" and after == "R": plain = "uh"  # poor
         elif plain == "l" and not vowel_next and before in VOWELS: plain = "ll"  # all, silvery
-        elif plain == "t" and after.endswith("0") and before in VOWELS: plain = "dx"  # Saturday
+        elif plain == "t" and (after.endswith("0") or re.search("it(y|ies)$", word) and i + 3 >= len(sounds) and after) and before in VOWELS: plain = "dx"  # Saturday, necessity
         elif plain == "t" and after.endswith("0") and before == "r": plain = "d"  # hearted
         elif s in ("AH0", "IH0") and word.endswith("ed") and sounds[i + 1:] == ["D"]: plain = "eh"  # hatred, hearted
         elif s in ("AH0", "IH0") and word.endswith("ess") and sounds[i + 1:] == ["S"]: plain = "eh"  # darkness, endless
+        elif s in ("AH0", "IH0") and (word.endswith("ify") and after == "F" or re.search("it(y|ies)$", word) and after == "T" and i + 4 >= len(sounds)): plain = "ih"  # simplify, necessity
         elif s == "AH0": plain = "ax"
         if word.endswith("day") and not after and plain in ("ey", "iy"): plain = "ae+iy"  # Saturday
         out.append(plain)

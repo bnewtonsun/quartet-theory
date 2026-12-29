@@ -1,5 +1,5 @@
 {
-  "contractVersion": "0.8",
+  "contractVersion": "0.30",
   "scoreSha256": "206cfbff25ed2edece98b06e15720af0fc2f25fd8085b791c4bc3c06d6c2c725",
   "reader": {
     "name": "hand-made sample",
@@ -72,6 +72,36 @@
         0.02
       ],
       "confidence": 0.96
+    }
+  ],
+  "melodyLines": [
+    {
+      "from": "n4L",
+      "to": "n5B",
+      "printed": [
+        {
+          "page": 1,
+          "from": [
+            0.88,
+            0.28
+          ],
+          "to": [
+            0.93,
+            0.33
+          ]
+        },
+        {
+          "page": 1,
+          "from": [
+            0.08,
+            0.57
+          ],
+          "to": [
+            0.12,
+            0.62
+          ]
+        }
+      ]
     }
   ],
   "notes": {

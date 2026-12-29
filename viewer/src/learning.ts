@@ -1,6 +1,8 @@
 /** The "Learning tracks" tab: the tracks that a service on this computer finds for the open song, a player with a balance, and a mixer for the four voices. */
 import { Deck, type Recording } from "./deck.ts";
 import { h, icon } from "./dom.ts";
+import { pretty } from "./pitch.ts";
+import { WebPanel, type WebTracks } from "./site.ts";
 
 export type TrackKind = "mix" | "solo" | "left" | "right" | "predominant" | "missing" | "part" | "other";
 export interface LearningTrack { id: string; name: string; kind: TrackKind; voice?: string }
@@ -11,7 +13,7 @@ export interface Library {
   /** Sets that may belong to the song, and all others. */
   maybe: TrackSet[]; others: TrackSet[];
 }
-export interface Folders { path: string; parent?: string; folders: { name: string; path: string }[]; places: { name: string; path: string }[] }
+export interface Folders { path: string; parent?: string; folders: { name: string; path: string }[]; places: { name: string; path: string }[]; clouds?: { name: string; path: string }[] }
 /** A note as it is sung, in seconds. */
 export interface SongNote { voice: string; midi: number; start: number; length: number }
 /** The course of the open song, and what shows a moment of it in the music. */
@@ -32,11 +34,15 @@ export interface LearningTracks {
   settle(song: SongRef, wanted: { folder?: string; also?: string[] }): Promise<Library>;
   folders(path?: string): Promise<Folders>;
   openFolder(set: string): Promise<void>;
+  /** Tracks from the website of a chorus and from the Downloads folder. */
+  web?: WebTracks;
 }
 
 export interface LearningHost {
   root: HTMLElement;
   song(): Promise<SongRef | null>;
+  /** The key that the music is shown in, that of the page, and that of the singing in the open project. */
+  key(): { shown: string; original: string; sung: string };
   /** The singing in the open project, for the mixer when there are no solo tracks. */
   singing(): { voice: string; bytes: Uint8Array; songStart: number; pan: number }[] | null;
   /** Null when no music is open. */
@@ -59,6 +65,8 @@ const USUAL: Record<string, number> = { T: 79, L: 100, R: 84, B: 89 };
 const loudness = (slider: number): number => (slider / 100) ** 2;
 const MIX = "mix", KEPT = "barbershop.ownMix";
 const time = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+/** The key that the app writes into the name of a folder with tracks of a transposed song. */
+const keyIn = (folder: string): string | null => { const found = [...folder.matchAll(/\(([A-G][#b]? [a-z]+)\)/g)].at(-1); return found ? pretty(found[1]) : null; };
 const lastOf = (folder: string): string => folder.split(/[\\/]/).filter(Boolean).at(-1) ?? folder;
 
 export class LearningTab {
@@ -85,6 +93,7 @@ export class LearningTab {
   private readonly player: HTMLElement;
   private readonly mixer: HTMLElement;
   private readonly body: HTMLElement;
+  private readonly web: WebPanel | null;
   private readonly heading = h("strong", {});
   private readonly clock = h("span", { class: "clock" });
   private readonly button = h("button", { class: "strong", id: "track-play", onclick: () => this.toggle() });
@@ -103,7 +112,9 @@ export class LearningTab {
     for (const v of VOICES) this.deck.setLevel(v, loudness(this.sliders[v]));
     [this.player, this.mixer] = [this.drawPlayer(), this.drawMixer()];
     this.body = h("div", { class: "tracks" }, this.state, this.player, this.list, this.mixer, this.foot);
-    addEventListener("focus", () => { if (this.body.isConnected) void this.look(); }); // files may have come into the folder
+    this.web = service.web ? new WebPanel(service.web, () => this.song, () => this.look()) : null;
+    if (this.web) { this.web.view.hidden = true; this.body.append(this.web.view); }
+    addEventListener("focus", () => { if (this.body.isConnected) { void this.look(); void this.web?.back(); } }); // files may have come into the folder
   }
 
   /** Forgets what belonged to the song before. */
@@ -111,9 +122,20 @@ export class LearningTab {
     this.turn++;
     this.deck.clear();
     [this.song, this.found, this.chosen, this.current, this.loading, this.fault, this.timing] = [null, null, "", "", false, "", null];
+    if (this.web) this.web.view.hidden = true;
     this.paint();
     if (this.body.isConnected) void this.look();
   }
+
+  /** The song was transposed. The tracks that fit its key best are shown. */
+  moved(): void {
+    this.chosen = "";
+    if (this.current && this.current !== MIX && !this.tracks().some((t) => t.id === this.current)) { this.deck.clear(); [this.current, this.timing] = ["", null]; }
+    this.paint();
+  }
+
+  /** The key of a set. Tracks that the app did not make for another key are taken to be in that of the page. */
+  private keyOf(set: TrackSet): string { return keyIn(lastOf(set.folder)) ?? this.host.key().original; }
 
   pause(): void { if (this.deck.playing) { this.deck.pause(); this.paint(); } }
 
@@ -125,8 +147,10 @@ export class LearningTab {
       if (!song || turn !== this.turn) return;
       const found = await this.service.find(song);
       if (turn !== this.turn || asked !== this.asked) return;
+      const first = !this.song;
       this.song = song;
       this.take(found);
+      if (first && this.web) { this.web.view.hidden = false; this.web.opened(); }
     } catch (error) {
       if (turn === this.turn) { this.fault = (error as Error).message; this.paint(); }
     }
@@ -139,7 +163,7 @@ export class LearningTab {
     this.paint();
   }
 
-  private shown(): Library["sets"][number] | undefined { return this.found?.sets.find((s) => s.id === this.chosen) ?? this.found?.sets[0]; }
+  private shown(): Library["sets"][number] | undefined { return this.found?.sets.find((s) => s.id === this.chosen) ?? this.found?.sets.find((s) => this.keyOf(s) === this.host.key().shown) ?? this.found?.sets[0]; }
   private tracks(): LearningTrack[] { return this.shown()?.tracks ?? []; }
 
   private nameOf(t: LearningTrack): string {
@@ -289,7 +313,9 @@ export class LearningTab {
     mix.replaceChildren(icon(own && playing ? "pause" : "play"), own && playing ? "Pause my mix" : "Play my mix");
     mix.setAttribute("aria-pressed", String(own));
     mix.disabled = !mixes || own && this.loading;
-    this.mixer.querySelector<HTMLElement>("#own-mix-hint")!.hidden = mixes;
+    const { shown, sung } = this.host.key(), hint = this.mixer.querySelector<HTMLElement>("#own-mix-hint")!, elsewhere = mixes && !this.solos() && sung !== shown;
+    hint.hidden = mixes && !elsewhere;
+    hint.textContent = elsewhere ? `This singing is in ${sung}. The music is in ${shown} now.` : "This needs each voice by itself: a solo track for all four parts.";
     this.list.replaceChildren(...this.choices());
     this.foot.replaceChildren(...this.extras());
     this.progress();
@@ -311,6 +337,8 @@ export class LearningTab {
       const pick = h("select", { id: "track-set", onchange: () => { this.chosen = pick.value; this.deck.clear(); this.current = ""; this.paint(); } }, ...found.sets.map((s) => h("option", { value: s.id, selected: s === this.shown() }, `${lastOf(s.folder)} (${s.count})`)));
       out.push(h("label", { class: "field", for: "track-set" }, "Folder", pick));
     }
+    const set = this.shown(), { shown, original } = this.host.key();
+    if (set && this.keyOf(set) !== shown) out.push(h("p", { class: "doubt", id: "track-key" }, `${keyIn(lastOf(set.folder)) ? `These tracks are in ${this.keyOf(set)}` : `As far as the app knows, these tracks are in the original key, ${original}`}. The music is in ${shown} now.${this.host.making().possible ? " To practice in that key, have the song sung again and make new tracks. These will stay." : ""}`));
     if (!all.length) { if (this.host.making().count === null) out.push(this.none()); return out; }
     const take = (kind: TrackKind, voice?: string): LearningTrack | undefined => { const t = all.find((x) => left.has(x) && x.kind === kind && x.voice === voice); if (t) left.delete(t); return t; };
     const mix = take("mix"), rows = ROWS.map((row) => [row, VOICES.map((v) => take(row[0], v))] as const).filter(([, cells]) => cells.some(Boolean));
@@ -324,7 +352,7 @@ export class LearningTab {
   private none(): HTMLElement {
     const { possible } = this.host.making();
     return h("div", { class: "nothing" }, h("p", {}, "There are no learning tracks of this song yet."),
-      possible ? h("button", { class: "strong", onclick: () => this.host.make() }, "Make learning tracks") : h("p", { class: "hint" }, "Do you have some? Add them, or choose the folder where you keep them."));
+      possible ? h("button", { class: "strong", onclick: () => this.host.make() }, "Make learning tracks") : h("p", { class: "hint" }, "Do you have some? Add them, get them from your chorus's website, or choose the folder where you keep them, also one in the cloud."));
   }
 
   private question(s: TrackSet): HTMLElement {
@@ -348,7 +376,7 @@ export class LearningTab {
     const open = this.foot.querySelector("details")?.open ?? false, making = this.host.making();
     const other = h("select", { id: "track-others" }, ...found.others.map((s) => h("option", { value: s.id }, `${s.title} (${s.count})`)));
     return [
-      h("div", { class: "row" }, set && h("button", { class: "small", onclick: () => void this.host.attempt(() => this.service.openFolder(set.id)) }, "Open their folder"), h("button", { class: "small", id: "track-add", onclick: () => files.click() }, "Add tracks"), files,
+      h("div", { class: "row" }, set && h("button", { class: "small", onclick: () => void this.host.attempt(() => this.service.openFolder(set.id)) }, "Open their folder"), h("button", { class: "small", id: "track-add", onclick: () => files.click() }, "Add tracks"), files, h("button", { class: "small", id: "track-elsewhere", onclick: () => void this.elsewhere() }, "Look in another folder"),
         set && making.possible && making.count === null && h("button", { class: "small", onclick: () => this.host.make() }, "Make them again")),
       h("details", { open }, h("summary", {}, "Not the right tracks?"),
         set && h("p", {}, h("button", { class: "small", onclick: () => void this.say(set.id, false) }, "These are not for this song")),
@@ -356,6 +384,12 @@ export class LearningTab {
         h("p", { class: "hint" }, `The app looks in ${[found.folder, ...found.also.map((a) => a.path)].join(" and ")}. You can change that under Settings.`),
         !found.complete && h("p", { class: "doubt" }, "These folders hold too many files to look at all of them. Choose a folder that holds only learning tracks.")),
     ];
+  }
+
+  /** Adds a folder to look in, such as one in the cloud, without the way through Settings. */
+  private async elsewhere(): Promise<void> {
+    const { song, found } = this, path = song && found && await this.browse("Look in another folder");
+    if (path) await this.host.attempt(async () => { const now = await this.service.settle(song, { also: [...found.also.map((a) => a.path), path] }); if (song === this.song) this.take(now); });
   }
 
   /** Kept apart, because it changes while a person may be moving a slider. */
@@ -399,7 +433,7 @@ export class LearningTab {
   private browse(title: string, from?: string): Promise<string | null> {
     return new Promise((resolve) => {
       const path = h("input", { type: "text", id: "folder-path", autocomplete: "off", spellcheck: "false", onkeydown: ((e: KeyboardEvent) => { if (e.key === "Enter") { e.preventDefault(); void go(path.value); } }) as EventListener });
-      const places = h("div", { class: "row" }), inside = h("div", { class: "folders" }), wrong = h("p", { class: "doubt", role: "status", hidden: true });
+      const places = h("div", { class: "row" }), clouds = h("div", { class: "row", id: "clouds", hidden: true }), inside = h("div", { class: "folders" }), wrong = h("p", { class: "doubt", role: "status", hidden: true });
       const go = async (to?: string): Promise<void> => {
         try {
           const f = await this.service.folders(to);
@@ -407,12 +441,14 @@ export class LearningTab {
           path.value = f.path;
           const one = (name: string, at: string, up = false): HTMLElement => h("button", { type: "button", class: up ? "up" : undefined, onclick: () => void go(at) }, name);
           places.replaceChildren(...f.places.map((p) => h("button", { class: "small", type: "button", onclick: () => void go(p.path) }, p.name)));
+          clouds.hidden = !f.clouds?.length;
+          clouds.replaceChildren("In the cloud:", ...(f.clouds ?? []).map((p) => h("button", { class: "small", type: "button", title: p.path, onclick: () => void go(p.path) }, p.name)));
           inside.replaceChildren(...(f.parent ? [one("Up one folder", f.parent, true)] : []), ...f.folders.map((x) => one(x.name, x.path)));
           inside.scrollTop = 0;
         } catch (error) { [wrong.textContent, wrong.hidden] = [(error as Error).message, false]; }
       };
       const dialog = h("dialog", { class: "ask browse", "aria-labelledby": "browse-title", onclose: () => { dialog.remove(); resolve(dialog.returnValue === "use" ? path.value.trim() || null : null); } }, h("h2", { id: "browse-title" }, title === "Change" ? "Folder for learning tracks" : title),
-        places, inside, wrong, h("label", { class: "field", for: "folder-path" }, "This folder", path, h("small", { class: "hint" }, "You can also type a path here, or add the name of a new folder at the end.")),
+        places, clouds, inside, wrong, h("label", { class: "field", for: "folder-path" }, "This folder", path, h("small", { class: "hint" }, "You can also type a path here, or add the name of a new folder at the end.")),
         h("form", { method: "dialog" }, h("div", { class: "row end" }, h("button", { class: "plain" }, "Cancel"), h("button", { class: "strong", value: "use" }, "Use this folder"))));
       this.host.root.append(dialog);
       dialog.showModal();

@@ -47,6 +47,22 @@ try {
     await picture("learning tracks", "Play your learning tracks, and follow the words as they are sung.");
     await page.click("text=Original page");
   }
+  await page.click("#tab-notes");
+  await page.click(".ways >> text=Bass");
+  await page.fill("#panel-body textarea", "Softer here, so that the melody leads.");
+  await picture("notes", "The range of each part, and room for your own notes.");
+  await page.click("#song-map");
+  await page.waitForSelector(".map-plot");
+  const plot = await page.locator(".map-plot").boundingBox();
+  const rise = Array.from({ length: 41 }, (_, i) => [i / 40, 0.86 - 0.36 * Math.exp(-(((i - 27) / 7) ** 2)) - 0.06 * Math.sin(i / 3)]);
+  const wide = Math.min(plot.width, 1536 - plot.x - 60);
+  for (const [i, [x, y]] of rise.entries()) {
+    await page.mouse.move(plot.x + 10 + (wide - 20) * x, plot.y + plot.height * y);
+    if (!i) await page.mouse.down();
+  }
+  await page.mouse.up();
+  await picture("song map", "Draw how the feeling of the song rises and falls, and plan how you will sing it.");
+  await page.click("#song-map");
   await page.click("#tab-check");
   await picture("check", "The app marks the notes it is unsure of, and you decide.");
   writeFileSync(join(target, "captions.txt"), captions.join("\n"));

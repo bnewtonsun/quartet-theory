@@ -4,7 +4,7 @@ import json
 import pytest
 
 from test_synthv_script import QUARTER, SONG, studio, tracks  # noqa: F401
-from write_project import KINDS, write_project
+from write_project import KINDS, shared_voices, write_project
 
 VOICES = {"T": "Kevin 2", "L": "Kevin 2", "R": "Liam", "B": "Liam"}
 VOICES = {k: dict(name=v, language="english", languageOverride="", backendType="SVR3", version="201") for k, v in VOICES.items()}
@@ -42,7 +42,8 @@ def test_the_script_and_the_app_write_the_same_singing(studio, song):  # noqa: F
             assert abs(n["duration"] - m.dur) <= 1  # both round a breath down, and there are 705600000 of these in a quarter note
             assert n["scriptData"]["barbershopId"] == m.data.barbershopId and n["scriptData"]["barbershopMade"].split()[2:] == m.data.barbershopMade.split()[2:]
             sounds = list(m["at"].values()) if m["at"] else []
-            assert [(p.get("leftOffset"), p["strength"]) for p in n["attributes"].get("phonemes", [])] == [(p.leftOffset, p.strength) for p in sounds]
+            assert [tuple(p.get(k) for k in ("leftOffset", "strength", "position", "activity")) for p in n["attributes"].get("phonemes", [])] == [(p.leftOffset, p.strength, p.position, p.activity) for p in sounds]
+            assert (n["attributes"]["expValueX"], n["attributes"]["expValueY"]) == (m.x, m.y) == (-1, -1)
         for line, m in zip(ours["pitchControls"], (x.s for x in theirs.lines.values())):
             points = [p for p in m.points.values()]
             assert abs(line["pos"] - m["at"]) <= 1 and line["pitch"] == pytest.approx(m.pitch)
@@ -56,3 +57,35 @@ def test_the_script_and_the_app_write_the_same_singing(studio, song):  # noqa: F
 def test_the_project_is_ready_to_export():
     render = write_project(SONG, VOICES, "C:\\Exports", "Song")["renderConfig"]
     assert (render["destination"], render["filename"], render["numChannels"], render["exportMixDown"]) == ("C:\\Exports", "Song", 1, False)
+
+
+def test_a_voice_that_sings_one_part_moves_by_itself():
+    own = {k: dict(VOICES[k], name=name) for k, name in dict(T="Hayden 2", L="Kevin 2", R="Liam", B="Liam").items()}
+    project = write_project(SONG, own)
+    groups = {g["name"].split()[-1]: g for g in project["library"]}
+    assert {name: bool(g["parameters"]["tension"]["points"]) for name, g in groups.items()} == dict(Tenor=False, Lead=False, Baritone=True, Bass=True)
+    for part in SONG["parts"]:
+        g = groups[dict(T="Tenor", L="Lead", R="Baritone", B="Bass")[part["voice"]]]
+        slides = [n for n in part["notes"] if n.get("slideTo")]
+        alone = part["voice"] in "TL"
+        assert len(g["pitchControls"]) == len(slides if alone else part["notes"])
+        for n, note in zip(part["notes"], g["notes"]):  # chords stay tuned
+            assert abs(note["detune"] - (n["cents"] if alone and not n.get("slideTo") else 0)) <= .5
+
+    points = groups["Tenor"]["parameters"]["pitchDelta"]["points"]  # the tied note bends when the chord changes, and nothing else does
+    held, note = next((n, m) for n, m in zip(SONG["parts"][0]["notes"], groups["Tenor"]["notes"]) if "bends" in n)
+    assert points[::2] == sorted(set(points[::2])) and (points[0], points[-2]) == (note["onset"], note["onset"] + note["duration"])
+    assert points[1::2] == [0, 0, held["bends"][0]["cents"] - held["cents"], held["bends"][0]["cents"] - held["cents"], 0]
+    assert not any(g["parameters"]["pitchDelta"]["points"] for name, g in groups.items() if name != "Tenor")
+
+
+def test_voices_get_the_vocal_modes_that_suit_them():
+    own = {k: dict(VOICES[k], name=name) for k, name in dict(T="Hayden 2", L="Kevin 2", R="Liam", B="ASTERIAN II").items()}
+    voices = {t["name"]: t["groups"][0]["voice"] for t in write_project(SONG, own)["tracks"]}
+    assert {name: {mode: x["timbre"] for mode, x in v["vocalModeParams"].items()} for name, v in voices.items()} == \
+        dict(Tenor=dict(Powerful=150), Lead={}, Baritone=dict(Bright=150, Heavy=40), Bass=dict(Clear=150, Warm=35))
+    assert [v["vocalModeInherited"] for v in voices.values()] == [False, True, False, False]
+
+
+def test_a_voice_that_is_not_known_counts_as_shared():
+    assert shared_voices(dict(T="A", L="B", R="B", B=None)) == {"L", "R", "B"}

@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Notes",
+  "description": "What people wrote for each singer, kept in a project as viewer/notes.json. It changes no music.",
+  "type": "object",
+  "properties": {
+    "contractVersion": {
+      "enum": [
+        "0.27"
+      ]
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "voice": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The singer, by id."
+          },
+          "measureId": {
+            "type": "string",
+            "description": "The measure it is about. Left out when it is about the whole song."
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "id",
+          "voice",
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "contractVersion",
+    "notes"
+  ],
+  "additionalProperties": false
+}
