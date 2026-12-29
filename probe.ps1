@@ -40,18 +40,16 @@ function Pack($to, $version, $logo) {
   $x = (Get-Content desktop/store/AppxManifest.xml -Raw).Replace("{NAME}", "QuartetTheory.Test").Replace("{PUBLISHER}", "CN=Quartet Theory Test").Replace("{PUBLISHER_NAME}", "Test").Replace("{VERSION}", $version)
   if ($logo) { $x = $x.Replace("Quartet Theory project</uap:DisplayName>", "Quartet Theory project</uap:DisplayName><uap:Logo>store\File.png</uap:Logo>"); Copy-Item filelogo/* C:/p/store }
   Set-Content C:/p/AppxManifest.xml $x -Encoding utf8
-  $r = & "$bin/makepri.exe" createconfig /cf C:/priconfig.xml /dq en-US /o
-  if ($logo) { $r = & "$bin/makepri.exe" new /pr C:/p /cf C:/priconfig.xml /of C:/p/resources.pri /o }
   & "$bin/makeappx.exe" pack /d C:/p /p $to /o | Select-Object -Last 1; & "$bin/signtool.exe" sign /fd SHA256 /sha1 $cert.Thumbprint $to | Select-Object -Last 1 }
 Pack C:/a.msix "1.25.0.0" $false
 Pack C:/b.msix "1.27.0.0" $true
-See "nothing installed"
-Reg-On; See "installer only"
-Remove-Item "$dir\Barbershop.exe" -Force; See "installer, program missing for a moment"
-Reg-On; See "installer again"
-Add-AppxPackage C:/a.msix; See "installer, then Store"
-Get-AppxPackage QuartetTheory.Test | Remove-AppxPackage; See "Store removed, installer stays"
-Reg-Off; Add-AppxPackage C:/a.msix; See "Store only"
-Reg-On; See "Store, then installer"
-Add-AppxPackage C:/b.msix; See "new Store, installer"
-Reg-Off; See "new Store only"
+
+$icon = "$dir\Barbershop.exe,0"
+Reg-On; Add-AppxPackage C:/a.msix; See "both"
+New-Item "HKCU:\Software\Classes\.barbershop\DefaultIcon" -Force -Value $icon | Out-Null; See "both, icon at the ending"
+Remove-Item "HKCU:\Software\Classes\.barbershop\DefaultIcon"; New-Item "HKCU:\Software\Classes\SystemFileAssociations\.barbershop\DefaultIcon" -Force -Value $icon | Out-Null; See "both, icon at SystemFileAssociations"
+Remove-Item "HKCU:\Software\Classes\SystemFileAssociations\.barbershop" -Recurse
+$u = "HKCU:\Software\Classes\Unknown\DefaultIcon"
+Add-AppxPackage C:/b.msix; See "both, new Store"
+Reg-Off; See "new Store only, 256 logo"
+Get-ChildItem "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.barbershop" -Recurse -ErrorAction SilentlyContinue | Format-List
