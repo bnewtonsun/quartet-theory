@@ -10,6 +10,7 @@ SONG = pathlib.Path(__file__).parent / "sample-song.json"
 VERSION = "0.8"
 NOTES = "0.27"
 PLAN = "0.28"
+BENDS = "0.31"  # a song in which a held note is tuned again when the chord changes
 MELODY, LINES = "0.29", "0.30"  # the versions of the files that say who has the melody, and where the lines for it are on the page
 # name, start (measure, beat offset in quarters), length in quarters, lyric, {voice: printed pitch}
 CHORDS = [
@@ -39,7 +40,9 @@ MOTION = [(3, "third"), (-1, "falling-fifth"), (-1, "falling-fifth"), (6, "trito
 # Made-up levels that show the form of the data. The real rules belong to the analyzer.
 LEVELS = {"1": 0, "5": -1, "b7": -3, "3": -4}
 # Cents from the piano's pitch to a pure interval above the root.
-CENTS = {"1": 0, "5": 2, "3": -14, "b7": -31}
+# Just tuning for each chord: a third is 14 cents below the piano, a flat seventh 31, and a fifth 2 above. The melody lowers only its thirds.
+# The tenor's repeated C would fall by 33 cents, so both notes give way until it is 20. The baritone's F is the key note, so it falls by no more than 14.
+CENTS = dict(T=(-4, -24, 2, -14, -31, 0), L=(-14, 0, -14, 0, -14, -14), R=(0, -10, -14, 2, 2, 2), B=(0,) * 6)
 # The sounds of each word in Synthesizer V's spelling, and how many seconds before the end the ones after the vowel start.
 SOUNDS = {"Ring": ("r ih ng", .18), "that": ("dh ae t", .14), "chord": ("k ao r d", .2, .12), "once": ("w ah n s", .26, .18),
           "more": ("m ao r", .18), "now": ("n aa uh", .21)}
@@ -178,10 +181,10 @@ def song():
             degree, beat = members[v][0], 4 * (m - 1) + off
             total += LEVELS[degree] * dur
             if (i, v) == (4, "T"):  # tied to the note before, so it only makes that one longer
-                notes[-1].update(noteIds=["n4T", "n5T"], beats=6, sum=notes[-1]["sum"] + LEVELS[degree] * dur)
+                notes[-1].update(noteIds=["n4T", "n5T"], beats=6, bends=[dict(at=str(beat), cents=CENTS[v][i])], sum=notes[-1]["sum"] + LEVELS[degree] * dur)
                 continue
             nid = "x1" if (i, v) == (4, "R") else note_id(i, v)
-            notes.append(dict(id=f"{nid}.1", noteIds=[nid], at=str(beat), beats=dur, pitch=printed[v], cents=-10 if nid == "n2R" else CENTS[degree],
+            notes.append(dict(id=f"{nid}.1", noteIds=[nid], at=str(beat), beats=dur, pitch=printed[v], cents=CENTS[v][i],
                               word=word, syllable=1, **({} if v == "L" else dict(wordFrom="L")), sum=LEVELS[degree] * dur))
         for n in notes:
             sounds, *ends = SOUNDS[n["word"]]
@@ -254,7 +257,7 @@ def main():
     (PROJECT / "viewer/plan.json").write_text(json.dumps(plan([dict(id="m1", length=4), dict(id="m2", length=4)]), indent=1) + "\n")
     made_from = dict(scoreSha256="corrected/score.musicxml", analysisSha256="corrected/analysis.json", settingsSha256="vocals/settings.json")
     hashes = {key: hashlib.sha256((PROJECT / name).read_bytes()).hexdigest() for key, name in made_from.items()}
-    sung = dict(contractVersion=VERSION, **hashes, **song())
+    sung = dict(contractVersion=BENDS, **hashes, **song())
     SONG.write_text(json.dumps(sung, indent=2) + "\n")
     tracks(sung)
 

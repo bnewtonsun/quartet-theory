@@ -62,13 +62,16 @@ def test_every_note_arrives_with_its_pitch_words_and_timing(studio):
 
 
 def test_singers_drift_a_little_each_in_their_own_way(studio):
-    studio(natural=False)
+    song = json.loads(json.dumps(SONG))
+    for part in song["parts"]:
+        for n in part["notes"]: n.pop("bends", None)
+    studio(song, natural=False)
     lines = lambda: {name: [p[2] * 100 for x in made.lines.values() for p in x.s.points.values()] for name, made in tracks(studio.host).items()}
     first = lines()
     for name, cents in first.items():
         assert abs(np.mean(cents)) < 3 and 4 < np.std(cents) < 8 and max(map(abs, cents)) < 25
         assert all(abs(np.corrcoef(cents, other)[0, 1]) < .5 for who, other in first.items() if who != name and len(other) == len(cents))
-    studio(natural=False)
+    studio(song, natural=False)
     assert lines() == first
 
 

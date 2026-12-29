@@ -29,7 +29,7 @@ from learning_tracks import PARTS, file_name as safe, make_tracks, recipes  # no
 from follow import follow_track, read_notes  # noqa: E402
 from library import SOUNDS as PLAYABLE, Library, Refusal  # noqa: E402
 from sing_with_plugin import Failed, song_length, ready as plugin_ready, sing_all  # noqa: E402
-from write_project import write_project  # noqa: E402
+from write_project import STYLE, shared_voices, write_project  # noqa: E402
 
 CONTRACT = "0.21"
 PIPE = "vocals/pitch-pipe.mp3"  # in the project that the app sends for the learning tracks
@@ -295,7 +295,7 @@ class Vocals:
         key = [h["id"], {v: voice["name"] for v, voice in chosen.items()}]
         if path.exists() and made.get("key") == key and digest(path) != self.voices.get("written", {}).get(path.name): return path  # changed by hand
         self.renew(h)
-        if path.exists() and (h.get("project") or {}).get("key") == key: return path
+        if path.exists() and (h.get("project") or {}) == dict(key=key, style=STYLE): return path
         project = write_project(read_json(self.private / "song.json"), chosen, self.exports, safe(h["title"]))
         path.parent.mkdir(parents=True, exist_ok=True)
         draft = path.with_suffix(".part")
@@ -311,7 +311,7 @@ class Vocals:
             raise Problem(409, "busy", f"{path.name} could not be written. Close it in Synthesizer V and try again.")
         ours[path.name] = digest(path)
         self.keep_voices()
-        h["project"] = dict(key=key)
+        h["project"] = dict(key=key, style=STYLE)
         self.keep()
         return path
 
@@ -521,7 +521,8 @@ class Vocals:
             except PermissionError:  # still being written
                 self.update(h, state=before, tried=None)
                 return
-            add(self.private / "project.barbershop", stems, self.private / "song.json", work / "sung.barbershop")
+            with self.lock: shared = shared_voices({v: self.voices["chosen"].get(v) for v in h["voices"]})
+            add(self.private / "project.barbershop", stems, self.private / "song.json", work / "sung.barbershop", shared)
             revision = h["revision"] + 1
             with zipfile.ZipFile(work / "sung.barbershop") as z:
                 for name in z.namelist():
