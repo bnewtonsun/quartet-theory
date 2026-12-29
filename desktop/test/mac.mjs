@@ -37,6 +37,21 @@ const does = {
   windows() { return script(`return app.windows().map((w) => ({ kind: of(w, "role"), title: of(w, "name") ?? "", words: inside(w).filter((e) => ["AXStaticText", "AXButton"].includes(of(e, "role"))).slice(0, 60).map((e) => of(e, "value") || of(e, "name")) }));`); },
   front() { return { program: execFileSync("osascript", ["-e", 'tell application "System Events" to get displayed name of first process whose frontmost is true'], { encoding: "utf8" }).trim() }; },
   close() { return script(`for (const b of app.windows[0].buttons()) if (of(b, "subrole") === "AXCloseButton") { b.click(); return {}; } throw new Error("no button to close");`); },
+  /** How much of the icon that Finder shows for a file has the dark red of the app's own, from 0 to 1. */
+  icon({ "-Text": file }) {
+    const red = execFileSync("osascript", ["-l", "JavaScript", "-e", `ObjC.import("AppKit");
+      const picture = $.NSBitmapImageRep.imageRepWithData($.NSWorkspace.sharedWorkspace.iconForFile(${JSON.stringify(file)}).TIFFRepresentation), wide = Number(picture.pixelsWide), high = Number(picture.pixelsHigh);
+      let red = 0;
+      for (let x = 0; x < 48; x++) for (let y = 0; y < 48; y++) {
+        const c = picture.colorAtXY(Math.floor((x + .5) * wide / 48), Math.floor((y + .5) * high / 48)).colorUsingColorSpace($.NSColorSpace.sRGBColorSpace);
+        const [r, g, b, there] = [c.redComponent, c.greenComponent, c.blueComponent, c.alphaComponent].map(Number);
+        if (there > .5 && r > .27 && r < .6 && g < .25 && b < .32) red++;
+      }
+      red / 48 / 48;`], { encoding: "utf8" });
+    return { red: Math.round(Number(red) * 100) / 100 };
+  },
+  /** As if double-clicked in Finder: the Mac chooses the app. */
+  open({ "-Text": file }) { execFileSync("open", [file, "--args", "--remote-debugging-port=9333"]); return {}; },
   /** Presses yes ("1") or no ("2") in the question or the window for saving that is open, after it chose the place in -Text. */
   dialog({ "-Text": target, "-Button": button }) {
     const wanted = button === "1" ? YES : NO;

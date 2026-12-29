@@ -40,6 +40,9 @@ interface Voice { track: Track; buffer: AudioBuffer; /** Made when another speed
 /** Seconds of slowed singing that have to be there before it starts, and how far ahead the rest is made. */
 const FIRST = 2.5, EARLIER = 25;
 
+/** How one time through a loop joins the next. `onward` begins exactly where the last sound ends, and `early` tells that many seconds before the end that it is time to go on. */
+interface Joins { onward?: boolean; early?: number }
+
 export class Player {
   private context: AudioContext | null = null;
   private output!: AudioNode;
@@ -51,6 +54,8 @@ export class Player {
   private readonly sounding = new Set<AudioBufferSourceNode>();
   private readonly shapes = new WeakMap<AudioBufferSourceNode, GainNode>();
   private turn = 0;
+  /** When what plays now is over, on the clock of the audio system. */
+  private over = 0;
   private sung: Voice[] = [];
   instrument: Instrument = "voices";
 
@@ -192,14 +197,14 @@ export class Player {
   }
 
   /** Plays the tones from `from` seconds on. `onTime` runs on every frame. Resolves true at the end, or false when stopped. */
-  async play(tones: Tone[], { from = 0, until, onTime }: { from?: number; until?: number; onTime?: (seconds: number) => void } = {}): Promise<boolean> {
-    this.stop();
+  async play(tones: Tone[], { from = 0, until, onTime, onward, early }: { from?: number; until?: number; onTime?: (seconds: number) => void } & Joins = {}): Promise<boolean> {
+    if (!onward) this.stop();
     const mine = this.turn;
     const context = this.ready();
     const queue = phrase(tones).filter((t) => t.start + t.length > from + 0.01 && (until === undefined || t.start < until - 0.01)).map((t) => (until !== undefined && t.start + t.length > until ? { ...t, length: until - t.start } : t)).sort((a, b) => a.start - b.start);
     await this.prepare(queue);
     if (mine !== this.turn) return false;
-    const origin = context.currentTime + 0.08 - from;
+    const origin = this.begins(from, onward) - from;
     const end = until ?? Math.max(from, ...queue.map((t) => t.start + t.length));
     let next = 0;
     const feed = (): void => {
@@ -208,10 +213,15 @@ export class Player {
         void this.strike({ ...t, ...later(t, cut), length: t.length - cut, fromBefore: t.fromBefore && !cut }, origin + t.start + cut);
       }
     };
-    return this.watch({ mine, origin, from, end, onTime, feed });
+    return this.watch({ mine, origin, from, end, onTime, feed, early });
   }
 
-  /** Reports the time until the end is reached, or until something else plays. */
+  /** When a sound that starts at `from` can begin. Parts that enter `before` it need that much time as well. */
+  private begins(from: number, onward = false, before = from): number {
+    const soonest = this.context!.currentTime + from - before;
+    return onward ? Math.max(this.over, soonest + 0.02) : soonest + 0.08;
+  }
+
   /** Adds notes to what already sounds, and holds them until something stops or releases them. False when stopped before they began. */
   async join(tones: Pick<Tone, "voice" | "midi" | "level">[]): Promise<boolean> {
     const mine = this.turn, context = this.ready(), held = phrase(tones.map((t) => ({ ...t, start: 0, length: 3600 })));
@@ -235,18 +245,23 @@ export class Player {
     }
   }
 
-  private watch({ mine, origin, from, end, onTime, feed }: { mine: number; origin: number; from: number; end: number; onTime?: (seconds: number) => void; feed?: () => void }): Promise<boolean> {
+  /** Reports the time until the end is reached, or until something else plays. */
+  private watch({ mine, origin, from, end, onTime, feed, early = 0 }: { mine: number; origin: number; from: number; end: number; onTime?: (seconds: number) => void; feed?: () => void; early?: number }): Promise<boolean> {
     const context = this.context!;
+    this.over = origin + end;
+    // The time through a loop that was before this one still reports until it is over.
+    const starts = context.currentTime - origin < from - 0.1 ? from : -Infinity;
     return new Promise((resolve) => {
       feed?.();
       const timer = setInterval(() => {
         if (mine !== this.turn) { clearInterval(timer); resolve(false); return; }
         feed?.();
-        if (context.currentTime - origin >= end) { clearInterval(timer); onTime?.(end); resolve(true); }
+        if (context.currentTime - origin >= end - early) { clearInterval(timer); if (!early) onTime?.(end); resolve(true); }
       }, 60);
       const frame = (): void => {
-        if (mine !== this.turn || context.currentTime - origin >= end) return;
-        onTime?.(Math.max(from, context.currentTime - origin));
+        const now = context.currentTime - origin;
+        if (mine !== this.turn || now >= end) return;
+        if (now >= starts) onTime?.(Math.max(from, now));
         requestAnimationFrame(frame);
       };
       if (onTime) requestAnimationFrame(frame);
@@ -318,26 +333,32 @@ export class Player {
    * Plays all the tracks on one clock, in seconds of the song at `speed`, where 1 is as it was sung. `edges` gives the second at which
    * each singer begins and ends, for a section that is cut out of the song. `even` takes the balance out of the singing.
    */
-  async playTracks({ from = 0, until, speed = 1, edges, even = false, onTime }: { from?: number; until: number; speed?: number; edges?: (voice: string) => [number, number]; even?: boolean; onTime?: (seconds: number) => void }): Promise<boolean> {
-    this.stop();
+  async playTracks({ from = 0, until, speed = 1, edges, even = false, onTime, onward, early }: { from?: number; until: number; speed?: number; edges?: (voice: string) => [number, number]; even?: boolean; onTime?: (seconds: number) => void } & Joins): Promise<boolean> {
+    if (!onward) this.stop();
     const mine = this.turn, context = this.ready(), turns = this.sung.map((voice) => { const [a, b] = edges?.(voice.track.voice) ?? [from, until + 0.6]; return { voice, a: Math.max(0, a), b }; });
     const begin = Math.min(from, ...turns.map((t) => t.a));
     if (speed === 1) {
-      const origin = context.currentTime + 0.08 - begin;
+      const origin = this.begins(from, onward, begin) - from;
       for (const { voice, a, b } of turns) this.sing(voice, origin + a, a, b, even);
-      return this.watch({ mine, origin, from, end: until, onTime });
+      return this.watch({ mine, origin, from, end: until, onTime, early });
     }
     const waiting = turns.map((t) => ({ ...t, pieces: (t.voice.slower ??= new Stretched(context, t.voice.track, t.voice.buffer)).at(speed).filter((p) => p.to > t.a && p.from < t.b) }));
     const near = (to: number): Piece[] => waiting.flatMap((t) => t.pieces.filter((p) => p.from < to)).sort((a, b) => a.from - b.from);
     try { await Promise.all(near(begin + FIRST).map((p) => p.make())); } catch (error) { if (mine === this.turn) throw error; }
     if (mine !== this.turn) return false;
-    const origin = context.currentTime + 0.08 - begin, ways = waiting.map(({ voice, a, b }) => this.way(voice.track, origin + a, a, b, even, speed));
+    const origin = this.begins(from, onward, begin) - from, ways = waiting.map(({ voice, a, b }) => this.way(voice.track, origin + a, a, b, even, speed));
     const feed = (): void => {
       const now = context.currentTime - origin;
       for (const p of near(now + EARLIER)) p.make().catch(() => { /* It is tried again. */ });
       waiting.forEach((t, i) => { while (t.pieces[0]?.sound && t.pieces[0].from < now + AHEAD) this.lay(t.pieces.shift()!, ways[i], origin, t.a, t.b); });
     };
-    return this.watch({ mine, origin, from, end: until, onTime, feed });
+    return this.watch({ mine, origin, from, end: until, onTime, feed, early });
+  }
+
+  /** Slows down the singing from a place on before it is needed there. */
+  warm(from: number, speed: number): void {
+    if (speed === 1 || !this.context) return;
+    for (const v of this.sung) for (const p of (v.slower ??= new Stretched(this.context, v.track, v.buffer)).at(speed)) if (p.to > from - 0.5 && p.from < from + FIRST) p.make().catch(() => { /* It is tried again. */ });
   }
 
   /** Plays parts of the tracks. Each clip starts `after` seconds from now. */

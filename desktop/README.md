@@ -31,6 +31,9 @@ downloads and opens it.
 The icon is drawn in `app/index.html`, and in `icon/small.svg` for 44 pixels and less. `node desktop/icon/make.mjs` makes `barbershop.ico`
 and the Store's logos from them.
 
+Saved songs have the same icon, and a double-click opens them. With the installed and the Store version on one PC, Windows can't tell which
+one a song belongs to: it shows a white page and asks, until the person chooses one for good or removes the other.
+
 ## Microsoft Store
 
 `python desktop/store/build.py app/dist <new folder>` makes the folder, and `python desktop/store/pack.py <that folder> <file>.msix`

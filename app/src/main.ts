@@ -7,6 +7,7 @@ import { checkPages } from "./checker.ts";
 import { desktop } from "./desktop.ts";
 import { findSongs, readPages } from "./reader.ts";
 import { learningTracks, singSongs } from "./vocals.ts";
+import { wordList } from "./words.ts";
 
 const viewer = mountViewer(document.getElementById("app")!, {
   analyze,
@@ -16,6 +17,7 @@ const viewer = mountViewer(document.getElementById("app")!, {
   readPages,
   findSongs,
   checkPages,
+  wordList,
   singSongs,
   learningTracks,
   connectClaude,

@@ -27,6 +27,19 @@ const QUICK = ["Louder", "Softer", "Slow down", "Move ahead", "Pause", "Hold thi
 /** What the plan says about a section, as it is marked on the map. */
 type Told = "happens" | "change";
 const TOLD: Record<Told, { icon: string; label: string }> = { happens: { icon: "📝", label: "What happens here" }, change: { icon: "✨", label: "What is new" } };
+/** The heights of the bands of the map, in pixels: the notes over the line, the line with them, the texts of the sections, the melody and the words. */
+interface Layout { lane: number; plot: number; band: number; melody: number; words: number; rows: number }
+type Sized = "lane" | "band" | "melody" | "words";
+const LEAST = { lane: 24, plot: 90, band: 24, melody: 30, words: 32 }, SECTIONS = 34;
+/** The handles, from the top down. Each sizes one band, and the line gives or takes the space. */
+const HANDLES: { size: Sized; at: (l: Layout) => number; way: 1 | -1; label: string }[] = [
+  { size: "lane", at: (l) => l.lane - 9, way: 1, label: "Space for the sticky notes" },
+  { size: "words", at: (l) => l.plot, way: -1, label: "Space for the line" },
+  { size: "band", at: (l) => l.plot + SECTIONS, way: -1, label: "Space for the story" },
+  { size: "melody", at: (l) => l.plot + SECTIONS + l.band, way: -1, label: "Space for the melody" },
+  { size: "words", at: (l) => l.plot + SECTIONS + l.band + l.melody, way: -1, label: "Space for the words" },
+];
+const SIZES = "barbershop.map-sizes";
 const SHOWN = "barbershop.map-story", ICON = 27;
 /** Pixels: a sticky note, the rows of notes over the line, and the finger's way that turns a tap into a stroke. */
 const CARD = { width: 168, height: 62, gap: 8 }, TAP = 7;
@@ -54,6 +67,10 @@ export class SongMap {
   private readonly tip = h("div", { class: "map-tip", id: "map-tip", role: "tooltip", hidden: true });
   /** Whether what is written about each section stands under it. */
   private telling = ((): boolean => { try { return localStorage.getItem(SHOWN) === "on"; } catch { return false; } })();
+  private layout: Layout = { lane: 44, plot: 150, band: 0, melody: 78, words: 104, rows: 0 };
+  /** The heights that the person chose. */
+  private sizes = ((): Partial<Record<Sized, number>> => { try { const kept = JSON.parse(localStorage.getItem(SIZES) ?? "{}") as Record<string, unknown>; return Object.fromEntries((["lane", "band", "melody", "words"] as const).filter((k) => Number.isFinite(kept[k])).map((k) => [k, kept[k] as number])); } catch { return {}; } })();
+  private readonly handles = HANDLES.map((_, i) => this.handle(i));
   private plot: SVGElement | null = null;
   private zoom: number | null = null;
   private tab: "steps" | "section" = "steps";
@@ -76,7 +93,7 @@ export class SongMap {
   constructor(host: MapHost) {
     this.host = host;
     this.scroller.append(this.world);
-    this.el = h("div", { class: "map", hidden: true }, this.tools, h("div", { class: "map-stage" }, this.strong, this.calm, this.scroller, this.tip, this.editor));
+    this.el = h("div", { class: "map", hidden: true }, this.tools, h("div", { class: "map-stage" }, this.strong, this.calm, this.scroller, ...this.handles, this.tip, this.editor));
     this.panel = h("div", { class: "map-panel" });
     this.scroller.addEventListener("wheel", (e) => {
       if (e.ctrlKey || e.metaKey) { e.preventDefault(); e.stopPropagation(); this.zoomTo(this.scale() * Math.exp(-e.deltaY * 0.004), e.clientX); }
@@ -105,20 +122,29 @@ export class SongMap {
   private scale(): number { return Math.min(CLOSEST, Math.max(this.fit(), this.zoom ?? this.fit())); }
   private x(at: number): number { return at * this.scale(); }
   private at(clientX: number): number { return Math.min(this.host.song().length, Math.max(0, (clientX - this.world.getBoundingClientRect().left) / this.scale())); }
-  /** The rows of notes at the top, and what is left for the line. */
-  private get rows(): number { return this.plotHeight > 480 ? 3 : this.plotHeight > 330 ? 2 : this.plotHeight > 220 ? 1 : 0; }
   /** What the plan says about a section. What is new counts only where a melody comes back. */
   private told(plan: Plan, i: number): Told[] { return (["happens", "change"] as const).filter((k) => plan.sections[i][k] && (k === "happens" || sameLetter(plan.sections, i) < i)); }
-  /** The heights of the line, of what is written about the sections, and of the melody. In a low window, all of them give way. */
-  private get heights(): { plot: number; band: number; melody: number } {
-    const plan = this.host.plan(), full = this.height;
-    if (!this.telling || !plan.sections.some((_, i) => this.told(plan, i).length)) return { plot: Math.max(150, full - 236), band: 0, melody: 78 };
-    if (full >= 490) return { plot: full - 340, band: 104, melody: 78 };
-    const rest = full - 136, band = Math.round(Math.min(104, Math.max(42, rest * 0.35)));
-    return { plot: Math.max(110, rest - band), band, melody: 48 };
+  /**
+   * The heights of the bands. The sections have a fixed height, the person can size the others, and the line takes what is left.
+   * In a low window, all of them give way.
+   */
+  private measure(): Layout {
+    const plan = this.host.plan(), full = this.height, shown = this.telling && plan.sections.some((_, i) => this.told(plan, i).length), own = this.sizes;
+    const usual = !shown ? { band: 0, melody: 78 } : full >= 490 ? { band: 104, melody: 78 } : { band: Math.round(Math.min(104, Math.max(42, (full - 136) * 0.35))), melody: 48 };
+    const usualPlot = !shown ? Math.max(150, full - 236) : full >= 490 ? full - 340 : Math.max(110, full - 136 - usual.band);
+    const band = shown ? own.band ?? usual.band : 0, melody = own.melody ?? usual.melody, words = own.words ?? Math.max(LEAST.words, full - usualPlot - SECTIONS - usual.band - usual.melody);
+    const low = { band: shown ? LEAST.band : 0, melody: LEAST.melody, words: LEAST.words }, spare = band + melody + words - low.band - low.melody - low.words;
+    // Sizes from a taller window shrink together, so that the line keeps its least height.
+    const over = band + melody + words + SECTIONS + LEAST.plot - full, keep = own.band === undefined && own.melody === undefined && own.words === undefined || over <= 0 || spare <= 0 ? 1 : Math.max(0, 1 - over / spare);
+    const fit = (size: number, least: number): number => Math.round(least + (size - least) * keep), sized = { band: fit(band, low.band), melody: fit(melody, low.melody), words: fit(words, low.words) };
+    const plot = Math.max(LEAST.plot, full - SECTIONS - sized.band - sized.melody - sized.words), step = CARD.height + CARD.gap;
+    const usualRows = plot > 480 ? 3 : plot > 330 ? 2 : plot > 220 ? 1 : 0, lane = own.lane === undefined ? (usualRows ? usualRows * step + 14 : 44) : Math.max(LEAST.lane, Math.min(plot - 60, own.lane));
+    return { plot, ...sized, lane, rows: own.lane === undefined ? usualRows : Math.max(0, Math.floor((lane - 14) / step)) };
   }
-  private get plotHeight(): number { return this.heights.plot; }
-  private get lane(): number { return (this.rows ? this.rows * (CARD.height + CARD.gap) + 14 : 44); }
+  /** The rows of notes at the top, and the height above the line. */
+  private get rows(): number { return this.layout.rows; }
+  private get plotHeight(): number { return this.layout.plot; }
+  private get lane(): number { return this.layout.lane; }
   private y(value: number): number { const top = this.lane; return top + (1 - value) * (this.plotHeight - top - 12); }
   private value(clientY: number): number { return Math.min(1, Math.max(0, 1 - (clientY - this.world.getBoundingClientRect().top - this.lane) / (this.plotHeight - this.lane - 12))); }
 
@@ -169,7 +195,8 @@ export class SongMap {
         this.drawTools();
         this.drawWorld();
       }, { "aria-pressed": String(this.telling), id: "map-telling", title: "Show what you wrote about each section under it" }),
-      wheelButton(() => this.findWord(), "map-wheel"), this.hint);
+      wheelButton(() => this.findWord(), "map-wheel"),
+      Object.keys(this.sizes).length ? button("Usual sizes", () => { this.sizes = {}; this.keepSizes(); this.drawWorld(); }, { id: "map-usual", title: "Give the notes, the line, the melody and the words their usual space again" }) : "", this.hint);
     this.hint.textContent = this.placing ? `Tap the place on the map for “${this.placing.toLowerCase()}”.` : this.marking ? "Tap the place on the map." : "Draw with your finger, a pen or the mouse. Tap to write a note.";
   }
 
@@ -179,9 +206,53 @@ export class SongMap {
     openWheel(this.el, (word) => { if (note) return note(word); this.marking = false; this.placing = word; this.drawTools(); });
   }
 
+  // ---- The heights of the bands
+
+  private handle(i: number): HTMLElement {
+    const { size, way, label } = HANDLES[i], el = h("div", { class: "map-handle", role: "separator", tabindex: 0, "aria-orientation": "horizontal", "aria-label": label, title: `${label}: drag up or down. Double-click for the usual size.` });
+    let from: { y: number; size: number } | null = null;
+    el.addEventListener("pointerdown", (e) => { if (e.button) return; e.preventDefault(); el.setPointerCapture(e.pointerId); from = { y: e.clientY, size: this.layout[size] }; el.classList.add("held"); });
+    el.addEventListener("pointermove", (e) => { if (from) this.resize(size, from.size + (e.clientY - from.y) * way); });
+    const end = (): void => { if (!from) return; from = null; el.classList.remove("held"); this.keepSizes(); };
+    el.addEventListener("pointerup", end);
+    el.addEventListener("pointercancel", end);
+    el.addEventListener("dblclick", () => { delete this.sizes[size]; this.keepSizes(); this.drawWorld(); });
+    el.addEventListener("keydown", (e) => {
+      const by = { ArrowUp: -16, ArrowDown: 16 }[e.key];
+      if (!by) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.resize(size, this.layout[size] + by * way);
+      this.keepSizes();
+    });
+    return el;
+  }
+  /** The other bands stay as they are, also those that have their usual height, and the line gives or takes the space. */
+  private resize(size: Sized, to: number): void {
+    const { plot, band, melody, words } = this.layout;
+    if (size === "lane") this.sizes.lane = Math.round(Math.max(LEAST.lane, Math.min(plot - 60, to)));
+    else Object.assign(this.sizes, band ? { band } : {}, { melody, words }, { [size]: Math.round(Math.max(LEAST[size], Math.min(this.layout[size] + plot - LEAST.plot, to))) });
+    this.drawWorld();
+  }
+  private keepSizes(): void {
+    try { localStorage.setItem(SIZES, JSON.stringify(this.sizes)); } catch { /* They last for this visit only. */ }
+    this.drawTools();
+  }
+  private placeHandles(): void {
+    this.handles.forEach((el, i) => {
+      const { size, at } = HANDLES[i], value = this.layout[size];
+      el.hidden = size === "band" && !this.layout.band;
+      el.style.top = `${at(this.layout)}px`;
+      el.setAttribute("aria-valuenow", String(value));
+      el.setAttribute("aria-valuetext", `${value} pixels`);
+    });
+  }
+
   // ---- The map
 
   private drawWorld(): void {
+    this.layout = this.measure();
+    this.placeHandles();
     const song = this.host.song(), plan = this.host.plan(), scale = this.scale(), width = Math.max(1, this.x(song.length)), height = this.plotHeight, left = this.scroller.scrollLeft;
     this.world.style.width = `${width}px`;
     this.strong.style.top = `${this.lane - 6}px`;
@@ -246,7 +317,7 @@ export class SongMap {
     return { cards, dots };
   }
   private card(note: PlanNote, left: number, row: number): HTMLElement {
-    const el = h("button", { class: `card ${note.kind}`, type: "button", "data-note": note.id, "aria-label": `${KINDS[note.kind]} note: ${note.text}`, style: `left:${left}px;top:${8 + (this.rows - 1 - row) * (CARD.height + CARD.gap)}px;width:${CARD.width}px;height:${CARD.height}px` }, h("span", {}, note.text));
+    const el = h("button", { class: `card ${note.kind}`, type: "button", "data-note": note.id, "aria-label": `${KINDS[note.kind]} note: ${note.text}`, style: `left:${left}px;top:${this.lane - 14 - (row + 1) * (CARD.height + CARD.gap) + 8}px;width:${CARD.width}px;height:${CARD.height}px` }, h("span", {}, note.text));
     let from: { x: number; at: number } | null = null, dragged = false;
     el.addEventListener("pointerdown", (e) => { from = { x: e.clientX, at: note.at }; dragged = false; el.setPointerCapture(e.pointerId); });
     el.addEventListener("pointermove", (e) => { if (from && (dragged ||= Math.abs(e.clientX - from.x) > TAP)) el.style.translate = `${e.clientX - from.x}px 0`; });
@@ -270,7 +341,7 @@ export class SongMap {
     const parts = plan.sections.map((s, i) => {
       const width = this.x(ends[i][1] - ends[i][0]), title = sectionTitle(plan.sections, i), told = this.told(plan, i);
       // Where the icons have no room, the section itself tells it.
-      const icons = this.heights.band ? [] : told.slice(0, Math.max(0, Math.floor((width - 24) / ICON))), space = icons.length * ICON;
+      const icons = this.layout.band ? [] : told.slice(0, Math.max(0, Math.floor((width - 24) / ICON))), space = icons.length * ICON;
       const left = this.x(ends[i][0]);
       return [h("button", { type: "button", class: `letter-${s.letter}`, "aria-label": `${title}, ${s.letter}`, title: [title, ...told.map((k) => `${TOLD[k].icon} ${s[k]}`)].join("\n"), "aria-pressed": String(this.tab === "section" && this.section === i), style: `left:${left}px;width:${width}px;padding-right:${space + 8}px`, onclick: () => { this.section = i; this.tab = "section"; this.draw(); this.reveal(); } }, h("b", {}, s.letter), width - space > 74 && s.name && h("span", {}, s.name)),
         icons.length > 0 && h("div", { class: "told", style: `left:${left}px;width:${width - 2}px` }, h("div", {}, ...icons.map((k) => this.icon(plan, i, k))))] as const;
@@ -308,7 +379,7 @@ export class SongMap {
   }
   /** What is written about each section, under it. */
   private band(plan: Plan, ends: (readonly [number, number])[]): HTMLElement | string {
-    const { band } = this.heights;
+    const { band } = this.layout;
     if (!band) return "";
     return h("div", { class: "map-band", style: `height:${band}px` }, ...plan.sections.map((s, i) => {
       const told = this.told(plan, i), width = this.x(ends[i][1] - ends[i][0]) - 4, lines = Math.max(1, Math.floor((band - 4 - told.length * 8) / 17 / Math.max(1, told.length)));
@@ -319,7 +390,7 @@ export class SongMap {
 
   /** The melody on five lines. The length of a note is as long as it sounds, so it fits the words and the line at any size. */
   private melody(song: Melody): HTMLElement {
-    const height = this.heights.melody, width = Math.max(1, this.x(song.length)), steps = song.notes.map((n) => n.step), low = Math.min(...steps), high = Math.max(...steps), gap = Math.min(5, (height - 14) / Math.max(1, high - low)), middle = (low + high) / 2;
+    const height = this.layout.melody, width = Math.max(1, this.x(song.length)), steps = song.notes.map((n) => n.step), low = Math.min(...steps), high = Math.max(...steps), gap = Math.min(5 * Math.max(1, height / 78), (height - 14) / Math.max(1, high - low)), middle = (low + high) / 2;
     const y = (step: number): number => height / 2 - (step - middle) * gap;
     // The lines of the staff that the singers read: E3 to F4 for the lead, whose clef sounds an octave lower.
     const staff = [23, 25, 27, 29, 31].map((s) => svg("line", { class: "staff", x1: 0, x2: width, y1: y(s), y2: y(s) }));
@@ -329,12 +400,12 @@ export class SongMap {
   private phraseAt(at: number): number { return this.host.song().phrases.findLast((p) => p.from <= at + 0.01)?.from ?? 0; }
 
   private words(song: Melody, plan: Plan, ends: (readonly [number, number])[]): HTMLElement {
-    const scale = this.scale(), hooked = (from: number): boolean => plan.hooks.some((x) => Math.abs(x - from) < 0.01), { plot, band, melody } = this.heights, room = this.height - plot - band - 34 - melody - 14;
+    const scale = this.scale(), hooked = (from: number): boolean => plan.hooks.some((x) => Math.abs(x - from) < 0.01), room = this.layout.words - 14;
     if (scale >= SYLLABLES) {
       let end = -9;
       const ruler = document.createElement("canvas").getContext("2d");
       if (ruler) ruler.font = `16px ${getComputedStyle(this.el).fontFamily}`;
-      return h("div", { class: "map-words near" }, ...song.notes.flatMap((n) => {
+      return h("div", { class: "map-words near", style: `height:${this.layout.words}px` }, ...song.notes.flatMap((n) => {
         if (!n.word) return [];
         const left = Math.max(this.x(n.at), end + (n.word === "-" ? 0 : 5));
         end = left + (ruler?.measureText(n.word).width ?? n.word.length * 8);
@@ -343,8 +414,8 @@ export class SongMap {
     }
     const phrases = song.phrases, usual = phrases.map((p) => this.x(p.to - p.from)).sort((a, b) => a - b)[Math.floor(phrases.length / 3)] ?? 0;
     const lines = Math.max(1, Math.floor(room / 18)), box = (from: number, to: number, ...inside: (Node | string)[]): HTMLElement => h("p", { style: `left:${this.x(from) + 3}px;width:${Math.max(8, this.x(to - from) - 9)}px;-webkit-line-clamp:${lines}` }, ...inside);
-    if (usual >= PHRASE_WIDTH) return h("div", { class: "map-words" }, ...phrases.map((p) => box(p.from, p.to, h("span", { class: hooked(p.from) ? "hook" : "" }, p.words))));
-    return h("div", { class: "map-words far" }, ...ends.map(([from, to]) => box(from, to, ...phrases.filter((p) => p.from >= from - 0.01 && p.from < to - 0.01).flatMap((p) => [h("span", { class: hooked(p.from) ? "hook" : "" }, p.words), " "]))));
+    if (usual >= PHRASE_WIDTH) return h("div", { class: "map-words", style: `height:${this.layout.words}px` }, ...phrases.map((p) => box(p.from, p.to, h("span", { class: hooked(p.from) ? "hook" : "" }, p.words))));
+    return h("div", { class: "map-words far", style: `height:${this.layout.words}px` }, ...ends.map(([from, to]) => box(from, to, ...phrases.filter((p) => p.from >= from - 0.01 && p.from < to - 0.01).flatMap((p) => [h("span", { class: hooked(p.from) ? "hook" : "" }, p.words), " "]))));
   }
 
   // ---- Drawing with a finger, a pen or the mouse

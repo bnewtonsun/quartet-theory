@@ -174,6 +174,8 @@ export interface Marks {
   corrected: Set<string>;
   /** Notes with a changed word. */
   reworded?: Set<string>;
+  /** Notes with a word that looks misread. */
+  misread?: Set<string>;
   /** How loud each note begins, in decibels below the loudest of its chord. Left out, nothing is drawn. */
   levels?: Map<string, number>;
   /** The notes of the melody in their order. Left out, no line is drawn. */
@@ -234,7 +236,7 @@ function staffOf(note: Element, which?: number): { which: number; left: number; 
 const across = (from: { note: Element; y: number }, to: Element): number => { const { which, middle } = staffOf(from.note); return staffOf(to, which).middle + from.y - middle; };
 
 /** Writes the chord names and note numbers into a drawn score. */
-export function annotate(svg: Element, { labels, degrees, doubtful, corrected, reworded, levels, melody }: Marks): void {
+export function annotate(svg: Element, { labels, degrees, doubtful, corrected, reworded, misread, levels, melody }: Marks): void {
   const doc = svg.ownerDocument;
   const label = (parent: Element, className: string, x: number, y: number, size: number, words: string): SVGTextElement => {
     const el = doc.createElementNS(SVG, "text");
@@ -272,7 +274,8 @@ export function annotate(svg: Element, { labels, degrees, doubtful, corrected, r
     const head = note.querySelector(":scope > g.notehead");
     const [x, y] = at(head?.querySelector("use") ?? null);
     if (!head) continue;
-    if (reworded?.has(note.id)) for (const verse of note.querySelectorAll("g.verse")) verse.classList.add("reworded");
+    if (misread?.has(note.id)) for (const verse of note.querySelectorAll("g.verse")) verse.classList.add("misread");
+    else if (reworded?.has(note.id)) for (const verse of note.querySelectorAll("g.verse")) verse.classList.add("reworded");
     if (doubtful.has(note.id) || corrected.has(note.id)) {
       note.classList.add(doubtful.has(note.id) ? "doubtful" : "corrected");
       const ring = doc.createElementNS(SVG, "ellipse");

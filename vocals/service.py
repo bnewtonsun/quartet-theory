@@ -37,6 +37,7 @@ LOOK_AGAIN = 20  # seconds, since someone may install Synthesizer V while the ap
 SCRIPT = HERE / "synthv/barbershop-sing.lua"
 SCRIPT_VERSION = int(re.search(r"^local VERSION = (\d+)", SCRIPT.read_text(encoding="utf-8"), re.M)[1])
 REMARKS = {"unknown words": "Not in the dictionary, so perhaps misread on the page. Synthesizer V guesses how to say them",
+           "misread words": "Probably misread on the page, so the app sings what the others sing there",
            "words sung as they are spelled": "Not in the dictionary, so the app sings them as they are spelled"}
 PATHS = {".mp3": "audio/mpeg", ".json": "application/json"}
 MAX_MEGABYTES = 300

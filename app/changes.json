@@ -1,10 +1,25 @@
 [
   {
-    "version": "0.27",
+    "version": "0.28",
     "date": null,
     "title": "Quartet Theory for the Mac",
     "changes": [
       "There is a version for the Mac, with everything that the Windows version does. It needs macOS 14 or later. There is one download for Macs with an Apple chip (M1 or later) and one for older Macs with an Intel chip."
+    ]
+  },
+  {
+    "version": "0.27",
+    "date": "2026-12-29",
+    "title": "Easier looping, a spell check, and a song map with bands you can size",
+    "changes": [
+      "Loop: its settings open right above the button, beside the progress bar, and the other buttons stay where they are.",
+      "Loop: the button that goes back to the start goes to the start of the loop while measures repeat.",
+      "Loop: the measures repeat in time, without a gap.",
+      "First pitch: the pitch pipe starts from E to E again, also if A to A was chosen in an earlier version.",
+      "Song map: drag the small handles at the right edge, between the sticky notes, the line, the melody and the words, to give any of them more or less space. The app remembers the sizes, and “Usual sizes” brings back the usual ones.",
+      "Singing: when one letter of a word was misread for one singer, such as “doyn” where the others sing “down”, the app sings what the others sing, and says so. The words after it are no longer lost either.",
+      "Check: a spell check lists sung words that look misread, with likely words to put in their place. It needs no Claude key, and it also works for songs you saved earlier.",
+      "Store version: saved songs have a sharper icon in folders."
     ]
   },
   {

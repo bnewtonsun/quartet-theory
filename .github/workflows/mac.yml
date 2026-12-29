@@ -70,6 +70,7 @@ jobs:
       - name: What the Mac was busy with
         if: failure()
         run: |
+          screencapture -x -t jpg busy.jpg && sips -Z 1400 -s formatOptions 60 busy.jpg > /dev/null && echo "PICTURE busy $(base64 -i busy.jpg | tr -d '\n')"
           top -l 2 -n 12 -o cpu -stats pid,command,cpu,time,threads,mem | tail -22
           for p in $(pgrep -f "read.py"); do sample $p 3 2>/dev/null | head -80 || true; done
       - name: Sing with a stand-in for the Synthesizer V plugin

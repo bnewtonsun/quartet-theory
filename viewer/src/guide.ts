@@ -107,10 +107,11 @@ export const GUIDE: Topic[] = [
         "Notes are easiest to compare with the printed page in the original key. Your corrections count in every key.",
         "Saving the project keeps the key you chose."]] },
     { title: "Practice a few measures over and over", body: [
-      "Press **Loop** at the bottom and choose the first and last measure. They are shaded in the music, and **Play** repeats them, with one beat between the times to breathe. This works with every sound, sung tracks included.",
+      "Press **Loop** at the bottom, and choose the first and last measure in the box that opens above it. They are shaded in the music, and **Play** repeats them without a gap. This works with every sound, sung tracks included.",
       ["Set a slower **Tempo** first if the place is hard. With “5% faster each time” or “10% faster each time”, the tempo then rises until it is back at the song's own.",
         "Double-click your part to hear it alone, or turn it off and sing it yourself with the other three.",
         "If the song sings those measures more than once, the time through that you are in is repeated.",
+        "The button left of **Play** goes back to the start of the loop.",
         "Press **Loop** again to play the whole song."]] },
     { title: "Order of singing", body: [
       "Repeats, endings, D.S., D.C., Coda and Fine are followed, and each verse gets its own words. If the song goes to the wrong place, correct it under “Repeats, tempo and loudness” (see “Checking and correcting”)."] },
@@ -123,6 +124,10 @@ export const GUIDE: Topic[] = [
     { title: "Correct a note that nobody asked about", body: [{ steps: [
       "Click the note in the music.", "In the Chord tab, press **Fix** beside the singer.", "Under “None of these?”, move the note with **Higher**, **Lower**, **♯** and **♭**, or change its length, its singer or its word.", "Listen, and press **Commit this alternative**. A new word is saved with **Change**."] },
       "“There is no note here” removes a note, and “Add a missing note” adds one. When a singer has no note in a chord, **Add** in the Chord tab does the same."] },
+    { title: "Words that look misread", body: [
+      "The Check tab also lists sung words that are not in the app's word list, such as “doyn” for “down”. They are orange in the music. No Claude key is needed for this.",
+      ["**Change to** puts in a likely word. What another singer has at the same moment comes first.", "**Compare with the page** shows the printed measure, so that you can type the words yourself.", "**It is right** keeps a name or an unusual sound, and the app does not ask again."],
+      "An answer counts wherever the same word stands. A misread word that is a real word too, such as “own” for “down”, is not found."] },
     { title: "Correct the words", body: [
       "Click a word in the music, or choose **Fix the words** in the Chord tab. You see all the words of one singer in that measure, with a column for each verse. Write one syllable for each note, and leave a note empty when the syllable before it is held.",
       "Each singer can have words of their own. The printed words often stand there once for several singers, so a singer may have none here and still sing them. If a singer sings the wrong ones, choose that singer at the top and write the right ones, or press the name of another singer beside **Same words as**. Then commit them. To make a singer hold a syllable while the others go on to a new word, type _ on that note. No Claude key is needed for any of this."] },
@@ -164,6 +169,7 @@ export const GUIDE: Topic[] = [
         "**Tap to write a note**, or click with the mouse. A yellow note is about the story: what you feel, what you see, what you want the audience to know. A blue one is about the singing, such as “Louder” or “Pause”. Drag a note to move it, and tap it to change it.",
         "**Emotion wheel**, the button with the colored wheel, helps when you can't name a feeling. Spin it with a finger, the mouse or the up and down arrow keys. The broad feelings are near the middle, and the finer ones toward the edge. Tap a word and add it. It goes into the note you have open, or else where you tap on the map next.",
         "Look closer with **+** and **−**, with two fingers, or with Ctrl and the mouse wheel. Up close, each word stands under its note. Farther away, the words wrap by phrase and then by section, and notes without room become dots that open when you tap them.",
+        "Drag the small handles at the right edge, between the sticky notes, the line, the melody and the words, to give each more or less space. The up and down arrow keys move a handle too. Double-click one for its usual size, or press **Usual sizes** for all.",
         "**Mark the high point** puts a flag where you tap next.",
         "Click the melody to hear the song from that phrase. A ball rides along your line while it plays."],
       "The melody is the one that the yellow line in the music follows. See “Who has the melody”."] },

@@ -242,12 +242,34 @@ def shares_words(n, own, other, lines):
     return not n["slurred"] and all(own[m["start"]][3].lower() == other[m["start"]][3].lower() for m in near if m["start"] in own and m["start"] in other)
 
 
+def one_letter_off(a, b):
+    """Whether two words of at least three letters differ in one letter, or one has a letter more."""
+    if len(a) > len(b): a, b = b, a
+    if a == b or len(a) < 3 or len(b) > len(a) + 1: return False
+    i = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), len(a))
+    return a[i:] == b[i + 1:] if len(a) < len(b) else a[i + 1:] == b[i + 1:]
+
+
+def mend_words(printed, report):
+    """A word that no dictionary has, one letter off from what another singer sings at the same moment, is that word: a stem ran through it on
+    the page. Left alone, "doyn" would also keep the words after it from being shared."""
+    for voice, own in printed.items():
+        for at, (word, _, count, _, _) in list(own.items()):
+            if count > 1 or word.lower() in BEATS or work_out((word,)): continue
+            others = {there[at][0].lower(): there[at] for v, there in printed.items() if v != voice and at in there and there[at][2] == 1 and work_out((there[at][0],))}
+            close = [found for other, found in others.items() if one_letter_off(word.lower(), other)]
+            if len(close) == 1:
+                own[at] = close[0]
+                report["misread words"].append(f'"{word}" as "{close[0][0]}"')
+
+
 def give_words(parts, lyrics, touch, report):
     """Every note gets a word, or goes on with the syllable before it. Words that are printed once are shared by all singers."""
     slurs = any("slurred" in marks for marks in touch.values())
     for sung in parts.values():
         for n in sung: n.update(slurs=slurs, slurred="slurred" in touch[n["noteIds"][0]])
     printed = {v: printed_words(sung, lyrics) for v, sung in parts.items()}
+    mend_words(printed, report)
     bars = defaultdict(lambda: {v: {} for v in parts})  # {(measure, pass): {singer: {start: syllable}}}
     for v, sung in parts.items():
         for n in sung:
