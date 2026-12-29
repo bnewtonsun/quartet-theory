@@ -155,7 +155,7 @@ test("every button and tab that the guide names in bold is in the app", async ()
   const { GUIDE } = await import("../../viewer/src/guide.ts"), { readFile, readdir } = await import("node:fs/promises");
   const folder = new URL("../../viewer/src/", import.meta.url);
   const code = (await Promise.all((await readdir(folder)).filter((f) => f.endsWith(".ts") && !["guide.ts", "about.ts"].includes(f)).map((f) => readFile(new URL(f, folder), "utf8")))).join("\n");
-  const plain = new Set(["The name above the staff", "The blue number beside a note", "An orange name with a question mark", "An orange ring", "A dashed blue ring", "Green behind a note", "About the music", "A folder", "A songbook", "Claude", "PDF files", "Pictures of a page", "Songs you saved", "MusicXML files", "−", "+", "Tenor, Lead, Baritone, Bass", "Space", "Left and right arrow", "Enter", "Escape", "Tab"]);
+  const plain = new Set(["Ctrl and S", "Ctrl, Shift and S", "The name above the staff", "The blue number beside a note", "An orange name with a question mark", "An orange ring", "A dashed blue ring", "Green behind a note", "About the music", "A folder", "A songbook", "Claude", "PDF files", "Pictures of a page", "Songs you saved", "MusicXML files", "−", "+", "Tenor, Lead, Baritone, Bass", "Space", "Left and right arrow", "Enter", "Escape", "Tab"]);
   const bold = GUIDE.flatMap((t) => t.entries).flatMap((e) => e.body).flatMap((b) => (typeof b === "string" ? [b] : Array.isArray(b) ? b : b.steps)).flatMap((s) => s.split("**").filter((_, i) => i % 2));
   assert.ok(bold.length > 80);
   // Bold sentences that begin a list describe something and are no labels.
@@ -174,11 +174,10 @@ test("one menu holds everything, with saving only when a song is open", async ()
   await page.waitForSelector("g.note .degree");
   assert.deepEqual(await page.locator(".top button:visible").evaluateAll((all) => all.map((b) => b.getAttribute("aria-label") ?? b.textContent)), ["Song map", "Original page", "Menu"]);
   await page.click("#menu-button");
-  assert.deepEqual(await shown(), ["Open", "Save", "User guide", "What's new", "About"]);
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
+  assert.deepEqual(await shown(), ["Open", "Save", "Everything, with your corrections", "Export", "User guide", "What's new", "About"]);
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
-  assert.equal(await page.locator("#save-menu button:visible").count(), 5);
+  assert.equal(await page.locator("#export-menu button:visible").count(), 4);
   await page.keyboard.press("Escape");
 });
 

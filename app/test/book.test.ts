@@ -46,8 +46,7 @@ test("a song is chosen from the list, its pages are corrected, and only those ar
   await page.waitForSelector("g.note .degree");
   assert.deepEqual(sent, ["Sample Song.pdf"]);
   await page.click("#menu-button");
-  await page.click("#save-menu summary");
-  const [file] = await Promise.all([page.waitForEvent("download"), page.click('#save-menu button:has-text("Project")')]);
+  const [file] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
   assert.equal(file.suggestedFilename(), "Sample Song.barbershop");
   const original = unzipSync(readFileSync(await file.path()))["original.pdf"];
   assert.equal(execFileSync(python, ["-c", "import sys, pypdfium2 as p; d = p.PdfDocument(sys.stdin.buffer.read()); print(len(d), d[0].get_textpage().get_text_range().split()[0], d[2].get_textpage().get_text_range().split()[0])"], { input: original, encoding: "utf8" }).trim(), "3 RIVER LANTERN");

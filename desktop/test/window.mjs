@@ -61,8 +61,11 @@ async function theApp(browser, minutes) {
 async function save(page, what, target) {
   for (let i = 0; ; i++) {
     await page.click("#menu-button");
-    await page.click("#save-menu summary");
-    await page.locator("#save-menu button", { hasText: what }).first().click();
+    if (what === "Save as") await page.click("#save-as");
+    else {
+      await page.click("#export-menu summary");
+      await page.locator("#export-menu button", { hasText: what }).click();
+    }
     await pause(1000);
     // A slow PC may not be done with the file before, although it is there already. A person tries again.
     if (!/still being saved/.test(await page.locator(".notice").innerText().catch(() => ""))) break;
@@ -145,7 +148,7 @@ async function practice(page) {
   const value = (id) => page.$eval(id, (e) => Number(e.value));
   const tempo = (to) => page.$eval("#tempo", (e, v) => { e.value = String(v); e.dispatchEvent(new Event("input")); e.dispatchEvent(new Event("change")); }, to);
   await page.selectOption("#instrument", "tracks");
-  await page.waitForSelector("#tempo[max='100']");  // the limits of the sung tracks
+  await page.waitForSelector("#tempo[title*='was sung at']");
   await tempo(40);
   await page.click(".play");
   await page.waitForFunction(() => Number(document.getElementById("position").value) > 1, null, { timeout: 60000 });
@@ -201,11 +204,35 @@ async function practice(page) {
   picture("a band sized with a finger");
   assert.ok(await melody() < usual - 10, `the finger did not size the band: ${usual}, then ${await melody()}`);
   step("a finger sizes a band of the song map");
-  const kept = unzipSync(await save(page, "Project", join(results, "With a map.barbershop")));
+  const kept = unzipSync(await save(page, "Save as", join(results, "With a map.barbershop")));
   assert.ok(kept["viewer/plan.json"] && kept["viewer/notes.json"], Object.keys(kept).join(", "));
   assert.match(Buffer.from(kept["viewer/notes.json"]).toString("utf8"), /Bréathe here/);
   await page.click("#song-map");
   step("a song is transposed, and its notes and a line drawn with a finger are saved");
+}
+
+/** Changes the open song and saves it with Save, which must not ask for a name but for a permission at most. */
+async function saves(page, file) {
+  const before = readFileSync(file), shown = await page.textContent("#transposed");
+  await page.click("[aria-label='Up a half step']");
+  await page.waitForFunction((was) => document.querySelector("#transposed").textContent !== was, shown);
+  await page.click("#menu-button");
+  await page.click("#save");
+  const saved = page.waitForFunction(() => /^Saved in /.test(document.querySelector(".notice:not([hidden]) span")?.textContent ?? ""), null, { timeout: 60000 }), asked = mac ? { pressed: null } : await allow(page);
+  await saved;
+  await pause(500);
+  const transpose = (bytes) => JSON.parse(Buffer.from(unzipSync(bytes)["corrections.json"]).toString("utf8")).transpose ?? 0;
+  const [was, now] = [transpose(before), transpose(readFileSync(file))];
+  assert.equal(now, was + 1);
+  assert.deepEqual(readdirSync(join(file, "..")).filter((name) => /\.(new|crswap|tmp)$/.test(name)), []);
+  step(`Save changed the same file, ${asked.pressed ? `after a question answered with "${asked.pressed}"` : "without a question"}`);
+}
+/** Allows the app to change a file, if it asks. */
+async function allow(page) {
+  await pause(1500);
+  if (await page.locator(".notice:not([hidden]) span", { hasText: /^Saved in / }).count()) return { pressed: null };
+  picture("may the app change the file");
+  return screen("allow");
 }
 
 /** Finds the songs in a book. Its pages hold no notes, so none is opened. */
@@ -266,12 +293,13 @@ try {
   await page.click("dialog >> text=Close");
   step("the user guide and About open");
   const pdf = join(results, "Aura Lee.pdf"), project = join(results, "Aura Lee saved.barbershop");
-  await save(page, "Project");  // and the person closes the window for saving
-  const saved = await save(page, "Project", project);
+  await save(page, "Save as");  // and the person closes the window for saving
+  const saved = await save(page, "Save as", project);
   assert.ok(unzipSync(saved)["score.musicxml"]);
   writeFileSync(pdf, unzipSync(saved)["original.pdf"]);
   assert.equal((await save(page, "Clean new copy", join(results, "Clean.pdf"))).subarray(0, 4).toString(), "%PDF");
   step("files are saved where the person chose");
+  await saves(page, project);
 
   // A track that the person already has, in the usual folder, and another folder to choose in the settings.
   const usual = join(home, "Barbershop", "Learning tracks"), other = join(home, "Music", "More tracks");
@@ -403,6 +431,13 @@ try {
   packSample(sample);
   screen("open", { "-Text": sample });
   await page.waitForFunction((before) => document.title !== before, title);
+  await saves(page, sample);
+  await page.click("#menu-button");
+  await page.click("#menu >> text=Open");
+  screen("dialog", { "-Text": project, "-Button": "1" });
+  await page.waitForFunction((before) => document.title === before, title);
+  await pause(1000);
+  await saves(page, project);
   step(`a saved song has the app's icon, and a double-click opens it, also while the app runs: ${title}, then ${await page.title()}`);
   assert.equal(await page.evaluate(() => localStorage.getItem("barbershop.trial")), "kept");
   step("a project opened from a folder starts the app with it, and settings are kept");

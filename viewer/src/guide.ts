@@ -24,7 +24,7 @@ export const GUIDE: Topic[] = [
   { id: "start", title: "Getting started", about: "What the app does, and your first five minutes", entries: [
     { title: "What the app does", body: [
       "Quartet Theory reads barbershop sheet music and shows you how its chords work. It names every chord, numbers each singer's place in it, and plays and explains it. You can hear the song slower, higher or lower, and repeat the measures you are learning. It also helps you find your first note, get to know your part, practice with learning tracks, and plan with your quartet how to tell the story of the song.",
-      "Everything runs on your PC. You need no account, and no internet except for the optional work with Claude."] },
+      "Everything runs on your PC. You need no account, and no internet except for the optional work with Claude and for getting tracks from your chorus's website."] },
     { title: "Your first five minutes", body: [{ steps: [
       "Pick a PDF of barbershop sheet music. If you have none at hand, **Find free barbershop music** on the start screen opens the free sheet music of the Barbershop Harmony Society in your browser. Download a song there.",
       "Choose **Open a song** and pick the PDF. Reading usually takes half a minute to a minute a page, and more on a slow PC.",
@@ -39,7 +39,7 @@ export const GUIDE: Topic[] = [
   { id: "open", title: "Opening music", about: "PDFs, scans, songbooks, and how to get a good reading", entries: [
     { title: "What you can open", body: [
       ["**PDF files**, from a notation program or a scanner.", "**Pictures of a page**, as PNG or JPEG.", "**Songs you saved** in this app. Their names end in .barbershop.", "**MusicXML files** from a notation program, also compressed ones (.mxl)."],
-      "Open the menu with the three lines at the top and choose **Open**, or drop the file anywhere on the window. MIDI files can be saved but not opened."] },
+      "Open the menu with the three lines at the top and choose **Open**, or drop the file anywhere on the window. MIDI files can be exported but not opened."] },
     { title: "Songbooks", body: [
       "Open the PDF of a songbook like any other file. In a PDF of 9 pages or more, the app looks for songs first. That takes a few seconds, or about a minute for a large scanned book. Then choose a song from the list. Only its pages are read, and it becomes a song of its own.",
       "The app finds songs by the table of contents and the large titles, so the list can be wrong. Look at the pages beside it before you open the song. **Add this page** and **Leave out** change where it begins and ends, or enter the page numbers. They count from the start of the file, so they can differ from the numbers printed on the pages.",
@@ -94,7 +94,7 @@ export const GUIDE: Topic[] = [
       ["**Play** starts and stops the song. Drag the slider to go to another place. While it plays, the chord and the words being sung light up.",
         "**Tenor, Lead, Baritone, Bass** turn a part off and on. Double-click a part to hear it alone.",
         "**Transpose** moves the whole song up or down. See “Transpose a song”.",
-        "**Tempo** sets the speed in beats a minute. The pitch stays the same. Sung tracks can go from half their tempo to a quarter faster.",
+        "**Tempo** sets the speed in beats a minute. The pitch stays the same. It goes from 20 to 240 with every sound. Sung tracks sound most natural near the tempo they were sung in.",
         "**Loop** repeats a few measures. See “Practice a few measures over and over”.",
         "**Sound** chooses voices, piano or organ. **Sung tracks** is there too when Synthesizer V has sung the song.",
         "**Marks** follows printed signs such as rit., a tempo and mf. Turn it off for a steady tempo and loudness. It is there only when the song has such marks."]] },
@@ -217,7 +217,18 @@ export const GUIDE: Topic[] = [
       "Under “Mix your own”, each voice has a slider that you can move while it plays. This needs the four solo tracks, or the singing in the song."] },
     { title: "Use tracks that you already have", body: [
       "Tracks that others made work too. Choose **Add tracks**, or name the folder where you keep them under **Settings**. The app goes by the title and the file name, and asks when it is not sure. If it chose the wrong ones, open “Not the right tracks?”. Changing a folder never moves or deletes a file.",
+      "**Look in another folder** adds a folder without a way through Settings. If OneDrive, Google Drive, Dropbox, Box or iCloud keeps a folder on this PC, it is listed there. Go to the folder with your tracks and choose **Use this folder**. A track that is only in the cloud is downloaded by that service when you play it.",
       "The Tracks tab and Settings also work without Synthesizer V."] },
+    { title: "Get tracks from your chorus's website", body: [
+      "Many choruses keep their tracks on a website made with HarmonySite. The app can list those of the open song, if the chorus lets programs read them.",
+      { steps: ["Open “Get tracks from your chorus's website” at the bottom of the Tracks tab, enter the address of the website, and choose **Continue**.", "Sign in with the user name and password that you use there. You see what your login may see.", "Choose **Add** beside a track, or add all of them. They are copied into the folder of the song."] },
+      "If the title on the website is not the same, choose it under “Another title on the website”. Videos and files that are kept elsewhere open in your browser.",
+      "Your password goes only to that website, over a safe connection. With **Stay signed in on this computer**, your computer keeps it locked for your account. **Sign out** removes it.",
+      "Tracks are for the members of the chorus. Ask before you pass them on."] },
+    { title: "Get tracks from other websites", body: [
+      "If your chorus's website doesn't let the app read its tracks, choose **Open the website**, download the tracks in your browser, and come back. The app offers to add what is new in your Downloads folder. **Watch my Downloads folder** does the same for any other website.",
+      "The app copies the files and leaves the downloads where they are. It looks into that folder only after you ask for it, and until you close the app.",
+      "On a site made with HarmonySite, the administrator can ask HarmonySite to turn on the API. It is off until someone asks. Then the tracks appear in the app."] },
   ] },
   { id: "connect", title: "Connect Claude", about: "Ask the Claude app for changes in your own words", entries: [
     { title: "Ask in your own words", body: [
@@ -234,19 +245,24 @@ export const GUIDE: Topic[] = [
       "When you ask, Claude gets the notes, words and chords it needs, and pictures of the printed page. In a folder that you name, it also gets the names of the folders and music files. This goes to Anthropic as part of your chat. Nothing is sent until you ask."] },
   ] },
   { id: "save", title: "Saving and sharing", about: "Song files, PDFs, MusicXML and MIDI", entries: [
-    { title: "What Save offers", body: [
-      ["**Project**: everything, with the original pages, your corrections, the key you chose, your notes, the song map and any singing. Save this one to go on later.",
-        "**Original pages with chords (PDF)**: the pages as they were, with chord names and numbers added. Nothing that is printed is covered or removed.",
+    { title: "Save and Save as", body: [
+      "A song file (.barbershop) holds everything: the original pages, your corrections, the key you chose, your notes, the song map and any singing. Both are in the menu with the three lines.",
+      ["**Save** brings the song file up to date that you opened, or saved last, without asking for a name. A song that has no file yet, such as a PDF that was just read, gets a folder and a name first.",
+        "**Save as…** puts the song in a new file, with a folder and a name you choose. The file you opened stays as it was when you saved it last, and you go on in the new one."],
+      "The first time you save a song after opening it, a small window may ask “Save changes to” and the name of the file. Choose “Save changes” there. With “Cancel”, nothing is saved.",
+      "Songs are not saved by themselves. The app warns you before you open another song or close the window."] },
+    { title: "Export for other programs", body: [
+      "**Export**, in the same menu, always makes a new file and leaves the song file alone:",
+      ["**Original pages with chords (PDF)**: the pages as they were, with chord names and numbers added. Nothing that is printed is covered or removed.",
         "**Clean new copy (PDF)**: the music drawn again, with its title, credits and copyright notice.",
         "**MusicXML**: for notation programs such as MuseScore.",
-        "**MIDI**: one track for each part, with the words."],
-      "Songs are not saved by themselves. The app warns you before you open another song or close the window."] },
+        "**MIDI**: one track for each part, with the words."]] },
     { title: "Before you share", body: [
       "Saving a copy does not give you the right to pass it on. If a song or an arrangement is under copyright, ask the owner before you share it. See “Copyright and AI”."] },
   ] },
   { id: "keys", title: "Keyboard", about: "What the keys do", entries: [
     { title: "Shortcuts", body: [
-      ["**Space** plays and stops the song.", "**Left and right arrow** go to the chord before or after, when the music is active. Click it once first.", "**Enter** plays the chosen chord again.", "**Escape** stops the sound and lets go of the chord. It also closes a window like this one.", "**Tab** goes from one control to the next."],
+      ["**Space** plays and stops the song.", "**Ctrl and S** saves the song, and **Ctrl, Shift and S** saves it as a new file.", "**Left and right arrow** go to the chord before or after, when the music is active. Click it once first.", "**Enter** plays the chosen chord again.", "**Escape** stops the sound and lets go of the chord. It also closes a window like this one.", "**Tab** goes from one control to the next."],
       "On the emotion wheel, the up and down arrows turn it, left goes to a broader feeling and right to a finer one. With Ctrl and the mouse wheel you change the size of the music, the original page or the song map, whichever is under the mouse."] },
   ] },
   { id: "problems", title: "If something goes wrong", about: "A bad reading, no sound, and other trouble", entries: [

@@ -95,6 +95,36 @@ def read_tags(path):
     return out
 
 
+def cloud_folders(home):
+    """[(name, folder)] of the cloud services that keep a folder in step with this computer: OneDrive, Google Drive, Dropbox, Box and iCloud."""
+    out = []
+    env = lambda name: Path(os.environ[name]) if os.environ.get(name) else None
+    try: out += [(p.name, p) for p in sorted(home.glob("OneDrive*"))]
+    except OSError: pass
+    out += [(p.name, p) for n in ("OneDrive", "OneDriveConsumer", "OneDriveCommercial") if (p := env(n))]
+    for place in (env("APPDATA"), env("LOCALAPPDATA"), home / ".dropbox"):  # Dropbox writes down where people put its folder
+        if not place: continue
+        try: accounts = json.loads((place / ("info.json" if place.name == ".dropbox" else "Dropbox/info.json")).read_text(encoding="utf-8"))
+        except (OSError, ValueError): continue
+        for account in accounts.values() if isinstance(accounts, dict) else ():
+            if isinstance(account, dict) and isinstance(account.get("path"), str): out.append(("Dropbox", Path(account["path"])))
+    out += [(n, home / f) for n, f in (("Dropbox", "Dropbox"), ("Google Drive", "Google Drive"), ("Google Drive", "My Drive"), ("Box", "Box"), ("iCloud Drive", "iCloudDrive"))]
+    out += [("Google Drive", Path(d) / "My Drive") for d in getattr(os, "listdrives", lambda: [])()]
+    if sys.platform == "darwin":
+        out.append(("iCloud Drive", home / "Library/Mobile Documents/com~apple~CloudDocs"))
+        # Their names go on with the account, such as "GoogleDrive-" and an email address
+        try: out += [(p.name.split("-")[0].replace("GoogleDrive", "Google Drive"), p) for p in sorted((home / "Library/CloudStorage").iterdir()) if p.name[0] != "."]
+        except OSError: pass
+    there, seen = [], set()
+    for name, path in out:
+        try:
+            if not path.is_dir() or (real := os.path.normcase(path.resolve())) in seen: continue
+        except OSError: continue
+        seen.add(real)
+        there.append((name, path))
+    return there
+
+
 def code(text): return hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()[:20]
 
 
@@ -164,13 +194,12 @@ class Library:
         if not path.is_absolute(): raise Refusal("This folder cannot be opened.")
         try: inside = sorted((e.name for e in os.scandir(path) if e.is_dir() and e.name[0] not in ".$" and not getattr(e.stat(follow_symlinks=False), "st_file_attributes", 0) & 2), key=str.casefold)
         except OSError: raise Refusal(f"{path} cannot be opened.")
-        places = [(home.name or "Home", home), *((n, home / n) for n in ("Desktop", "Documents", "Downloads", "Music", "OneDrive"))]
+        places = [(home.name or "Home", home), *((n, home / n) for n in ("Desktop", "Documents", "Downloads", "Music"))]
         places += [(d, Path(d)) for d in getattr(os, "listdrives", lambda: [])()]
         if sys.platform == "darwin":
-            cloud = home / "Library/Mobile Documents/com~apple~CloudDocs"
-            places += [("iCloud Drive", cloud), *((p.name, p) for p in sorted(Path("/Volumes").glob("*")))]
+            places += [(p.name, p) for p in sorted(Path("/Volumes").glob("*"))]
         return dict(path=str(path), **({"parent": str(path.parent)} if path != path.parent else {}), folders=[dict(name=n, path=str(path / n)) for n in inside],
-                    places=[dict(name=n, path=str(p)) for n, p in places if p.is_dir()])
+                    places=[dict(name=n, path=str(p)) for n, p in places if p.is_dir()], clouds=[dict(name=n, path=str(p)) for n, p in cloud_folders(home)])
 
     # What is in them
 

@@ -94,8 +94,7 @@ test("a check corrects what it is sure of, asks about the rest, and keeps the ke
     await page.waitForFunction(() => !document.querySelector(".ai"));
 
     await page.click("#menu-button");
-    await page.click("#save-menu summary");
-    const [file] = await Promise.all([page.waitForEvent("download"), page.click('#save-menu button:has-text("project")')]);
+    const [file] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
     const files = unzipSync(readFileSync(await file.path())), { edits } = JSON.parse(strFromU8(files["corrections.json"]));
     assert.ok(files["checker/report.json"]);
     assert.ok(Object.values(files).every((f) => !strFromU8(f, true).includes(KEY)));
@@ -130,8 +129,7 @@ test("in a transposed song, Claude compares with the page in its key, and its co
     await page.locator("summary", { hasText: "Changed by the last check (1)" }).click();
     assert.match(await page.locator(".ai").innerText(), /becomes F♯♯4/, "G sharp on the page is F double sharp here");
     await page.click("#menu-button");
-    await page.click("#save-menu summary");
-    const [file] = await Promise.all([page.waitForEvent("download"), page.click('#save-menu button:has-text("project")')]);
+    const [file] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
     const { edits, transpose } = JSON.parse(strFromU8(unzipSync(readFileSync(await file.path()))["corrections.json"]));
     assert.equal(transpose, -1);
     assert.deepEqual(edits.filter((e: { by?: { kind: string }; field: string }) => e.by?.kind === "ai" && e.field === "pitch").map((e: { after: string }) => e.after).sort(), ["C#4", "G#4"]);

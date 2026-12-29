@@ -2,9 +2,14 @@
   {
     "version": "0.27",
     "date": "2026-12-29",
-    "title": "A version for the Mac, better singing, easier looping, and a spell check",
+    "title": "A version for the Mac, better singing, Save and Save as, tracks from your chorus's website, and a spell check",
     "changes": [
       "There is a version for the Mac, with everything that the Windows version does. It needs macOS 14 or later. There is one download for Macs with an Apple chip (M1 or later) and one for older Macs with an Intel chip.",
+      "Save and Save as are now separate in the menu. Save, or Ctrl and S, brings the song file you opened up to date without asking for a name. Save as puts the song in a new file, and you go on in that one. PDF, MusicXML and MIDI files are under Export.",
+      "Tracks: get learning tracks from your chorus's website. If it is made with HarmonySite and lets programs in, sign in with your own login, and the app lists the tracks of the open song. Add one, or all at once.",
+      "Tracks: from any other website, download tracks in your browser. The app can watch your Downloads folder and offer to add what is new to the song.",
+      "Tracks: “Look in another folder” lists the folders of OneDrive, Google Drive, Dropbox, Box and iCloud on this computer, so tracks that you keep there are easy to reach.",
+      "Tempo: it now goes from 20 to 240 beats a minute with every sound, sung tracks included.",
       "Loop: its settings open right above the button, beside the progress bar, and the other buttons stay where they are.",
       "Loop: the button that goes back to the start goes to the start of the loop while measures repeat.",
       "Loop: the measures repeat in time, without a gap.",

@@ -85,6 +85,8 @@ export interface Services {
   pdfAssets: string;
   /** Saves a file. Gives false when the person decides against it. Left out, the browser downloads the file. */
   save?(name: string, data: Blob): Promise<boolean>;
+  /** Lets Save write to the file that a song came from. Left out, saving a project always makes a new file. */
+  songFileWindows?: SongFileWindows;
   /** Every version of the app, newest first, for the menu and the start screen. Left out, the menu has no help. */
   versions?: Version[];
   /** Which build of the app this is, for "About". */
@@ -101,6 +103,26 @@ export interface Services {
   connectClaude?: ConnectClaude;
 }
 
+/** A song file that a person opened or saved. */
+export interface SongFile {
+  name: string;
+  /** Whether it still is where it was. */
+  there(): Promise<boolean>;
+  mayWrite(): Promise<boolean>;
+  /** Asks the person, if the app may not write to it yet. */
+  askToWrite(): Promise<boolean>;
+  write(data: Blob): Promise<void>;
+}
+/** `song` is the file to save to later, when it is a single song file. */
+export interface ChosenFiles { files: File[]; song: SongFile | null }
+/** The computer's own windows for choosing files. They give null when the person closes them. */
+export interface SongFileWindows {
+  open(): Promise<ChosenFiles | null>;
+  dropped(items: DataTransferItemList): Promise<ChosenFiles>;
+  /** Asks for a folder and a name. */
+  saveAs(name: string): Promise<SongFile | null>;
+}
+
 /** Errors that are meant for the person or the assistant are named "FileProblem". */
 export interface SongFiles {
   /** The music and the folders in a folder. Without one, places to start from. */
@@ -112,7 +134,8 @@ export interface SongFiles {
 /** What an assistant gets to see: words, and pictures of the page as data URLs. */
 export interface AssistantAnswer { text: string; pictures?: string[]; failed?: boolean }
 export interface Viewer {
-  open(files: File[]): Promise<void>;
+  /** `song` is the file that Save writes to from then on. */
+  open(files: File[], song?: SongFile | null): Promise<void>;
   /** Uses one of the tools in contract/assistant-tools.json on the open song. `name` is the assistant's, such as "Claude". */
   assist(tool: string, args: Arguments, name: string): Promise<AssistantAnswer>;
 }
@@ -200,8 +223,10 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   let loop: { from: number; to: number } | null = null, faster = 0;
   /** Where an assistant opened or saved the song. Without `sha256` there is no song file yet. */
   let place = null as Place | null;
+  /** The file that a person opened the song from or saved it to. At most one of `place` and this names a song file. */
+  let songFile = null as SongFile | null, savingNow = false;
   /** The versions before each rewriting, the newest last. */
-  let past: { project: Project; place: Place | null; unsaved: boolean; made: Project }[] = [];
+  let past: { project: Project; place: Place | null; songFile: SongFile | null; unsaved: boolean; made: Project }[] = [];
   /** The measures whose printed page an assistant has seen, and how far the reader is. */
   const seen = new Set<number>();
   let readingWords = "";
@@ -284,8 +309,9 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   const ORIGINALS = "Keeps all that is printed on them", CLEAN = "Redrawn, with the title and credits";
   const saveOriginals = entry("Original pages with chords (PDF)", () => void attempt(saveOriginal), ORIGINALS);
   const cleanEntry = entry("Clean new copy (PDF)", () => void attempt(saveClean), CLEAN);
-  const saveMenu = h("details", { id: "save-menu" }, h("summary", {}, h("strong", {}, "Save"), icon("down")),
-    entry("Project", () => void attempt(saveWhole), "Everything, with your corrections"),
+  const saveEntry = entry("Save", () => void save(), "Everything, with your corrections"), saveAsEntry = entry("Save as…", () => void save(true), "In a new file");
+  [saveEntry.id, saveAsEntry.id] = ["save", "save-as"];
+  const exportMenu = h("details", { id: "export-menu" }, h("summary", {}, h("strong", {}, "Export"), icon("down")),
     saveOriginals,
     cleanEntry,
     entry("MusicXML", () => void attempt(async () => { await put(`${nameInKey()}.musicxml`, music!.xml, "application/vnd.recordare.musicxml+xml"); }), "For notation programs"),
@@ -293,7 +319,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   const settingsEntry = entry("Settings", () => singer?.settings()), connectEntry = entry("Connect Claude", () => help?.connect?.open(), "Ask for changes in your own words");
   settingsEntry.hidden = connectEntry.hidden = true;
   void help?.connect?.available().then((can) => { connectEntry.hidden = !can; });
-  const menu = h("div", { class: "menu", id: "menu", popover: "auto" }, entry("Open", () => picker.click()), saveMenu,
+  const menu = h("div", { class: "menu", id: "menu", popover: "auto" }, entry("Open", openWindow), saveEntry, saveAsEntry, exportMenu,
     h("div", { class: "part" }, settingsEntry, connectEntry),
     help && h("div", { class: "part" }, entry("User guide", help.guide), entry("What's new", help.whatsNew), entry("About", help.about)));
   menu.addEventListener("beforetoggle", (event) => {
@@ -302,8 +328,11 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     menu.style.top = `${at.bottom + 6}px`;
     menu.style.right = `${Math.max(8, innerWidth - at.right)}px`;
     menu.style.maxHeight = `${innerHeight - at.bottom - 16}px`;
-    saveMenu.hidden = !project;
-    saveMenu.open = false;
+    exportMenu.hidden = saveEntry.hidden = !project;
+    saveAsEntry.hidden = !project || !services.songFileWindows;
+    exportMenu.open = false;
+    const into = songFile?.name ?? (place?.sha256 ? place.name : null);
+    if (services.songFileWindows) saveEntry.lastElementChild!.textContent = into ? `Everything, in ${into}` : "Everything, in a file you name";
     saveOriginals.lastElementChild!.textContent = shift ? `These stay in the song's original key, ${keyIn(0)}` : ORIGINALS;
     cleanEntry.lastElementChild!.textContent = shift ? `Redrawn in ${keyIn()}, with the title and credits` : CLEAN;
     saveOriginals.hidden = !(project?.original && project.reading && Object.values(project.reading.notes).some((n) => n.box));
@@ -328,9 +357,16 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
 
   // ---- Opening and rebuilding
 
-  async function open(files: File[]): Promise<void> {
+  /** Shows the window for opening files. */
+  function openWindow(): void {
+    const windows = services.songFileWindows;
+    if (!windows) { picker.click(); return; }
+    void attempt(async () => { const found = await windows.open(); if (found) await open(found.files, found.song); });
+  }
+
+  async function open(files: File[], song: SongFile | null = null): Promise<void> {
     if (!files.length || unsaved && project && !(await confirmLoss())) return;
-    await attempt(async () => { if (await openNow(files)) place = null; });
+    await attempt(async () => { if (await openNow(files)) [place, songFile] = [null, song]; });
   }
 
   /** Opens files whatever is open now. Gives false when the person cancels the reading. `pick` chooses the pages when a PDF is a book. */
@@ -978,7 +1014,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   const clock = h("span", { class: "clock" });
   const total = h("span", { class: "clock" });
   const playButton = h("button", { class: "play", onclick: () => void togglePlay() });
-  const tempo = h("input", { type: "range", id: "tempo", min: 40, max: 240, step: 1, oninput: () => {
+  const tempo = h("input", { type: "range", id: "tempo", min: 20, max: 240, step: 1, oninput: () => {
     if (playing) { stopSound(); goOn = true; }
     setTempo(Number(tempo.value));
   }, onchange: () => { if (goOn && !playing) void togglePlay(); goOn = false; } });
@@ -1177,8 +1213,6 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     clock.textContent = time(position);
     total.textContent = time(music.performance.duration);
     const speed = tempoNow(), full = fullTempo();
-    // Singing that is stretched further no longer sounds like singing.
-    [tempo.min, tempo.max] = singing ? [String(Math.ceil(full * 0.5)), String(Math.floor(full * 1.25))] : ["40", "240"];
     tempo.value = String(speed);
     tempo.title = singing ? `The song was sung at ${full}` : "";
     tempoValue.textContent = `${speed}`;
@@ -2333,17 +2367,23 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     return start("reading", found.name, async () => {
       if (!(await openNow([new File([found.bytes], found.name)], pick))) throw new AssistantProblem("The person canceled the reading.");
       place = found.name.toLowerCase().endsWith(EXTENSION) ? { folder: found.folder, name: found.name, sha256: found.sha256 } : { folder: found.folder };
+      songFile = null;
       return `Opened.${unsaved ? " It was read from the page now and is not saved yet." : ""}\n${aboutSong(await openSong())}`;
     });
   }
 
   async function saveFor(args: Arguments): Promise<AssistantAnswer> {
-    const song = await openSong(), folder = wanted(args, "folder") ?? place?.folder, saving = source!, at = place;
+    const song = await openSong(), folder = wanted(args, "folder") ?? place?.folder, saving = source!, at = place, own = songFile;
     free();
+    if (!folder && own && await own.mayWrite() && await own.there()) {
+      await own.write(await packed());
+      if (source === saving) unsaved = false;
+      return { text: `Saved in ${own.name}, the file that the person chose.\nStill open in this song: ${listDoubts(song)}` };
+    }
     if (!folder) throw new AssistantProblem("Nothing was saved. The person opened this song in the app, which doesn't know its folder. Ask in which folder the song file should go, or ask the person to press Save.");
     const same = at?.name && at.sha256 && folder === at.folder ? at : null, data = await saveProject(saving, music!.xml, music!.analysis);
     const saved = await files().write(folder, same?.name ?? saving.name + EXTENSION, data, same?.sha256);
-    if (source === saving) { unsaved = false; place = { folder: saved.folder, name: saved.name, sha256: saved.sha256 }; }
+    if (source === saving) { unsaved = false; place = { folder: saved.folder, name: saved.name, sha256: saved.sha256 }; songFile = null; }
     return { text: `Saved as ${saved.path}${same && saved.name !== same.name ? ". The file it was opened from has changed since then, so it was left alone" : ""}.\nStill open in this song: ${listDoubts(song)}` };
   }
 
@@ -2386,10 +2426,10 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     const kept: Project["extras"] = settings && plan.score.measures.length === song.score.measures.length ? { [SETTINGS]: settings, ...ownNotes } : ownNotes;
     const next: Project = { name: song.version ? old.name : `${old.name} (${plan.version.name})`, xml: plan.xml, reading: plan.reading, voices: old.voices, edits: plan.edits, original: null, notes: [],
       extras: { ...kept, [VERSION]: new TextEncoder().encode(`${JSON.stringify(plan.version, null, 1)}\n`) } };
-    const before = { project: source!, place, unsaved, made: next };
+    const before = { project: source!, place, songFile, unsaved, made: next };
     await show(next, true);
     past.push(before);
-    if (!song.version) place = place && { folder: place.folder };
+    if (!song.version) [place, songFile] = [place && { folder: place.folder }, null]; // the first song's file is not this one's
     const now = await openSong(), first = now.score.measures.findIndex((m) => plan.touched.has(m.id));
     if (first >= 0) showPlace([], first, true);
     tell(`${name} ${song.version ? "changed this version" : `made a new version, “${plan.version.name}”`}: ${plan.reason}${song.version ? "" : " The song it was made from is unchanged."}`, false, h("button", { onclick: () => void attempt(async () => { await stepBack(); }) }, "Undo"));
@@ -2405,7 +2445,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     if (JSON.stringify(source.edits) !== JSON.stringify(last.made.edits)) throw new ReaderProblem("Corrections were made after the rewriting. Undo those first.");
     const rest = past.slice(0, -1);
     await show(last.project, last.unsaved);
-    [past, place] = [rest, last.place];
+    [past, place, songFile] = [rest, last.place, last.songFile];
     tell("The rewriting is undone.");
   }
 
@@ -2510,9 +2550,44 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     setTimeout(() => URL.revokeObjectURL(url), 60000);
     return true;
   }
-  async function saveWhole(): Promise<void> {
-    const saving = source;
-    if (await put(source!.name + EXTENSION, await saveProject(source!, music!.xml, music!.analysis), "application/zip") && source === saving) unsaved = false;
+  const packed = async (): Promise<Blob> => new Blob([await saveProject(source!, music!.xml, music!.analysis)], { type: "application/zip" });
+  /** Saves the whole song in the file it came from. Without one, or when `anew` is set, the person chooses a folder and a name. */
+  async function save(anew = false): Promise<void> {
+    if (!project || savingNow) return;
+    savingNow = true;
+    try { await attempt(() => saveSong(anew)); } finally { savingNow = false; }
+  }
+  async function saveSong(anew: boolean): Promise<void> {
+    const saving = source!, { extras } = saving, windows = services.songFileWindows, at = place;
+    /** Whether nothing was changed while the file was written. */
+    const asSaved = (): boolean => source === saving && saving.extras === extras;
+    if (!windows) {
+      if (await put(saving.name + EXTENSION, new Uint8Array(await (await packed()).arrayBuffer()), "application/zip") && asSaved()) unsaved = false;
+      return;
+    }
+    if (!anew && at?.name && at.sha256) { // the assistant opened it, and the app's program knows where it is
+      const saved = await files().write(at.folder, at.name, new Uint8Array(await (await packed()).arrayBuffer()), at.sha256);
+      if (asSaved()) unsaved = false;
+      if (source?.xml === saving.xml) place = { folder: saved.folder, name: saved.name, sha256: saved.sha256 };
+      tell(saved.name === at.name ? `Saved in ${saved.name}.` : `Another program changed ${at.name}, so this was saved beside it as ${saved.name}.`);
+      return;
+    }
+    let to = anew ? null : songFile;
+    if (to && !(await to.there())) to = null; // it was moved, renamed or deleted
+    if (to && !(await to.askToWrite())) { tell(`Nothing was saved, because the app may not change ${to.name}. Press Save again and allow it, or use Save as.`, true); return; }
+    // Browsers only show the window right after a click, so the song is packed while it is open.
+    const data = packed();
+    data.catch(() => {});
+    to ??= await windows.saveAs(saving.name + EXTENSION);
+    if (!to) return;
+    try { await to.write(await data); } catch (e) { console.error(e); tell(`${to.name} could not be saved there. Use Save as to choose another folder or name.`, true); return; }
+    if (asSaved()) unsaved = false;
+    if (to !== songFile && source?.xml === saving.xml) { // still the same song, also when it was changed meanwhile
+      [songFile, place] = [to, null];
+      source.name = project!.name = to.name.replace(/\.barbershop$/i, "");
+      paint();
+    }
+    tell(`Saved in ${to.name}.`);
   }
   async function saveOriginal(): Promise<void> {
     const { annotateOriginal } = await import("./pdf.ts");
@@ -2534,12 +2609,21 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   picture.innerHTML = circleSvg({ keys: [{ tonic: "F", mode: "major", fifthsFromC: -1 }], chords: falling } as Analysis, falling[3], null);
   welcome.append(
     h("div", { class: "intro" }, h("h2", {}, "See and hear every chord"), h("p", {}, "Open a song to see its chords named, hear how each one is built, and follow the harmony around the circle of fifths."),
-      h("div", { class: "row" }, h("button", { class: "strong", onclick: () => picker.click() }, "Open a song"), h("a", { class: "plain", href: FREE_MUSIC, target: "_blank", rel: "noopener" }, "Find free barbershop music")),
+      h("div", { class: "row" }, h("button", { class: "strong", onclick: openWindow }, "Open a song"), h("a", { class: "plain", href: FREE_MUSIC, target: "_blank", rel: "noopener" }, "Find free barbershop music")),
       h("p", { class: "hint" }, `Opens ${services.readPages ? "PDFs, scanned pages, " : ""}saved projects and MusicXML. You can also drop files here.`), welcomeChoice, version), picture,
   );
   root.addEventListener("dragover", (e) => { e.preventDefault(); root.classList.add("dropping"); });
   root.addEventListener("dragleave", (e) => { if (!root.contains(e.relatedTarget as Node | null)) root.classList.remove("dropping"); });
-  root.addEventListener("drop", (e) => { e.preventDefault(); root.classList.remove("dropping"); void open([...(e.dataTransfer?.files ?? [])]); });
+  root.addEventListener("drop", (e) => { e.preventDefault(); root.classList.remove("dropping"); 
+    const items = e.dataTransfer?.items, windows = services.songFileWindows;
+    if (items?.length && windows) void attempt(async () => { const found = await windows.dropped(items); await open(found.files, found.song); });
+    else void open([...(e.dataTransfer?.files ?? [])]);
+  });
+  addEventListener("keydown", (e) => {
+    if (!(onMac ? e.metaKey : e.ctrlKey) || e.altKey || e.key.toLowerCase() !== "s") return;
+    e.preventDefault(); // a browser would save its page
+    if (!e.repeat && !root.querySelector("dialog[open]")) void save(e.shiftKey);
+  });
   addEventListener("beforeunload", (e) => { if (unsaved) e.preventDefault(); });
 
   let width = 0, pause = 0;

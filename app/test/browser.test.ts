@@ -36,8 +36,8 @@ const words = async (page: Page, selector: string): Promise<string[]> => (await 
 
 async function saved(page: Page, name: string): Promise<Buffer> {
   await page.click("#menu-button");
-  await page.click("#save-menu summary");
-  const [file] = await Promise.all([page.waitForEvent("download"), page.click(`#save-menu button:has-text("${name}")`)]);
+  if (name !== "Save") await page.click("#export-menu summary");
+  const [file] = await Promise.all([page.waitForEvent("download"), page.click(name === "Save" ? "#save" : `#export-menu button:has-text("${name}")`)]);
   return readFileSync(await file.path());
 }
 
@@ -59,7 +59,7 @@ test("choosing another reading corrects the note, renames the chord, survives sa
   await page.locator(".card", { hasText: "The reader's other guess" }).getByText("Commit this alternative").click();
   await page.waitForSelector("g.note.corrected#n3R");
   assert.notEqual((await words(page, ".chord-name"))[2], "G7?");
-  const project = await saved(page, "Project");
+  const project = await saved(page, "Save");
   await page.setInputFiles("input[type=file]", { name: "again.barbershop", mimeType: "application/zip", buffer: project });
   await page.waitForFunction(() => document.querySelector("#tab-chord")?.getAttribute("aria-selected") === "true");
   await page.waitForSelector("g.note.corrected#n3R");
@@ -97,7 +97,7 @@ test("the melody is a line through the music, and a person can give a passage to
   await page.click(".giving >> text=Bass");
   await page.waitForFunction((was) => document.querySelector(".sheet .melody")!.getAttribute("d") !== was, lead);
   await page.waitForSelector("text=You said so.");
-  const { contractVersion, edits } = JSON.parse(strFromU8(unzipSync(await saved(page, "project"))["corrections.json"])) as { contractVersion: string; edits: { field: string; after: string }[] };
+  const { contractVersion, edits } = JSON.parse(strFromU8(unzipSync(await saved(page, "Save"))["corrections.json"])) as { contractVersion: string; edits: { field: string; after: string }[] };
   assert.deepEqual([contractVersion, edits.length, edits[0].field, edits[0].after], ["0.29", 1, "melody", "B"]);
   await page.click(".giving summary");
   await page.click("text=Go back to what the app found");
@@ -142,7 +142,7 @@ test("a click on a word opens the words of that singer's measure, and the order 
   await page.fill("#mark-text", "slower");
   await page.click("text=Add this mark");
   await page.waitForFunction((was) => [...document.querySelectorAll(".where .clock")].at(-1)!.textContent !== was, longer);
-  const edits = JSON.parse(strFromU8(unzipSync(await saved(page, "project"))["corrections.json"])).edits as { field: string }[];
+  const edits = JSON.parse(strFromU8(unzipSync(await saved(page, "Save"))["corrections.json"])).edits as { field: string }[];
   assert.deepEqual(edits.map((e) => e.field), ["lyric", "signs", "mark"]);
   await page.close();
 });
@@ -167,7 +167,7 @@ test("a PDF is read, shown and saved with the project", async () => {
   await page.waitForSelector("dialog >> text=Page 1 of 3");
   await page.waitForSelector("g.note .degree");
   assert.equal(await page.locator("dialog").count(), 0);
-  const files = unzipSync(new Uint8Array(await saved(page, "Project")));
+  const files = unzipSync(new Uint8Array(await saved(page, "Save")));
   assert.deepEqual(Object.keys(files).sort(), ["corrected/analysis.json", "corrected/score.musicxml", "corrections.json", "original.pdf", "reading.json", "score.musicxml"]);
   await page.close();
 });
@@ -219,7 +219,7 @@ test("a missed note can be added, heard, saved and taken back", async () => {
   await page.click("text=Add this note");
   await page.waitForSelector("g.note.corrected#a1");
   assert.equal(await page.locator("g.note").count(), count + 1);
-  const files = unzipSync(new Uint8Array(await saved(page, "Project")));
+  const files = unzipSync(new Uint8Array(await saved(page, "Save")));
   assert.deepEqual(JSON.parse(strFromU8(files["corrections.json"])).edits, [{ id: "p1", op: "insert", noteId: "a1", at: { measureId: "m3", offset: "1" }, duration: "2", voice: "R", after: "Db3", by: { kind: "person" } }]);
   await page.click("#tab-check");
   await page.locator("summary", { hasText: "Settled" }).click();
@@ -329,7 +329,7 @@ test("a singer can get words of their own, or those of another singer", async ()
   await page.locator(".words input").nth(1).fill("_");
   await page.click("text=Commit these words");
   await page.waitForFunction(() => [...document.querySelectorAll("g.syl")].some((g) => g.textContent!.trim() === "Doo"));
-  const edits = JSON.parse(strFromU8(unzipSync(await saved(page, "project"))["corrections.json"])).edits as { noteId: string; field: string; after: string; by: { kind: string } }[];
+  const edits = JSON.parse(strFromU8(unzipSync(await saved(page, "Save"))["corrections.json"])).edits as { noteId: string; field: string; after: string; by: { kind: string } }[];
   const doo = edits.find((e) => e.after === "Doo")!;
   assert.ok(doo.noteId.endsWith("B") && doo.field === "lyric" && doo.by.kind === "person");
   assert.ok(edits.some((e) => e.after === "_"), "a held syllable is kept");

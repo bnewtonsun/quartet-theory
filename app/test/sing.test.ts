@@ -119,8 +119,7 @@ test("a song goes to Synthesizer V and comes back sung", { timeout: 180000 }, as
   if (process.env.KEEP) cpSync(join(home, "Barbershop/Learning tracks/Aura Lee"), join(process.env.KEEP, "tracks"), { recursive: true });
 
   await page.click("#menu-button");
-  await page.click("#save-menu summary");
-  const [file] = await Promise.all([page.waitForEvent("download"), page.click('#save-menu button:has-text("project")')]);
+  const [file] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
   const saved = join(home, "sung.barbershop");
   await file.saveAs(saved);
   const files = unzipSync(readFileSync(saved));
@@ -332,7 +331,7 @@ test("a transposed song is sung again, and the tracks of both keys stay side by 
   await first.close();
   const page = await opened(join(home, "sung.barbershop"));
   await page.selectOption("#instrument", "tracks");
-  await page.waitForSelector("#tempo:not([max=\"240\"])");  // the sung tracks are loaded, and their tempo has limits of its own
+  await page.waitForSelector("#tempo[title*=\"was sung at\"]");  // the sung tracks are loaded
   await page.click("[aria-label='Up a half step']");
   await page.waitForSelector(".notice >> text=The sung tracks were sung in B♭ major");
   await page.click("#tab-tracks");
@@ -364,8 +363,7 @@ test("a transposed song is sung again, and the tracks of both keys stay side by 
 
   // Closing the app loses nothing in the new key either.
   await page.click("#menu-button");
-  await page.click("#save-menu summary");
-  const [file] = await Promise.all([page.waitForEvent("download"), page.click('#save-menu button:has-text("project")')]), saved = join(home, "sung in B.barbershop");
+  const [file] = await Promise.all([page.waitForEvent("download"), page.click("#save")]), saved = join(home, "sung in B.barbershop");
   await file.saveAs(saved);
   await page.close();
   execFileSync(python, [join(root, "contract/validate.py"), saved]);

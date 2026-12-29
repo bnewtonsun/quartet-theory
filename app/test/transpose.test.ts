@@ -43,8 +43,8 @@ async function opened(file: string): Promise<Page> {
 }
 async function saved(page: Page, name: string): Promise<{ name: string; bytes: Buffer; path: string }> {
   await page.click("#menu-button");
-  await page.click("#save-menu summary");
-  const [file] = await Promise.all([page.waitForEvent("download"), page.click(`#save-menu button:has-text("${name}")`)]) as [Download, void];
+  if (name !== "Save") await page.click("#export-menu summary");
+  const [file] = await Promise.all([page.waitForEvent("download"), page.click(name === "Save" ? "#save" : `#export-menu button:has-text("${name}")`)]) as [Download, void];
   const path = await file.path();
   return { name: file.suggestedFilename(), bytes: readFileSync(path), path };
 }
@@ -95,8 +95,8 @@ test("the buttons move the song, what is saved follows, and the original page ke
   assert.doesNotMatch(xml.bytes.toString(), /<fifths>-2<\/fifths>/);
   assert.equal((await saved(page, "MIDI")).name, "aura-lee in C major.mid");
   await page.click("#menu-button");
-  await page.click("#save-menu summary");
-  assert.match(await page.textContent("#save-menu button:has-text('Original pages')") ?? "", /These stay in the song's original key, B♭ major/);
+  await page.click("#export-menu summary");
+  assert.match(await page.textContent("#export-menu button:has-text('Original pages')") ?? "", /These stay in the song's original key, B♭ major/);
   await page.keyboard.press("Escape");
   const pages = await saved(page, "Original pages"), clean = await saved(page, "Clean new copy");
   assert.deepEqual([pages.name, clean.name], ["aura-lee with chords (original key).pdf", "aura-lee in C major clean copy.pdf"]);
@@ -106,7 +106,7 @@ test("the buttons move the song, what is saved follows, and the original page ke
     assert.doesNotMatch(text(clean.path), /B♭7?\s+(E♭|F7)/);
   }
 
-  const project = await saved(page, "Project"), inside = unzipSync(new Uint8Array(project.bytes)), own = unzipSync(new Uint8Array(readFileSync(example)));
+  const project = await saved(page, "Save"), inside = unzipSync(new Uint8Array(project.bytes)), own = unzipSync(new Uint8Array(readFileSync(example)));
   assert.equal(project.name, "aura-lee.barbershop");
   assert.deepEqual(inside["score.musicxml"], own["score.musicxml"], "the reading itself is untouched");
   assert.equal(JSON.parse(strFromU8(inside["corrections.json"])).transpose, 2);
@@ -137,7 +137,7 @@ test("a note corrected in another key is right in the original one too", async (
   await page.click("text=Higher");
   await page.locator("text=Commit this alternative").last().click();
   await page.waitForSelector(`[id="${id}"].corrected`);
-  const project = await saved(page, "Project"), inside = unzipSync(new Uint8Array(project.bytes)), [edit] = JSON.parse(strFromU8(inside["corrections.json"])).edits.filter((e: { noteId: string }) => e.noteId === id);
+  const project = await saved(page, "Save"), inside = unzipSync(new Uint8Array(project.bytes)), [edit] = JSON.parse(strFromU8(inside["corrections.json"])).edits.filter((e: { noteId: string }) => e.noteId === id);
   execFileSync(process.env.PYTHON ?? "python3", [at("../../contract/validate.py"), project.path], { stdio: "pipe" });
   const pitch = (xml: string): string => new RegExp(`id="${id}"[\\s\\S]*?<step>(\\w)</step>(?:\\s*<alter>(-?\\d)</alter>)?\\s*<octave>(\\d)`).exec(xml)!.slice(1).map((x) => ({ "-1": "b", 1: "#" })[x ?? ""] ?? x ?? "").join("");
   assert.equal(edit.before, pitch(strFromU8(inside["score.musicxml"])), "the correction is kept as the page has it");
@@ -147,7 +147,7 @@ test("a note corrected in another key is right in the original one too", async (
 test("singing in the old key gives way to another sound and says so", async () => {
   const page = await opened(sung);
   await page.selectOption("#instrument", "tracks");
-  await page.waitForFunction(() => document.querySelector<HTMLInputElement>("#tempo")!.max !== "240");
+  await page.waitForFunction(() => document.querySelector<HTMLInputElement>("#tempo")!.title.includes("was sung at"));
   await page.click("[aria-label='Down a half step']");
   await page.waitForSelector(".notice >> text=The sung tracks were sung in F major");
   assert.notEqual(await page.inputValue("#instrument"), "tracks");

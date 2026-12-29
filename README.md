@@ -29,7 +29,7 @@ the app needs is in it, about 600 MB once installed, so it works without the int
 
 ## Privacy
 
-This is the privacy policy of Quartet Theory for Windows. The app has no accounts, no ads and no tracking, and its makers receive
+This is the privacy policy of Quartet Theory. The app has no accounts of its own, no ads and no tracking, and its makers receive
 nothing from it.
 
 - **Your music.** PDFs, scans, songs, corrections and learning tracks are read and kept on your PC, in the folders you choose. The
@@ -43,8 +43,16 @@ nothing from it.
 - **The Claude app, if you connect it.** Only when you ask Claude about your songs there, the app hands it the notes, words and
   chords it needs, and pictures of the printed page. When you ask it to work in a folder, the app also gives it the names of the
   folders, sheet music and song files in there, opens the music, and saves song files beside it. It names no other files. All of this
-  goes to Anthropic as part of your chat, under your own Claude account. The app itself talks only to programs on your PC. The plugin that you add to
+  goes to Anthropic as part of your chat, under your own Claude account. For this, the app itself talks only to programs on your PC. The plugin that you add to
   Claude is kept in your Claude account. It holds the place of the app on your PC, which can include your Windows user name.
+- **Your chorus's website, if you use it.** Only when you ask for learning tracks from a website made with HarmonySite, the app
+  connects to the address you enter. It sends your user name and password for that website there and nowhere else, always over an
+  encrypted connection, and downloads the list of tracks and the tracks you choose. If you stay signed in, your computer keeps the
+  password locked for your account, with the data protection of Windows or in the keychain of a Mac. "Sign out" removes it. The
+  address and your user name are in the app's settings. None of this goes into a song file. What the website records about your
+  visit is up to your chorus and HarmonySite.
+- **Your Downloads folder.** Only after you ask the app to watch it, or open a website from the Tracks tab, it looks for new sound
+  files in there, until you close it. It copies those you choose, and changes nothing in the folder.
 - **Your Anthropic key.** If you enter one, the app keeps it in its settings on your PC, where your Windows account protects it. It
   is not encrypted beyond that. It is sent only to Anthropic, and "Forget the key" removes it.
 - **Microsoft.** The window is drawn by Microsoft Edge WebView2, a part of Windows. If a PC lacks it, the app asks before it

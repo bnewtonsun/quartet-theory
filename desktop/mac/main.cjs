@@ -123,11 +123,30 @@ function openWaiting() {
   if (!ready || !waiting) return;
   const file = waiting;
   waiting = null;
-  try { post({ type: "open" }, { name: path.basename(file), bytes: fs.readFileSync(file) }); }
-  catch (error) { ask(`${path.basename(file)} could not be opened.`, ["OK"], { detail: String(error.message) }); }
+  try {
+    fs.accessSync(file, fs.constants.R_OK);
+    opened.push(fs.realpathSync(file));
+    post({ type: "open" }, { name: path.basename(file), id: opened.length - 1 });
+  } catch (error) { ask(`${path.basename(file)} could not be opened.`, ["OK"], { detail: String(error.message) }); }
 }
 
-/** Every file the page saves goes through the usual window for choosing a folder and a name. */
+// The page can read and write only the files that the person opened from a folder, and doesn't learn where they are.
+const opened = [];
+function openedFile(event, id) {
+  if (event.sender !== window?.webContents || event.senderFrame !== event.sender.mainFrame || !server.address || !event.senderFrame.url.startsWith(server.address) || !opened[id]) throw new Error("This file is not open.");
+  return opened[id];
+}
+ipcMain.handle("read", (event, id) => fs.promises.readFile(openedFile(event, id)));
+ipcMain.handle("write", async (event, id, bytes) => {
+  const file = openedFile(event, id), fresh = path.join(path.dirname(file), `.${path.basename(file)}.new`);
+  // The song changes only when all is written, so a fault leaves the older one as it was.
+  try {
+    await fs.promises.writeFile(fresh, bytes, { mode: (await fs.promises.stat(file)).mode });
+    await fs.promises.rename(fresh, file);
+  } catch (error) { await fs.promises.rm(fresh, { force: true }); throw error; }
+});
+
+/** A new file that the page saves goes through the usual window for choosing a folder and a name. */
 function save(_, item) {
   const name = item.getFilename(), ending = path.extname(name).toLowerCase();
   item.setSaveDialogOptions({ defaultPath: name, filters: ending ? [{ name: KINDS[ending] ?? "File", extensions: [ending.slice(1)] }] : [] });

@@ -41,8 +41,9 @@ const started = (): Promise<number[]> => page.evaluate(() => (window as unknown 
 
 test("sung tracks play at half their tempo", async () => {
   await page.selectOption("#instrument", "tracks");
-  await page.waitForFunction(() => (document.getElementById("tempo") as HTMLInputElement).min === "40" && (document.getElementById("tempo") as HTMLInputElement).max === "100");
+  await page.waitForFunction(() => (document.getElementById("tempo") as HTMLInputElement).title.includes("was sung at"));
   assert.equal(await tempo(), "80");
+  assert.deepEqual(await page.$eval("#tempo", (e) => [(e as HTMLInputElement).min, (e as HTMLInputElement).max]), ["20", "240"]);
   const whole = await length();
   await setTempo(40);
   assert.ok(Math.abs((await length()) - 2 * whole) < 0.02);

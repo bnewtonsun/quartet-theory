@@ -27,8 +27,7 @@ async function opened(file: string): Promise<void> {
 }
 async function saved(): Promise<string> {
   await page.click("#menu-button");
-  await page.click("#save-menu summary");
-  const [file] = await Promise.all([page.waitForEvent("download"), page.locator("#save-menu button").first().click()]);
+  const [file] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
   const path = join(folder, "Saved.barbershop");
   await file.saveAs(path);
   return path;

@@ -19,6 +19,8 @@ npm run typecheck
 
 ## What it saves
 
+Save writes to the song file that is open, and Save as to a new one, when the host passes in `songFileWindows`. Without it, saving always downloads a new file. The other formats are under Export.
+
 | File | Contents |
 | --- | --- |
 | Project | `score.musicxml` as the reader wrote it, `reading.json`, `corrections.json`, `original.pdf` (or `.png`, `.jpg`), and the corrected score with its analysis in `corrected/`. Entries from other programs are kept |
@@ -73,7 +75,7 @@ best, and a note without a recording is made from the nearest one.
 A project with `vocals/tracks/` gets a fourth sound, "Sung tracks". All tracks run on one clock at their own tempo, and a click
 on a note plays that singer's syllable. With "Hear" off, the balance is taken out of the singing again.
 
-Sung tracks play at 50 to 125 percent of their tempo with the pitch unchanged. `src/slow.ts` decides where every sound goes: beats stay
+Sung tracks play at any tempo of the slider with the pitch unchanged. `src/slow.ts` decides where every sound goes: beats stay
 even, vowels change their length and consonants do not. `src/stretch.ts` makes the slower singing in pieces of about 9 seconds, shortly
 before they are heard, with the Rubber Band Library as `assets/slow.wasm`. `slow/build.sh` makes that file from the source code beside it.
 

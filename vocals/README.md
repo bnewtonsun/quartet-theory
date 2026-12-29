@@ -48,6 +48,8 @@ Scripts can't choose a voice, save the project or export, so those steps are don
 | `learning_tracks.py` | The 17 mixes |
 | `follow.py` | Finds the notes of a song in a learning track, so that the app can light the music while it plays |
 | `library.py` | Finds the learning tracks of a song, also those that others made, in the folders you choose |
+| `harmonysite.py`, `keeper.py` | Get tracks from a chorus's website that is made with HarmonySite, and keep the login locked by the system |
+| `downloads.py` | Notices sound files that come into the Downloads folder, when asked to |
 | `add_tracks.py` | Puts the exported voices into a project, for the app to play |
 | `service.py` | The hand-off for the app: installs the script, sends songs, and watches for the exports |
 | `pretend_studio.py` | Runs the script in the stand-in, or takes the project that the app wrote, and exports buzzing voices, for tests of the whole path |

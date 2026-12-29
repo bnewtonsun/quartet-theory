@@ -1,16 +1,18 @@
 /** Talks to the window of the desktop version (desktop/src/MainWindow.cs). In a browser there is none, and the app does without. */
+import type { ChosenFiles } from "@barbershop-chords/viewer";
+import { chosen, type Handle } from "./songfile.ts";
 
 /** What the window sends. A file to open comes beside the message, as a handle. */
 type Message = { type: "open" } | { type: "saved"; state: "done" | "cancelled" | "failed" };
 interface Window {
   postMessage(message: { type: "ready" }): void;
-  addEventListener(type: "message", listener: (e: { data: Message; additionalObjects?: ArrayLike<{ getFile(): Promise<File> }> }) => void): void;
+  addEventListener(type: "message", listener: (e: { data: Message; additionalObjects?: ArrayLike<Handle> }) => void): void;
 }
 export interface Desktop {
   /** Offers the usual window for choosing a folder and a name. Gives false when the person closes it. */
   save(name: string, data: Blob): Promise<boolean>;
   /** Songs that the person opened from a folder. */
-  onOpen(open: (files: File[]) => void): void;
+  onOpen(open: (found: ChosenFiles) => void): void;
 }
 
 function connect(shell: Window): Desktop {
@@ -28,7 +30,7 @@ function connect(shell: Window): Desktop {
     },
     onOpen(open) {
       shell.addEventListener("message", ({ data, additionalObjects }) => {
-        if (data.type === "open" && additionalObjects) void Promise.all(Array.from(additionalObjects, (f) => f.getFile())).then(open);
+        if (data.type === "open" && additionalObjects) void chosen(Array.from(additionalObjects)).then(open);
       });
       shell.postMessage({ type: "ready" });
     },

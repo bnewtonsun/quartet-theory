@@ -63,7 +63,7 @@ function Get-Windows { $AE::RootElement.FindAll("Children", $all) | Where-Object
 
 function Wait-Dialog {
     for ($i = 0; $i -lt 60; $i++) {
-        foreach ($p in Get-Process Barbershop, powershell -ErrorAction SilentlyContinue | Where-Object Id -ne $PID) {
+        foreach ($p in Get-Process Barbershop, msedgewebview2, powershell -ErrorAction SilentlyContinue | Where-Object Id -ne $PID) {
             foreach ($w in $AE::RootElement.FindAll("Children", (New-Object System.Windows.Automation.PropertyCondition($AE::ProcessIdProperty, $p.Id)))) {
                 if ($w.Current.ClassName -eq "#32770") { return $w }
                 $d = Find $w $AE::ClassNameProperty "#32770"
@@ -85,7 +85,8 @@ switch ($Do) {
         $title = $d.Current.Name
         Start-Sleep -Milliseconds 700  # its parts load one after the other
         if ($Text) {
-            $name = Find $d $AE::AutomationIdProperty "1001" "Edit"
+            $name = Find $d $AE::AutomationIdProperty "1001" "Edit"  # when saving
+            if (-not $name) { $name = Find $d $AE::AutomationIdProperty "1148" "Edit" }  # when opening
             $box = [IntPtr]$name.Current.NativeWindowHandle
             [Native]::SendMessageW($box, 0x00B1, [IntPtr]::Zero, [IntPtr]-1) | Out-Null  # chooses all of the suggested name
             foreach ($letter in $Text.ToCharArray()) { [Native]::SendMessageW($box, 0x0102, [IntPtr][int]$letter, [IntPtr]::Zero) | Out-Null }  # types over it
@@ -94,6 +95,23 @@ switch ($Do) {
         # WM_COMMAND, as when the button is pressed: 1 is OK or Save, 2 is Cancel.
         [Native]::PostMessageW($d.Current.NativeWindowHandle, 0x0111, [IntPtr][int]$Button, [IntPtr]::Zero) | Out-Null
         ConvertTo-Json -Compress @{ title = $title; words = $words; typed = $typed }
+    }
+    "allow" {  # presses the button that lets the app change a file
+        $seen = @()
+        for ($i = 0; $i -lt 40; $i++) {
+            $seen = @()
+            foreach ($b in $AE::RootElement.FindAll("Descendants", (New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)))) {
+                $name = $b.Current.Name
+                $seen += $name
+                if ($name -match "^(Allow|Save changes|Edit file|Edit files|Allow this time|Yes)") {
+                    $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+                    ConvertTo-Json -Compress @{ pressed = $name }
+                    exit
+                }
+            }
+            Start-Sleep -Milliseconds 500
+        }
+        throw "No button allows it. There are: $($seen -join ', ')"
     }
     "front" {
         $id = 0

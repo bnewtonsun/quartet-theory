@@ -12,6 +12,8 @@ The app in a window of its own on Windows: no browser tab, no black window. `Bar
   sent to Synthesizer V.
 - `serve.py --tied` ends when the window's program ends, however that happens.
 - Page and window talk through `app/src/desktop.ts` and `src/MainWindow.cs`: files opened from a folder, and whether a file was saved.
+- Song files are opened and saved with the browser's own windows for choosing files (`app/src/songfile.ts`), because only their handles let Save write to the same
+  file again. A double-click gives the page a handle that can only read. The first Save then asks the person. Exported files go through `Save` in `src/MainWindow.cs`.
 - Its own files are in `%LOCALAPPDATA%\BarbershopReader`: `desktop/` (settings, as a browser keeps them), `desktop-window.txt` (where the
   window was) and `desktop-log.txt` (what `serve.py` said).
 
@@ -47,7 +49,8 @@ for the Store page. The Store version keeps its reading parts and settings in `%
 WebView2, so the pages behave the same on both.
 
 - `mac/preload.cjs` gives the page the same `chrome.webview` as WebView2 does. The page, `starting.html` and `app/src/desktop.ts` don't know which window they are in. A new
-  message between page and window has to go into both `src/MainWindow.cs` and `mac/main.cjs`.
+  message between page and window has to go into both `src/MainWindow.cs` and `mac/main.cjs`. Electron can't give the page a handle for a double-clicked song, so `mac/preload.cjs` makes
+  one that reads and writes through `mac/main.cjs`.
 - `runtime.py` puts Python together for both systems, from the same lock file and the same models. Two libraries have a slightly older version on a
   Mac, because the newest are not made for macOS 14 or for Intel chips. `INSTEAD` there names them. Raising a version in the lock file means looking there too.
 - Macs with an Apple chip and with an Intel chip each get a download of their own, built on a Mac of that kind.

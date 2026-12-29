@@ -84,8 +84,7 @@ test("Claude reads the open song, changes it, and the change can be seen, undone
   await page.locator("summary", { hasText: "Changed because you asked Claude (2)" }).click();
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "list.png") });
   await page.click("#menu-button");
-  await page.click("#save-menu summary");
-  const [file] = await Promise.all([page.waitForEvent("download"), page.click('#save-menu button:has-text("project")')]), saved = join(home, "saved.barbershop");
+  const [file] = await Promise.all([page.waitForEvent("download"), page.click("#save")]), saved = join(home, "saved.barbershop");
   await file.saveAs(saved);
   const { contractVersion, edits } = JSON.parse(strFromU8(unzipSync(readFileSync(saved))["corrections.json"]));
   assert.equal(contractVersion, "0.22");

@@ -2,10 +2,20 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.executeInMainWorld({
-  func: (send, hear) => {
+  func: (send, hear, read, write) => {
     const listeners = [];
     hear((data, file) => {
-      const more = file ? [{ getFile: async () => new File([file.bytes], file.name) }] : undefined;
+      // Electron can't make a file handle for the page, so this does what app/src/songfile.ts needs of one.
+      const more = file ? [{
+        name: file.name,
+        getFile: async () => new File([await read(file.id)], file.name),
+        queryPermission: async () => "granted",
+        requestPermission: async () => "granted",
+        async createWritable() {
+          let data = null;
+          return { async write(blob) { data = new Uint8Array(await blob.arrayBuffer()); }, async close() { await write(file.id, data); }, async abort() {} };
+        },
+      }] : undefined;
       for (const listener of listeners) listener({ data, additionalObjects: more });
     });
     window.chrome = { ...window.chrome, webview: { postMessage: (message) => send(message), addEventListener: (_, listener) => { listeners.push(listener); } } };
@@ -13,5 +23,7 @@ contextBridge.executeInMainWorld({
   args: [
     (message) => ipcRenderer.send("message", { type: String(message?.type) }),
     (listener) => { ipcRenderer.on("message", (_, data, file) => listener(data, file)); },
+    (id) => ipcRenderer.invoke("read", id),
+    (id, bytes) => ipcRenderer.invoke("write", id, bytes),
   ],
 });

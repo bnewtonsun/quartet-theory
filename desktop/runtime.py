@@ -9,7 +9,7 @@ from the python-build-standalone project, because the official one works only fr
 in reader/windows/requirements.lock. Every file that is fetched has to match a hash that is written down here or there.
 Downloads are kept in the folder in RUNTIME_CACHE, if that is set.
 """
-import compileall, hashlib, io, os, pathlib, re, shutil, subprocess, sys, tarfile, tempfile, urllib.request, zipfile
+import compileall, hashlib, http.client, io, os, pathlib, re, shutil, subprocess, sys, tarfile, tempfile, time, urllib.request, zipfile
 
 HERE = pathlib.Path(__file__).resolve().parent
 LOCK = HERE.parent / "reader/windows/requirements.lock"
@@ -51,7 +51,13 @@ def fetch(address, wanted):
     kept = cache and cache / wanted
     if kept and kept.is_file(): data = kept.read_bytes()
     else:
-        with urllib.request.urlopen(address) as answer: data = answer.read()
+        for wait in (5, 20, 60, None):  # a server that does not answer once should not end a whole build
+            try:
+                with urllib.request.urlopen(address, timeout=120) as answer: data = answer.read()
+                break
+            except (OSError, http.client.HTTPException):
+                if wait is None: raise
+                time.sleep(wait)
     if hashlib.sha256(data).hexdigest() != wanted: raise SystemExit(f"{address} is not the expected file.")
     if kept and not kept.is_file():
         cache.mkdir(parents=True, exist_ok=True)

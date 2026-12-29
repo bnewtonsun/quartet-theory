@@ -84,6 +84,17 @@ jobs:
           export SINGING_PLUGIN="$PWD/pretend/Pretend.vst3" SINGING_HOST="/Applications/Quartet Theory.app/Contents/Resources/files/vocals/host/libsinging_host.dylib"
           python -m pytest -q vocals
           python -m pytest -q assistant
+      - name: Keep a password across an update
+        if: ${{ !cancelled() }}
+        run: |
+          cp -R "/Applications/Quartet Theory.app/Contents/Resources/files/python" newer
+          codesign --force --sign - --identifier newer newer/bin/python3.13
+          python desktop/test/keychain_mac.py "/Applications/Quartet Theory.app/Contents/Resources/files/python/bin/python3.13" newer/bin/python3.13
+      - name: Reach a website over https with the app's own Python
+        if: ${{ !cancelled() }}
+        run: |
+          files="/Applications/Quartet Theory.app/Contents/Resources/files"
+          PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$files/vocals" "$files/python/bin/python3" -c "import harmonysite as h; print(h.open_with(h.trusted()).open('https://pypi.org/simple/certifi/', timeout=30).status)"
       - name: Nothing was changed inside the app
         if: ${{ !cancelled() }}
         run: codesign --verify --deep --strict --verbose=2 "/Applications/Quartet Theory.app"

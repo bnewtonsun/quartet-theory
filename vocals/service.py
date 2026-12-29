@@ -26,7 +26,9 @@ from add_tracks import FOLDER, NAMES, SOUNDS, Refused, add  # noqa: E402
 from build_song import build  # noqa: E402
 from find_studio import find_mac_program, find_program, find_studio, installed_voices, own_voices, remembered_projects  # noqa: E402
 from learning_tracks import PARTS, file_name as safe, make_tracks, recipes  # noqa: E402
+from downloads import Downloads  # noqa: E402
 from follow import follow_track, read_notes  # noqa: E402
+from harmonysite import Site  # noqa: E402
 from library import SOUNDS as PLAYABLE, Library, Refusal  # noqa: E402
 from sing_with_plugin import Failed, song_length, ready as plugin_ready, sing_all  # noqa: E402
 from write_project import STYLE, shared_voices, write_project  # noqa: E402
@@ -146,6 +148,8 @@ class Vocals:
         self.exports, self.starter = self.home / "Exports", self.home / "Starter.svp"
         self.private = self.home / "App data"  # the song that was sent, and its finished tracks
         self.library = Library(self.private, self.home / "Learning tracks")
+        self.site = Site(os.environ.get("BARBERSHOP_DATA") or self.private)  # with the app's own settings, so that both are removed together
+        self.downloads = Downloads()
         self.timings = {}
         self.find_studio, self.opener, self.pause = find, opener, pause
         self.installed_voices, self.remembered, self.own_voices, self.voices_seen, self.there = installed_voices, remembered, own_voices, float("-inf"), []
@@ -710,7 +714,9 @@ class Vocals:
             case "GET", ["folders"]: return 200, self.library.browse(ask.get("path", "")), None
             case "GET", ["files", given]:
                 path = self.library.path(given)
-                return 200, path.read_bytes(), PLAYABLE[path.suffix.lower()]
+                try: return 200, path.read_bytes(), PLAYABLE[path.suffix.lower()]
+                except FileNotFoundError: raise
+                except OSError: raise Refusal(f"{path.name} can't be read. If it is in a cloud folder, check your internet connection and whether the cloud program is running.")
             case "POST", ["files", given, "timing"]:
                 path = self.library.path(given)
                 upload = self.receive(stream, size)
@@ -730,7 +736,39 @@ class Vocals:
                 try: self.library.add(upload, ask.get("fileName", ""), title or "Song", song)
                 finally: upload.unlink(missing_ok=True)
                 return 204, None, None
+            case "GET", ["site"]: return 200, self.site.about(), None
+            case "POST", ["site"]: return 200, self.site.look(self.said(stream, size).get("address")), None
+            case "POST", ["site", "sign-in"]:
+                said = self.said(stream, size)
+                return 200, self.site.sign_in(said.get("username"), said.get("password"), said.get("stay") is True), None
+            case "POST", ["site", "sign-out"]: return 200, self.site.sign_out(), None
+            case "GET", ["site", "tracks"]: return 200, self.site.songs(title, ask.get("again") == "yes"), None
+            case "POST", ["site", "tracks", given]:
+                if not song: raise Refusal("Open the song first.")
+                path, name = self.site.download(given)
+                try: self.library.add(path, name, title or "Song", song)
+                finally: path.unlink(missing_ok=True)
+                return 204, None, None
+            case "GET", ["downloads"]: return 200, self.downloads.new(), None
+            case "POST", ["downloads"]: return 200, self.downloads.watch(), None
+            case "POST", ["downloads", given]:
+                if not song: raise Refusal("Open the song first.")
+                path = self.downloads.path(given)
+                self.library.add(path, path.name, title or "Song", song)
+                self.downloads.taken(path)
+                return 200, self.downloads.new(), None
         raise Problem(404, "not-found", "There is nothing here.")
+
+    @staticmethod
+    def said(stream, size):
+        """A short JSON body. It never touches the disk, because it can hold a password."""
+        if not size or size > 1 << 16: raise Problem(415, "unsupported-file", "This is not a request that the app knows.")
+        body = b""
+        while len(body) < size and (piece := stream.read(size - len(body))): body += piece
+        try: said = json.loads(body)
+        except ValueError: said = None
+        if not isinstance(said, dict): raise Problem(415, "unsupported-file", "This is not a request that the app knows.")
+        return said
 
     def timing(self, path, body):
         """Where the notes of a song are in a learning track. The answers are kept until the app is closed."""

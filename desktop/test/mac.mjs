@@ -1,6 +1,7 @@
 /** What a person would do on the screen of a Mac, for window.mjs. `screen` answers like screen.ps1 does on Windows.
  * It moves the mouse and presses buttons through System Events, which the test Macs of GitHub allow. */
 import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
 const NAME = "Quartet Theory";
@@ -55,6 +56,7 @@ const does = {
   /** Presses yes ("1") or no ("2") in the question or the window for saving that is open, after it chose the place in -Text. */
   dialog({ "-Text": target, "-Button": button }) {
     const wanted = button === "1" ? YES : NO;
+    if (target && existsSync(target)) return does.pick(target);
     if (target) does.choose(target);
     for (let i = 0; i < 20; i++) {
       const said = script(`for (const w of app.windows()) for (const place of [...w.sheets(), ...(of(w, "subrole") === "AXDialog" || of(w, "subrole") === "AXSystemDialog" ? [w] : [])]) {
@@ -77,6 +79,14 @@ const does = {
       se.keystroke(more.folder); delay(1); se.keyCode(36); delay(1.5);
       const sheet = app.windows().find((w) => w.sheets.length).sheets[0], field = inside(sheet).find((e) => of(e, "role") === "AXTextField");
       field.value = more.name; delay(0.3);`, { folder: dirname(target), name: basename(target) });
+  },
+  /** Opens a file in the window for opening. Return presses Open there. Looking for that button takes minutes, because the window lists whole folders. */
+  pick(target) {
+    return script(`app.frontmost = true; for (let i = 0; i < 40 && !app.windows().some((w) => w.sheets.length); i++) delay(0.25);
+      delay(0.5);
+      se.keystroke("g", { using: ["command down", "shift down"] }); delay(1);
+      se.keystroke(more.target); delay(1); se.keyCode(36); delay(2); se.keyCode(36);
+      return { words: "", pressed: "Open" };`, { target });
   },
   /** Turns the wheel up three notches with the command key held down. */
   wheel({ "-Text": at }) {

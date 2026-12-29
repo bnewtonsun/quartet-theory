@@ -56,7 +56,7 @@ test("the tracks are a fourth sound that keeps its own clock", async () => {
   assert.deepEqual(await page.locator("#instrument option").allTextContents(), ["Voices", "Piano", "Organ", "Sung tracks"]);
   assert.equal(await page.locator("#instrument").inputValue(), "voices");
   await page.selectOption("#instrument", "tracks");
-  await page.waitForFunction(() => (document.getElementById("tempo") as HTMLInputElement).max !== "240");
+  await page.waitForFunction(() => (document.getElementById("tempo") as HTMLInputElement).title.includes("was sung at"));
   assert.match(await page.locator(".where").innerText(), /0:12/);
   await starts(page);
   await page.click(".play");
@@ -80,7 +80,7 @@ test("the tracks are a fourth sound that keeps its own clock", async () => {
 test("a click plays one syllable, and the other sounds are as before", async () => {
   const page = await opened(project);
   await page.selectOption("#instrument", "tracks");
-  await page.waitForFunction(() => (document.getElementById("tempo") as HTMLInputElement).max !== "240");
+  await page.waitForFunction(() => (document.getElementById("tempo") as HTMLInputElement).title.includes("was sung at"));
   await starts(page);
   await page.locator('[id="n2T"] .notehead').click({ force: true });
   await page.waitForTimeout(300);
@@ -92,7 +92,7 @@ test("a click plays one syllable, and the other sounds are as before", async () 
   assert.equal((await starts(page)).length, 4);
 
   await page.selectOption("#instrument", "piano");
-  assert.equal(await page.getAttribute("#tempo", "max"), "240");
+  assert.equal(await page.getAttribute("#tempo", "title"), "");
   await page.locator('[id="n2T"] .notehead').click({ force: true });
   await page.waitForTimeout(500);
   assert.equal((await starts(page)).length, 4);
@@ -102,8 +102,7 @@ test("a click plays one syllable, and the other sounds are as before", async () 
 test("the tracks stay in the project, and other songs do not offer them", async () => {
   const page = await opened(project);
   await page.click("#menu-button");
-  await page.click("#save-menu summary");
-  const [file] = await Promise.all([page.waitForEvent("download"), page.click('#save-menu button:has-text("project")')]);
+  const [file] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
   const files = unzipSync(readFileSync(await file.path()));
   assert.deepEqual(files["vocals/tracks/T.wav"], new Uint8Array(readFileSync(join(root, "vocals/tracks/T.wav"))));
   assert.ok(strFromU8(files["vocals/tracks/tracks.json"]).includes("songStart"));
