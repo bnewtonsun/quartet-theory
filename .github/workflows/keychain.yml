@@ -1,0 +1,19 @@
+name: Keychain
+on: push
+permissions: { contents: read }
+jobs:
+  try:
+    strategy: { fail-fast: false, matrix: { system: [macos-15, macos-15-intel] } }
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install --quiet -r vocals/requirements.txt -r contract/requirements.txt pypdfium2==5.16.0 pillow
+      - run: python -m pytest -q vocals/test_harmonysite.py vocals/test_library.py
+      - if: ${{ !cancelled() }}
+        run: |
+          python -c "import sys,platform,io,tarfile; sys.path.insert(0,'desktop'); import runtime as r; d=r.fetch(*r.PYTHON_FOR_MAC[platform.machine()]); [tarfile.open(fileobj=io.BytesIO(d)).extractall(p, filter='tar') for p in ('one','two')]"
+          for d in one two; do codesign --force --sign - --identifier "test.$d" $d/python/bin/python3.13; done
+          python desktop/test/keychain_mac.py one/python/bin/python3.13 two/python/bin/python3.13
