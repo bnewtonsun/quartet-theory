@@ -117,13 +117,17 @@ async function claude(page, pdf) {
   } finally { plugin.kill(); second.kill(); }
 }
 
-/** Slows down and repeats a sung song, moves it to another key, and uses the Notes tab and the song map. */
-async function practice(page) {
-  const sample = join("..", "contract", "sample-project"), song = join(results, "Sample.barbershop");
-  const files = readdirSync(sample, { recursive: true }).filter((name) => statSync(join(sample, name)).isFile());
+function packSample(song) {
+  const sample = join("..", "contract", "sample-project"), files = readdirSync(sample, { recursive: true }).filter((name) => statSync(join(sample, name)).isFile());
   // Git gives text files on Windows other line ends, and then the project's checksums no longer fit.
   const content = (file) => new Uint8Array(/\.wav$/.test(file) ? readFileSync(file) : Buffer.from(readFileSync(file, "utf8").replaceAll("\r\n", "\n")));
   writeFileSync(song, zipSync(Object.fromEntries(files.map((name) => [name.replaceAll("\\", "/"), content(join(sample, name))]))));
+}
+
+/** Slows down and repeats a sung song, moves it to another key, and uses the Notes tab and the song map. */
+async function practice(page) {
+  const song = join(results, "Sample.barbershop");
+  packSample(song);
   await page.setInputFiles("input[type=file]", song);
   await page.waitForSelector("g.note .degree");
   const value = (id) => page.$eval(id, (e) => Number(e.value));
@@ -174,16 +178,17 @@ async function practice(page) {
   assert.equal(finger.fault, 0, "Windows did not take the finger");
   const drawn = await line();
   assert.ok(drawn?.length > 200, `no line was drawn: ${drawn}`);
-  // The finger pulls the handle over the words up, which gives them more space.
-  const words = () => page.$eval(".map-words", (e) => e.getBoundingClientRect().height), usual = await words();
-  const pull = await page.$eval('.map-handle[aria-label="Space for the words"]', (e) => {
+  // The finger pulls the handle over the melody down, which takes space from it. On this small screen the one over the words is out of sight.
+  const melody = () => page.$eval(".map-melody", (e) => e.getBoundingClientRect().height), usual = await melody();
+  const pull = await page.$eval('.map-handle[aria-label="Space for the melody"]', (e) => {
     const r = e.getBoundingClientRect(), x = (screenX + r.x + r.width / 2) * devicePixelRatio, y = (screenY + r.y + r.height / 2) * devicePixelRatio;
-    return [x, y, x, y - 40 * devicePixelRatio].map(Math.round).join(" ");
+    return [x, y, x, y + 25 * devicePixelRatio].map(Math.round).join(" ");
   });
   assert.equal(screen("finger", { "-Text": pull }).fault, 0, "Windows did not take the finger");
-  await page.waitForFunction((least) => document.querySelector(".map-words").getBoundingClientRect().height > least, usual + 10, { timeout: 5000 });
-  picture("more space for the words");
-  step("a finger gives the words of the song map more space");
+  await pause(500);
+  picture("a band sized with a finger");
+  assert.ok(await melody() < usual - 10, `the finger did not size the band: ${usual}, then ${await melody()}`);
+  step("a finger sizes a band of the song map");
   const kept = unzipSync(await save(page, "Project", join(results, "With a map.barbershop")));
   assert.ok(kept["viewer/plan.json"] && kept["viewer/notes.json"], Object.keys(kept).join(", "));
   assert.match(Buffer.from(kept["viewer/notes.json"]).toString("utf8"), /Bréathe here/);
@@ -374,10 +379,17 @@ try {
   await ended();
   step("closing ends everything");
 
-  start(project);
+  const icon = screen("icon", { "-Text": project });
+  assert.ok(icon.red > 0.4, `a saved song does not have the app's icon: ${icon.red}`);
+  screen("open", { "-Text": project });
   browser = await connect();
   page = await theApp(browser, 1);
   await page.waitForSelector("g.note .degree");
+  const title = await page.title(), sample = join(results, "Sample.barbershop");
+  packSample(sample);
+  screen("open", { "-Text": sample });
+  await page.waitForFunction((before) => document.title !== before, title);
+  step(`a saved song has the app's icon, and a double-click opens it, also while the app runs: ${title}, then ${await page.title()}`);
   assert.equal(await page.evaluate(() => localStorage.getItem("barbershop.trial")), "kept");
   step("a project opened from a folder starts the app with it, and settings are kept");
   execFileSync("taskkill", ["/F", "/IM", "Barbershop.exe"]);

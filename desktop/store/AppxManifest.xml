@@ -25,6 +25,7 @@
         <uap:Extension Category="windows.fileTypeAssociation">
           <uap:FileTypeAssociation Name="barbershop">
             <uap:DisplayName>Quartet Theory project</uap:DisplayName>
+            <uap:Logo>store\Song.png</uap:Logo>
             <uap:SupportedFileTypes><uap:FileType>.barbershop</uap:FileType></uap:SupportedFileTypes>
           </uap:FileTypeAssociation>
         </uap:Extension>
