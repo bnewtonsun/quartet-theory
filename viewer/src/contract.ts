@@ -26,7 +26,7 @@ export interface Reading {
   notes: Record<string, NoteReading>;
   issues: Issue[];
   /** Dashed lines on the page that lead the melody from a note to another singer's. */
-  melodyLines?: { from: string; to: string }[];
+  melodyLines?: { from: string; to: string; /** Where the line is, in two pieces when it runs over the end of a system. x and y are fractions of the page. */ printed?: { page: number; from: [number, number]; to: [number, number] }[] }[];
 }
 
 export interface KeyEntry { measureId: string; offset: string; tonic: string; mode: string; confidence: number; matchesPrinted: boolean; fifthsFromC?: number }

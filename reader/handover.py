@@ -99,7 +99,8 @@ def fits(end, away, notes, gap, leaving):
 
 
 def find(ink, systems, gap):
-    """The lines on one page that lead from one singer's note to another's, in order, as (`fits` where it leaves, `fits` where it arrives).
+    """The lines on one page that lead from one singer's note to another's, in order, as (when, `fits` where it leaves, `fits` where it
+    arrives, [its two ends]).
 
     `systems` has the notes of each system as [(when, note)]. `when` puts them in order. Where the end of the system cuts a
     line in two, each half is an entry with an empty side."""
@@ -118,13 +119,15 @@ def find(ink, systems, gap):
             elif left and tall and line[2] > max(n.x for n in sung) - gap: right = {}
             elif right and tall and line[0] < min(n.x for n in sung) + gap: left = {}
             else: continue
-            here.append((line[0], when, left, right))
+            here.append((line[0], when, left, right, [line[:4]]))
         out += [h[1:] for h in sorted(here, key=lambda h: h[0])]
     return out
 
 
 def on_page(image, bars, staves):
-    """What `find` gives for a page whose notes have their places. A line between two pages has its second half on the next one."""
+    """What `find` gives for a page whose notes have their places, with each piece of a line as (page, x0, y0, x1, y1) in fractions of the page.
+
+    A line between two pages has its second half on the next one."""
     if len(staves) < 2: return []
     gray, middle = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image, lambda s: np.mean([(p[1] + p[2]) / 2 for p in s])
     centers = [(middle(a) + middle(b)) / 2 for a, b in zip(staves[::2], staves[1::2])]
@@ -132,28 +135,30 @@ def on_page(image, bars, staves):
     for i, bar in enumerate(bars):
         placed = [n for n in bar.notes if n.pitch and n.x is not None and n.y is not None]
         if placed: systems[np.argmin([abs(np.mean([n.y for n in placed]) - c) for c in centers])] += [((i, n.start), n) for n in placed]
-    return find(ink_of(gray), systems, np.median([(low - top) / 4 for s in staves for _, top, low in s]))
+    size, number = np.tile(gray.shape[::-1], 2), bars[0].page
+    return [(when, left, right, [(number, *(np.array(ends) / size)) for ends in pieces])
+            for when, left, right, pieces in find(ink_of(gray), systems, np.median([(low - top) / 4 for s in staves for _, top, low in s]))]
 
 
 def settle(lines):
-    """[(note, note)] that the lines of the whole song join, from what `find` gave for each page.
+    """[(note, note, pieces of the line)] that the lines of the whole song join, from what `find` gave for each page.
 
     Two singers' notes often stand so close that a line could mean either. The melody can only leave the singer who has it,
     so the choices are made together. It starts in the lead, and where a line fits two singers of one staff about equally,
     the lead or the bass is likelier than the tenor or the baritone. Half a line without its other half is left out."""
     joined = []
-    for when, left, right in lines:
-        if not left and joined and not joined[-1][2]: joined[-1] = joined[-1][0], joined[-1][1], right
-        else: joined.append((when, left, right))
+    for when, left, right, pieces in lines:
+        if not left and joined and not joined[-1][2]: joined[-1] = joined[-1][0], joined[-1][1], right, joined[-1][3] + pieces
+        else: joined.append((when, left, right, pieces))
     joined = [line for line in joined if line[1] and line[2]]
     ways = {"L": (0, [])}  # {who has the melody: (cost, notes so far)}
-    for when, left, right in joined:
+    for when, left, right, pieces in joined:
         then = {}
         for has, (cost, so) in ways.items():
             for v, (c, a) in left.items():
                 for w, (d, b) in right.items():
                     if v == w or id(b) in when and when[id(a)] >= when[id(b)]: continue
                     total = cost + c + d + (1.5 if v != has else 0) + (.9 if w in "TR" else 0)
-                    if w not in then or total < then[w][0]: then[w] = total, [*so, (a, b)]
+                    if w not in then or total < then[w][0]: then[w] = total, [*so, (a, b, pieces)]
         ways = then or ways
     return min(ways.values(), key=lambda way: way[0])[1]

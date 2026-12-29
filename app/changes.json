@@ -1,7 +1,7 @@
 [
   {
     "version": "0.26",
-    "date": null,
+    "date": "2026-12-29",
     "title": "Transpose, songbooks, slow practice, notes for each part, and a song map",
     "changes": [
       "Transpose, at the bottom of the window, moves the whole song up or down by half steps, up to an octave. The music is written anew in the new key, with the right key signature and spelling, and the chord names move with it. “Original key” takes you back.",
@@ -21,7 +21,8 @@
       "Song map: tap anywhere to write a sticky note about the story you tell or how you sing it. Mark the high point and the hook.",
       "Song map: when you can't name a feeling, press the button with the colored wheel. Spin the emotion wheel, go from broad feelings to finer ones, and add the word you find to the map.",
       "Song map: seven steps beside it help a quartet make an interpretive plan. The app suggests the sections of the song and shows which melody comes back, such as A A B A. You can change all of it. What you write about a section shows on the map too, from an icon or, with “Show the story”, all at once. The map is saved in the song file and does not change how the song is played or sung.",
-      "User guide: it shows one topic at a time now, with an overview of all topics when you open it. The search still looks through everything. The new parts of the app are explained in it."
+      "User guide: it shows one topic at a time now, with an overview of all topics when you open it. The search still looks through everything. The new parts of the app are explained in it.",
+      "PDFs load faster, in about a quarter to a third less time. The notes and words that are read stay the same."
     ]
   },
   {

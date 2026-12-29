@@ -51,7 +51,7 @@ function seen(box: { x: number; y: number; width: number; height: number }, angl
 }
 
 /** Writes names and numbers on the original pages. Nothing printed there is moved, covered or removed. */
-export async function annotateOriginal(original: Uint8Array, reading: Reading, chords: Chord[], labels: Label[], degrees: Map<string, string>, levels: Map<string, number> | undefined, melody: string[] | undefined, picture: (page: number) => Promise<ImageData | null>): Promise<Uint8Array<ArrayBuffer>> {
+export async function annotateOriginal(original: Uint8Array, reading: Reading, chords: Chord[], labels: Label[], degrees: Map<string, string>, levels: Map<string, number> | undefined, melody: Marks["melody"], picture: (page: number) => Promise<ImageData | null>): Promise<Uint8Array<ArrayBuffer>> {
   const [{ PDFDocument, BlendMode, LineCapStyle, LineJoinStyle, setLineJoin, TextRenderingMode, degrees: turn, rgb }, { default: fontkit }] = await Promise.all([import("@cantoo/pdf-lib"), import("@pdf-lib/fontkit")]);
   const pdf = await PDFDocument.load(await asPdf(original), { ignoreEncryption: true });
   pdf.registerFontkit(fontkit);
@@ -95,11 +95,19 @@ export async function annotateOriginal(original: Uint8Array, reading: Reading, c
     const y = clearLine(await picture(line[0].page), line, line[0].top);
     for (const n of line) write(n.page, n.x, y, n.size, n.words, NAME_COLOR);
   }
-  // The line through the melody, broken where the music goes on in another line of the page.
-  const line = (melody ?? []).flatMap((id) => { const n = reading.notes[id]; return n?.box && n.page && pages[n.page - 1] ? [{ page: n.page, x: n.box[0] + n.box[2] / 2, y: n.box[1] + n.box[3] / 2, thick: n.box[3] * 1.1 }] : []; });
-  for (const run of line.reduce<(typeof line)[]>((runs, n) => { const last = runs.at(-1)?.at(-1); if (last && last.page === n.page && n.x > last.x) runs.at(-1)!.push(n); else runs.push([n]); return runs; }, [])) {
+  // The line through the melody, along the dashed lines on the page and broken where the music goes on in another line.
+  const ids = new Set(melody?.map((n) => n.id)), printed = new Map((reading.melodyLines ?? []).filter((l) => ids.has(l.from)).map((l) => [l.to, l.printed ?? []]));
+  const line = (melody ?? []).flatMap(({ id, voice }, i) => {
+    const n = reading.notes[id], before = melody![i - 1];
+    if (!n?.box || !n.page) return [];
+    const pieces = before && before.voice !== voice ? printed.get(id) ?? [] : [];
+    return [...pieces.flatMap((p) => [p.from, p.to].map(([x, y]) => ({ page: p.page, x, y, thick: 0 }))), { page: n.page, x: n.box[0] + n.box[2] / 2, y: n.box[1] + n.box[3] / 2, thick: n.box[3] * 1.1 }];
+  }).filter((n) => pages[n.page - 1]);
+  // A dashed line can begin a little before the middle of its note, which is no new line of music.
+  const goesOn = (a: (typeof line)[number], b: (typeof line)[number]): boolean => a.page === b.page && b.x > a.x - 0.02;
+  for (const run of line.reduce<(typeof line)[]>((runs, n) => { const last = runs.at(-1)?.at(-1); if (last && goesOn(last, n)) runs.at(-1)!.push(n); else runs.push([n]); return runs; }, [])) {
     const p = pages[run[0].page - 1], box = p.getCropBox(), angle = p.getRotation().angle, places = run.map((n) => seen(box, angle, n.x, n.y));
-    const thick = run.map((n) => n.thick).sort((a, b) => a - b)[run.length >> 1] * (angle % 180 ? box.width : box.height), hex = MELODY.match(/[0-9a-f]{2}/g)!.map((c) => parseInt(c, 16) / 255) as [number, number, number];
+    const thick = (run.some((n) => n.thick) ? run : line).map((n) => n.thick).filter(Boolean).sort((a, b) => a - b)[0] * (angle % 180 ? box.width : box.height), hex = MELODY.match(/[0-9a-f]{2}/g)!.map((c) => parseInt(c, 16) / 255) as [number, number, number];
     // pdf-lib counts a path downward from its start, and the page upward.
     const path = places.map(({ x, y }, i) => `${i ? "L" : "M"}${x} ${-y}`).join("") + (places.length > 1 ? "" : `L${places[0].x + 0.1} ${-places[0].y}`);
     p.pushOperators(setLineJoin(LineJoinStyle.Round));

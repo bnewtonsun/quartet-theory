@@ -10,7 +10,7 @@ SONG = pathlib.Path(__file__).parent / "sample-song.json"
 VERSION = "0.8"
 NOTES = "0.27"
 PLAN = "0.28"
-MELODY = "0.29"  # the version of the files that say who has the melody
+MELODY, LINES = "0.29", "0.30"  # the versions of the files that say who has the melody, and where the lines for it are on the page
 # name, start (measure, beat offset in quarters), length in quarters, lyric, {voice: printed pitch}
 CHORDS = [
     ("F",   1, 0, 2, "Ring",  dict(T="C4", L="A3",  R="F3",  B="F2")),
@@ -93,7 +93,7 @@ def write(folder, xml, **files):
     (folder / "score.musicxml").write_text(xml)
     sha = hashlib.sha256(xml.encode()).hexdigest()
     for name, data in files.items():
-        (folder / f"{name}.json").write_text(json.dumps(dict(contractVersion=MELODY, scoreSha256=sha, **data), indent=2) + "\n")
+        (folder / f"{name}.json").write_text(json.dumps(dict(contractVersion=LINES if name == "reading" else MELODY, scoreSha256=sha, **data), indent=2) + "\n")
 
 def reading():
     notes = {}
@@ -109,7 +109,7 @@ def reading():
         text=[dict(role="title", text="Contract Test Tag", page=1, box=[.3, .05, .4, .03], confidence=.99),
               dict(role="arranger", text="Sample data", page=1, box=[.7, .09, .2, .02], confidence=.97),
               dict(role="copyright", text="Free to use", page=1, box=[.3, .95, .4, .02], confidence=.96)],
-        melodyLines=[{"from": "n4L", "to": "n5B"}], notes=notes, issues=[dict(kind="low-confidence", noteIds=["n3R"], message="The baritone note could be F or E.")])
+        melodyLines=[{"from": "n4L", "to": "n5B", "printed": [{"page": 1, "from": [.88, .28], "to": [.93, .33]}, {"page": 1, "from": [.08, .57], "to": [.12, .62]}]}], notes=notes, issues=[dict(kind="low-confidence", noteIds=["n3R"], message="The baritone note could be F or E.")])
 
 def analysis():
     chords = []

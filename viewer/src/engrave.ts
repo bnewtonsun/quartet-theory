@@ -177,7 +177,7 @@ export interface Marks {
   /** How loud each note begins, in decibels below the loudest of its chord. Left out, nothing is drawn. */
   levels?: Map<string, number>;
   /** The notes of the melody in their order. Left out, no line is drawn. */
-  melody?: string[];
+  melody?: { id: string; voice: string }[];
 }
 
 /** The color of the line through the melody. */
@@ -223,6 +223,15 @@ function numberMeasures(svg: Element): void {
     taken.push(free);
   }
 }
+
+/** The staff that a note stands on: which one it is in its measure, its ends and the height of its middle. */
+function staffOf(note: Element, which?: number): { which: number; left: number; right: number; middle: number } {
+  const all = [...note.closest("g.measure")!.querySelectorAll(":scope > g.staff")], i = which ?? all.indexOf(note.closest("g.staff")!);
+  const rules = [...(all[i] ?? all[0]).querySelectorAll(":scope > path")].map((p) => (p.getAttribute("d") ?? "").match(/-?[\d.]+/g)!.map(Number)), heights = rules.map((r) => r[1]);
+  return { which: i, left: rules[0][0], right: rules[0][2], middle: (Math.min(...heights) + Math.max(...heights)) / 2 };
+}
+/** The height at which a note of one line of music would stand in the line of music of another. */
+const across = (from: { note: Element; y: number }, to: Element): number => { const { which, middle } = staffOf(from.note); return staffOf(to, which).middle + from.y - middle; };
 
 /** Writes the chord names and note numbers into a drawn score. */
 export function annotate(svg: Element, { labels, degrees, doubtful, corrected, reworded, levels, melody }: Marks): void {
@@ -287,11 +296,21 @@ export function annotate(svg: Element, { labels, degrees, doubtful, corrected, r
   }
   // The melody is one broad line behind everything else, through each line of music.
   const lines = new Map<Element, string[]>();
-  for (const id of melody ?? []) {
+  let last: { layer: Element; note: Element; voice: string; x: number; y: number } | null = null;
+  for (const { id, voice } of melody ?? []) {
     const note = svg.querySelector(`g.note[id="${id}"]`), use = note?.querySelector(":scope > g.notehead use"), [x, y] = at(use ?? null);
     if (!note || !use) continue;
     const layer = back(note);
-    if (!lines.has(layer)) lines.set(layer, []);
+    if (!lines.has(layer)) {
+      lines.set(layer, []);
+      // Where the melody goes to another singer over the end of a line of music, half of the way is drawn on each side, as arrangers do.
+      if (last && last.voice !== voice) {
+        const here = { note, y }, [out, into] = [staffOf(last.note), staffOf(note)];
+        lines.get(last.layer)!.push(`${out.right} ${(last.y + across(here, last.note)) / 2}`);
+        lines.get(layer)!.push(`${Math.max(into.left, x - 700)} ${(y + across(last, note)) / 2}`);
+      }
+    }
+    last = { layer, note, voice, x: x + 110, y };
     lines.get(layer)!.push(`${x + 110} ${y}`);
   }
   for (const [layer, places] of lines) {

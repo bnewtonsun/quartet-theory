@@ -102,7 +102,8 @@ export function phrasesOf(notes: MelodyNote[], length: number): Phrase[] {
   });
   return out.map((p, i) => ({ from: p[0].at, to: out[i + 1]?.[0].at ?? length, words: joined(p) })).filter((p) => p.words || out.length < 200);
 }
-export const joined = (notes: MelodyNote[]): string => notes.map((n) => n.word && (n.word.endsWith("-") ? n.word.slice(0, -1) : `${n.word} `)).join("").trim();
+// A repeat can leave a word after its first syllable. The capital letter of the next verse shows it.
+export const joined = (notes: MelodyNote[]): string => notes.map((n) => n.word && (n.word.endsWith("-") ? n.word.slice(0, -1) : `${n.word} `)).join("").replace(/(\p{Ll})(?=\p{Lu})/gu, "$1 ").trim();
 /** The words from one place to another. */
 export const wordsIn = (song: Melody, from: number, to: number): string => joined(song.notes.filter((n) => n.at >= from - 0.01 && n.at < to - 0.01));
 

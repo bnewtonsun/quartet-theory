@@ -98,7 +98,7 @@ def load(folder, names):
 def check_reading(r, notes, lengths):
     bad = []
     if set(r["notes"]) != {k for k, v in notes.items() if v["pitch"]}: bad.append("reading: notes do not match the score")
-    if any(line[end] not in r["notes"] for line in r.get("melodyLines", []) for end in line): bad.append("reading: a line for the melody leads to an unknown note")
+    if any(line[end] not in r["notes"] for line in r.get("melodyLines", []) for end in ("from", "to")): bad.append("reading: a line for the melody leads to an unknown note")
     for m, length in lengths.items():
         for key, vid in read_voices(notes, r).items():
             # Where a part divides, the notes of one stem count once.

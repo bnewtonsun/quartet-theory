@@ -481,7 +481,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   const tune = (): Balanced[] => shaped(hearLevels ? music!.balanced : music!.performance.notes);
 
   /** What gets drawn on the score and in the PDFs. */
-  const drawn = (): Marks => ({ ...music!.marks, levels: showLevels ? levelsOf(music!.analysis.chords) : undefined, melody: showMelody ? melodyNotes(music!.score, music!.passages).map((n) => n.id) : undefined });
+  const drawn = (): Marks => ({ ...music!.marks, levels: showLevels ? levelsOf(music!.analysis.chords) : undefined, melody: showMelody ? melodyNotes(music!.score, music!.passages).map(({ id, voice }) => ({ id, voice })) : undefined });
 
   /** A name the analyzer does not know, such as one from a newer version, must not keep a song from opening. */
   async function nameChords(xml: string, p: Project, roots?: (string | null)[]): Promise<Analysis> {

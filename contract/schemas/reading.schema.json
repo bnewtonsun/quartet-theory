@@ -14,7 +14,8 @@
         "0.6",
         "0.7",
         "0.8",
-        "0.29"
+        "0.29",
+        "0.30"
       ]
     },
     "scoreSha256": {
@@ -281,6 +282,49 @@
           "to": {
             "type": "string",
             "description": "The first note of the melody in the other part."
+          },
+          "printed": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 2,
+            "description": "Where the line is on the page, from version 0.30. A line that runs over the end of a system has two pieces.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "page": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "from": {
+                  "type": "array",
+                  "items": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "description": "x and y as fractions of the page."
+                },
+                "to": {
+                  "type": "array",
+                  "items": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "description": "x and y as fractions of the page."
+                }
+              },
+              "required": [
+                "page",
+                "from",
+                "to"
+              ],
+              "additionalProperties": false
+            }
           }
         },
         "required": [

@@ -3,7 +3,7 @@
 Turns a barbershop PDF or page image into the four singers' notes, lyrics and page text, and says what it doubts.
 
 1. `read.py` draws each page 1,700 pixels wide.
-2. `homr_page.py` runs [homr](https://github.com/liebharc/homr) (AGPL-3.0) and keeps how sure it was of each symbol. Each page is read twice, once slightly blurred, because some scans leave specks in solid noteheads.
+2. `homr_page.py` runs [homr](https://github.com/liebharc/homr) (AGPL-3.0) and keeps how sure it was of each symbol. Each page is read twice, once slightly blurred, because some scans leave specks in solid noteheads. To save time, both readings, their staves and the next page are read at once, with one processor core for each piece of work.
 3. `scan.py` gives each note to a singer, and `locate.py` finds its exact notehead on the page.
 4. `timing.py` corrects the lengths in a line that does not fill its measure, from where its notes stand compared with the lines that do.
 5. `agree.py` compares the two readings. A line that fills its measure beats one that does not. Anything still disputed is reported.
@@ -47,9 +47,11 @@ python reader/service.py --pages app/dist --open
 
 For a Windows PC, `python reader/windows/package.py app/dist <folder>` packs the whole app into one ZIP, named after its version (see "Versions" in the [main README](../README.md)). A newer version adds only the libraries that are new. The person extracts it and double-clicks `Start Barbershop.bat`. The first start installs Python, the libraries and the models in `%LOCALAPPDATA%\BarbershopReader\tools` (about 1 GB), without administrator rights.
 
-A page takes about 36 seconds and 2 GB of memory on a 4-core 2.1 GHz server without a graphics card, or about 105 seconds of processor time.
+A page takes about 27 seconds and the reader 2.2 GB of memory on a 4-core server without a graphics card.
 
 ## Measuring
+
+A change that should only save time must give the same files as before, to the letter. `python -m kit.same <old reader folder> . <files>`, run in `reader/`, checks that with any sheet music, without an answer key. OpenCV's `fitEllipse` adds chance to tiny flat specks, so now and then a certainty or a note's place on the page differs by a hair, also between two runs of the same reader. If a file differs, call `cv2.setRNGSeed(0)` before each `read_page` in both readers and compare it again.
 
 `kit/` makes barbershop pages with known answers and counts the reader's errors. It needs LilyPond and MuseScore 3.
 

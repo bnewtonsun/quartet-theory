@@ -324,7 +324,7 @@ export function carryDoubts(reading: Reading, was: Score, now: Score, settled: S
     return noteIds.length ? [{ ...i, noteIds, message: noteIds.every(same) ? i.message : "This note was doubtful in the song that this version was made from." }] : [];
   });
   const words = reading.text.some((t) => t.role === "title") ? reading.text.map((t) => (t.role === "title" ? { ...t, text: title } : t)) : [{ role: "title", text: title, confidence: 1 }, ...reading.text];
-  const { melodyLines, ...others } = reading, lines = melodyLines?.filter((l) => here.has(l.from) && here.has(l.to)) ?? [];
+  const { melodyLines, ...others } = reading, lines = melodyLines?.filter((l) => here.has(l.from) && here.has(l.to)).map(({ from, to }) => ({ from, to })) ?? [];
   return { ...others, ...(lines.length ? { melodyLines: lines } : {}), scoreSha256, text: words.map(({ page: _, box: __, ...t }) => t), notes, issues };
 }
 

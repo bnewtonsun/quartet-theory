@@ -107,6 +107,20 @@ test("the melody is a line through the music, and a person can give a passage to
   await page.close();
 });
 
+test("where the melody changes singers over the end of a line of music, half of the way is drawn on each side", async () => {
+  const page = await opened(example), ends = (): Promise<{ x: number; y: number }[]> => page.locator(".sheet .melody").evaluateAll((all) => (all as SVGPathElement[]).slice(0, 2).flatMap((p) => [p.getPointAtLength(0), p.getPointAtLength(p.getTotalLength())]).map(({ x, y }) => ({ x, y })));
+  const [, out, into] = await ends(), id = await page.locator(".sheet g.system").nth(1).locator("g.note").first().getAttribute("id");
+  await page.locator(`[id="${id}"] .notehead`).first().click();
+  await page.click("text=Give the melody to another part");
+  await page.selectOption("#melody-reach", "song");
+  await page.click(".giving >> text=Bass");
+  await page.waitForSelector("text=You said so.");
+  const [, later, begins] = await ends();
+  assert.ok(later.x > out.x && later.y > out.y + 200, "it leaves toward the bass");
+  assert.ok(begins.x < into.x && begins.y > into.y + 200, "it comes from the lead");
+  await page.close();
+});
+
 test("a click on a word opens the words of that singer's measure, and the order and marks can be corrected", async () => {
   const page = await opened(example);
   await page.locator("g.syl").first().click();

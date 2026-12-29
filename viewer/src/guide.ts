@@ -26,7 +26,7 @@ export const GUIDE: Topic[] = [
       "Everything runs on your PC. You need no account, and no internet except for the optional work with Claude."] },
     { title: "Your first five minutes", body: [{ steps: [
       "Pick a PDF of barbershop sheet music. If you have none at hand, **Find free barbershop music** on the start screen opens the free sheet music of the Barbershop Harmony Society in your browser. Download a song there.",
-      "Choose **Open a song** and pick the PDF. Reading takes about a minute a page, and more on a slow PC.",
+      "Choose **Open a song** and pick the PDF. Reading usually takes half a minute to a minute a page, and more on a slow PC.",
       "Click any note. You hear its chord, and the panel on the right shows who sings what.",
       "Choose **One by one** in the panel to hear the chord built from the bottom up, or **Explain aloud** to have it explained.",
       "Press the space bar to play the song. Press it again to stop."] }] },
@@ -44,7 +44,7 @@ export const GUIDE: Topic[] = [
       "The app finds songs by the table of contents and the large titles, so the list can be wrong. Look at the pages beside it before you open the song. **Add this page** and **Leave out** change where it begins and ends, or enter the page numbers. They count from the start of the file, so they can differ from the numbers printed on the pages.",
       "To take another song from the same book, open the book again. While the app stays open, the list is there at once."] },
     { title: "How long reading takes", body: [
-      "The app reads a PDF or a picture page by page. Expect about a minute a page, and more on a slow PC. A window shows how far it is, and you can cancel. Save the song afterward, so that it never has to be read again."] },
+      "The app reads a PDF or a picture page by page. Expect half a minute to a minute a page, and more on a slow PC. A window shows how far it is, and you can cancel. Save the song afterward, so that it never has to be read again."] },
     { title: "Getting a good reading", body: [
       ["The app is made for barbershop music as it is usually printed: two staves, with tenor and lead on the upper one and baritone and bass on the lower one.",
         "A PDF from a notation program reads best. For paper, a straight, sharp scan is better than a photo.",

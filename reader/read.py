@@ -1,5 +1,6 @@
 """Reads a barbershop PDF or page image. Usage: python read.py <file> <output folder>"""
 import argparse, json, pathlib, sys, tempfile
+from concurrent.futures import ThreadPoolExecutor
 
 import cv2
 import numpy as np
@@ -72,22 +73,42 @@ def page_bars(xmls, number, size, before, issues):
     return layouts[0], agree.combine(*readings, issues)
 
 
+def read_ahead(pages, folder):
+    """The same pages, each with its two readings. The page after is read already while the caller works on this one."""
+    times = [None, None]  # the meters in force, for each of the two readings
+
+    def one(number, k, picture):
+        file = pathlib.Path(folder) / f"page{number}-{k}.png"
+        cv2.imwrite(str(file), picture, [cv2.IMWRITE_PNG_COMPRESSION, 1])
+        xml, times[k] = read_page(file, times[k])
+        file.unlink()
+        return xml
+
+    lines = [ThreadPoolExecutor(1), ThreadPoolExecutor(1)]  # a reading needs the meters of the page before, so each kind goes in order
+
+    def start(number, page):
+        img = page[0]
+        return page, [lines[0].submit(one, number, 0, img), lines[1].submit(lambda: one(number, 1, cv2.GaussianBlur(img, (0, 0), BLUR)))]
+
+    try:
+        waiting = None
+        for number, page in enumerate(pages, 1):
+            now, waiting = waiting, start(number, page)
+            if now: yield now[0], [f.result() for f in now[1]]
+        if waiting: yield waiting[0], [f.result() for f in waiting[1]]
+    finally:
+        for line in lines: line.shutdown(cancel_futures=True)
+
+
 def read(path, progress=lambda page, count: None):
     """Returns (score, kind of source, number of pages). Calls `progress` as each page starts."""
     count, pages = pages_of(path)
     bars, texts, issues, state, open_curves, lines, any_scan = [], [], [], {}, {}, [], False
-    times = [None, None]  # the meters in force, for each of the two readings
     download_models()
     with tempfile.TemporaryDirectory() as tmp:
-        for i, (img, found, curves, scanned) in enumerate(pages, 1):
-            progress(i, count)
+        progress(1, count)
+        for i, ((img, found, curves, scanned), both) in enumerate(read_ahead(pages, tmp), 1):
             any_scan |= scanned
-            both = []
-            for k, picture in enumerate((img, cv2.GaussianBlur(img, (0, 0), BLUR))):
-                file = pathlib.Path(tmp) / f"page{i}-{k}.png"
-                cv2.imwrite(str(file), picture)
-                xml, times[k] = read_page(file, times[k])
-                both.append(xml)
             size = img.shape[1], img.shape[0]
             own, found = bool(found), found or words.from_image(img)
             staves, mine = page_bars(both, i, size, bars[-1] if bars else None, issues)
@@ -107,6 +128,7 @@ def read(path, progress=lambda page, count: None):
                 bars += mine
             else: issues.append(("unreadable", [], f"No music was found on page {i}. That is right for a cover or a page of text.", None))
             texts += lyrics.page_text(found, staves, i, size)
+            if i < count: progress(i + 1, count)
     if not bars: raise CannotRead("no-music", "No music was found in this file.")
     bars = scan.join_split(bars)
     scan.join_ties(bars)

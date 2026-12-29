@@ -37,7 +37,8 @@ def notes():
 def order(n): return [(i // 4, x) for i, x in enumerate(n.values())]
 
 
-def found(img, *systems): return handover.settle(handover.find(handover.ink_of(img), systems, GAP))
+def lines(img, *systems): return handover.settle(handover.find(handover.ink_of(img), systems, GAP))
+def found(img, *systems): return [line[:2] for line in lines(img, *systems)]
 
 
 def test_a_line_leads_from_the_lead_to_the_bass():
@@ -70,6 +71,7 @@ def test_a_line_goes_on_in_the_next_system():
     dashed(img, (140, 730), (214, 838))
     systems = [(0, a["lead"]), (0, a["bass"])], [(1, b["lead"]), (1, b["bass"])]
     assert found(img, *systems) == [(a["lead"], b["bass"])]
+    np.testing.assert_allclose(lines(img, *systems)[0][2], [(1058, 250, 1115, 345), (140, 730, 214, 838)], atol=18)  # both pieces are told
     alone = page(2)
     dashed(alone, (1058, 250), (1115, 345))
     assert found(alone, *systems) == []

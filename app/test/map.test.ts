@@ -168,7 +168,7 @@ test("the emotion wheel opens only on request, spins, and its word goes on the m
   await page.mouse.click(tapped.x, tapped.y);
   await page.waitForFunction((w) => document.querySelector("#wheel-add")!.textContent === `Add “${w.toLowerCase()}”`, tapped.word);
   await page.keyboard.press("Escape");
-  assert.equal(await wheel.count(), 0);
+  await wheel.waitFor({ state: "detached" });
   assert.equal(await cards.count(), before, "leaving the wheel adds nothing");
 
   await page.click("#map-wheel");
@@ -219,6 +219,7 @@ test("two fingers zoom and draw nothing, and one finger draws", async () => {
   await touch.setInputFiles("input[type=file]", example);
   await touch.waitForSelector("g.note .degree");
   await touch.click("#song-map");
+  await touch.waitForSelector(".map-plot");
   const at = (await touch.locator(".map-plot").boundingBox())!, cdp = await context.newCDPSession(touch), y = at.y + at.height * 0.7;
   const send = (type: "touchStart" | "touchMove" | "touchEnd", xs: number[]): Promise<unknown> => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: xs.map((x, id) => ({ x, y, id })) });
   await send("touchStart", [300]); await send("touchMove", [320]);
