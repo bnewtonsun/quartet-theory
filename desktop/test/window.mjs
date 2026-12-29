@@ -121,7 +121,9 @@ async function claude(page, pdf) {
 async function practice(page) {
   const sample = join("..", "contract", "sample-project"), song = join(results, "Sample.barbershop");
   const files = readdirSync(sample, { recursive: true }).filter((name) => statSync(join(sample, name)).isFile());
-  writeFileSync(song, zipSync(Object.fromEntries(files.map((name) => [name.replaceAll("\\", "/"), new Uint8Array(readFileSync(join(sample, name)))]))));
+  // Git gives text files on Windows other line ends, and then the project's checksums no longer fit.
+  const content = (file) => new Uint8Array(/\.wav$/.test(file) ? readFileSync(file) : Buffer.from(readFileSync(file, "utf8").replaceAll("\r\n", "\n")));
+  writeFileSync(song, zipSync(Object.fromEntries(files.map((name) => [name.replaceAll("\\", "/"), content(join(sample, name))]))));
   await page.setInputFiles("input[type=file]", song);
   await page.waitForSelector("g.note .degree");
   const value = (id) => page.$eval(id, (e) => Number(e.value));
