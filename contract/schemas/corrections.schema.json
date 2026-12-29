@@ -16,13 +16,24 @@
         "0.8",
         "0.10",
         "0.12",
-        "0.22"
+        "0.22",
+        "0.24",
+        "0.29"
       ]
     },
     "scoreSha256": {
       "type": "string",
       "pattern": "^[0-9a-f]{64}$",
       "description": "Hash of the exact score.musicxml this file describes."
+    },
+    "transpose": {
+      "type": "integer",
+      "minimum": -12,
+      "maximum": 12,
+      "not": {
+        "const": 0
+      },
+      "description": "How many half steps the song is moved from the key of the page. Left out when it stays there. The edits and all other files describe the song in the key of the page."
     },
     "edits": {
       "type": "array",
@@ -51,7 +62,7 @@
           },
           "at": {
             "type": "object",
-            "description": "A place in the corrected score. An insert, a chord name, a key, signs and a mark need it.",
+            "description": "A place in the corrected score. An insert, a chord name, a key, the melody, signs and a mark need it.",
             "properties": {
               "measureId": {
                 "type": "string"
@@ -71,7 +82,7 @@
           "duration": {
             "type": "string",
             "pattern": "^\\d+(/[1-9]\\d*)?$",
-            "description": "Quarter notes. How long an inserted note lasts, or how long a chord name holds, which may run past the barline."
+            "description": "Quarter notes. How long an inserted note lasts, or how long a chord name or a singer's melody holds, which may run past the barline."
           },
           "voice": {
             "type": "string",
@@ -87,7 +98,8 @@
               "chord-name",
               "key",
               "signs",
-              "mark"
+              "mark",
+              "melody"
             ]
           },
           "verse": {
@@ -101,7 +113,7 @@
           },
           "after": {
             "type": "string",
-            "description": "The new value: a pitch such as Bb3, a length in quarter notes, a voice id, lyric text, start or nothing for a tie, a chord name such as D7, or a key such as Bb major, the signs of a measure such as repeat-start segno, or a printed mark such as rit. or mf."
+            "description": "The new value: a pitch such as Bb3, a length in quarter notes, a voice id, lyric text, start or nothing for a tie, a chord name such as D7, or a key such as Bb major, the signs of a measure such as repeat-start segno, a printed mark such as rit. or mf, or for the melody the id of the singer who has it."
           },
           "by": {
             "type": "object",
@@ -333,6 +345,25 @@
                   }
                 }
               }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "field": {
+                  "const": "melody"
+                }
+              },
+              "required": [
+                "field"
+              ]
+            },
+            "then": {
+              "required": [
+                "at",
+                "duration",
+                "after"
+              ]
             }
           }
         ]

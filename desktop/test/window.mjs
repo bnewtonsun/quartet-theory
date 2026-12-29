@@ -11,7 +11,7 @@ import { createInterface } from "node:readline";
 import { setTimeout as pause } from "node:timers/promises";
 
 const { chromium } = createRequire(resolve("package.json"))("playwright");
-const { unzipSync } = createRequire(resolve("package.json"))("fflate");
+const { unzipSync, zipSync } = createRequire(resolve("package.json"))("fflate");
 const [program, results] = [process.argv[2], resolve(process.argv[3])];
 mkdirSync(results, { recursive: true });
 const began = Date.now();
@@ -115,6 +115,82 @@ async function claude(page, pdf) {
     await use("save_song");
     assert.deepEqual(readdirSync(folder).sort(), ["Aura Lee (in C).barbershop", "Aura Lee.barbershop", "Aura Lee.pdf"]);
   } finally { plugin.kill(); second.kill(); }
+}
+
+/** Slows down and repeats a sung song, moves it to another key, and uses the Notes tab and the song map. */
+async function practice(page) {
+  const sample = join("..", "contract", "sample-project"), song = join(results, "Sample.barbershop");
+  const files = readdirSync(sample, { recursive: true }).filter((name) => statSync(join(sample, name)).isFile());
+  writeFileSync(song, zipSync(Object.fromEntries(files.map((name) => [name.replaceAll("\\", "/"), new Uint8Array(readFileSync(join(sample, name)))]))));
+  await page.setInputFiles("input[type=file]", song);
+  await page.waitForSelector("g.note .degree");
+  const value = (id) => page.$eval(id, (e) => Number(e.value));
+  const tempo = (to) => page.$eval("#tempo", (e, v) => { e.value = String(v); e.dispatchEvent(new Event("input")); e.dispatchEvent(new Event("change")); }, to);
+  await page.selectOption("#instrument", "tracks");
+  await page.waitForSelector("#tempo[max='100']");  // the limits of the sung tracks
+  await tempo(40);
+  await page.click(".play");
+  await page.waitForFunction(() => Number(document.getElementById("position").value) > 1, null, { timeout: 60000 });
+  picture("sung tracks at half their tempo");
+  await page.click(".play");
+  await page.click("#loop");
+  await page.selectOption("#loop-from", { index: 1 });
+  await page.selectOption("#loop-to", { index: 1 });
+  await page.selectOption("#loop-speed", { label: "10% faster each time" });
+  await tempo(68);
+  await page.click(".play");
+  await page.waitForFunction(() => document.getElementById("tempo").value === "80", null, { timeout: 60000 });
+  await page.click(".play");
+  await page.click("#loop");
+  step(`sung tracks play slowly, and measures repeat up to a tempo of ${await value("#tempo")}`);
+
+  await page.setInputFiles("input[type=file]", "../app/test/aura-lee.barbershop");
+  await page.waitForFunction(() => document.querySelector("#transposed")?.textContent === "B♭ major");
+  await page.click("[aria-label='Up a half step']");
+  await page.click("[aria-label='Up a half step']");
+  await page.waitForFunction(() => document.querySelector(".credits")?.textContent?.includes("C major, transposed up 2 half steps from B♭ major"));
+  picture("transposed");
+  assert.match((await save(page, "MusicXML", join(results, "In C.musicxml"))).toString(), /<fifths>0<\/fifths>/);
+  await page.click("#tab-notes");
+  await page.click("#notes-L");
+  await page.fill("#note-text", "Bréathe here");
+  await page.click(".add-note .strong");
+  await page.waitForSelector(".own .go");
+  picture("the Notes tab");
+  await page.click("#song-map");
+  await page.waitForSelector(".map-plot");
+  await pause(1000);
+  const line = () => page.getAttribute(".map-plot path.story", "d");
+  assert.ok(!await line());
+  const places = await page.evaluate(() => {
+    const at = document.querySelector(".map-plot").getBoundingClientRect();
+    return [[0.1, 0.8], [0.4, 0.4], [0.7, 0.7]].map(([x, y]) => [(screenX + at.x + at.width * x) * devicePixelRatio, (screenY + at.y + at.height * y) * devicePixelRatio].map(Math.round)).flat().join(" ");
+  });
+  const finger = screen("finger", { "-Text": places });
+  await pause(1000);
+  picture("a line drawn with a finger");
+  assert.equal(finger.fault, 0, "Windows did not take the finger");
+  const drawn = await line();
+  assert.ok(drawn?.length > 200, `no line was drawn: ${drawn}`);
+  const kept = unzipSync(await save(page, "Project", join(results, "With a map.barbershop")));
+  assert.ok(kept["viewer/plan.json"] && kept["viewer/notes.json"], Object.keys(kept).join(", "));
+  assert.match(Buffer.from(kept["viewer/notes.json"]).toString("utf8"), /Bréathe here/);
+  await page.click("#song-map");
+  step("a song is transposed, and its notes and a line drawn with a finger are saved");
+}
+
+/** Finds the songs in a book. Its pages hold no notes, so none is opened. */
+async function songbook(page) {
+  const book = join(results, "A bóok.pdf");
+  execFileSync("python", ["../reader/kit/book.py", book]);
+  await page.setInputFiles("input[type=file]", book);
+  await page.waitForSelector("dialog.book", { timeout: 120000 });
+  assert.deepEqual(await page.locator(".book-songs button span").allTextContents(), ["River Song", "Lantern Street", "The Quiet Evening", "Little Tag", "Other Tag", "Homeward (Reprise)"]);
+  assert.equal(await page.locator(".book button.strong").textContent(), "Open these 2 pages");
+  picture("a songbook");
+  await page.click(".book >> text=Cancel");
+  await page.waitForSelector("dialog.book", { state: "detached" });
+  step("the songs in a book are found");
 }
 
 /** A sound file in which these notes are heard as plain tones with overtones, after some seconds of silence. */
@@ -319,6 +395,15 @@ try {
   await page.waitForSelector(".welcome");
   await claude(page, pdf);
   step("the plugin for the Claude app works through a folder and rewrites a song");
+  screen("close");
+  await ended();
+
+  start();
+  browser = await connect();
+  page = await theApp(browser, 1);
+  await page.waitForSelector(".welcome");
+  await songbook(page);
+  await practice(page);
   screen("close");
   await ended();
 

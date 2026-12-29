@@ -27,14 +27,14 @@ def check_service(address, pdf, minutes=30, pause=1.0):
         bad.extend(f"{what}: {p}" for p in schema_problems(schema or "job", whole))
         return data
 
-    expect("description", ask("GET", "/api/reader"), 200, "reader-service")
+    about = expect("description", ask("GET", "/api/reader"), 200, "reader-service")
     expect("a text file", ask("POST", "/api/reader/jobs?fileName=notes.txt", b"hello", {"Content-Type": "text/plain"}), 415)
     expect("another website", ask("POST", "/api/reader/jobs?fileName=a.pdf", b"%PDF-", {**PDF, "Origin": "https://example.com"}), 403)
     expect("a borrowed host name", ask("GET", "/api/reader", headers={"Host": "example.com"}), 403)
     expect("an unknown job", ask("GET", "/api/reader/jobs/" + "x" * 22), 404)
 
-    def run(what, body, name):
-        job = expect(what, ask("POST", "/api/reader/jobs?" + urllib.parse.urlencode({"fileName": name}), body, PDF), 202, "job")
+    def run(what, body, name, **more):
+        job = expect(what, ask("POST", "/api/reader/jobs?" + urllib.parse.urlencode({"fileName": name, **more}), body, PDF), 202, "job")
         if "id" not in job: return "", job
         path, deadline = f"/api/reader/jobs/{job['id']}", time.monotonic() + minutes * 60
         while job.get("state") in ("waiting", "reading") and time.monotonic() < deadline:
@@ -44,6 +44,14 @@ def check_service(address, pdf, minutes=30, pause=1.0):
 
     path, job = run("a damaged file", b"not a PDF", "damaged.pdf")
     if job.get("state") != "failed": bad.append(f"a damaged file: ended as {job.get('state')}, not failed")
+    if "maxBookMegabytes" in about:
+        path, job = run("a songbook", pathlib.Path(pdf).read_bytes(), "book.pdf", find="songs")
+        if job.get("state") != "done": bad.append(f"a songbook: ended as {job.get('state')}")
+        else:
+            found = expect("the songs", ask("GET", f"{path}/songs.json"), 200, "songs")
+            bad += [f"the songs: {s['title']} ends before it starts, or after the book" for s in found.get("songs", []) if not s["first"] <= s["last"] <= found["pageCount"]]
+            expect("the notes of a songbook", ask("GET", f"{path}/score.musicxml"), 404)
+            ask("DELETE", path)
     path, job = run("the PDF", pathlib.Path(pdf).read_bytes(), "Tëst & tag.pdf")
     if job.get("fileName") != "Tëst & tag.pdf": bad.append("the PDF: its name was changed")
     if job.get("state") != "done": return bad + [f"the PDF: ended as {job.get('state')}: {job.get('problem', {}).get('message', 'it took too long')}"]

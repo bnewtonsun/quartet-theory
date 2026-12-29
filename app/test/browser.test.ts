@@ -88,6 +88,25 @@ test("the balance of a chord can be seen and switched off, and the choice is rem
   await page.close();
 });
 
+test("the melody is a line through the music, and a person can give a passage to another part and take it back", async () => {
+  const page = await opened(example), line = (): Promise<string> => page.locator(".sheet .melody").first().getAttribute("d").then(String);
+  const lead = await line();
+  assert.equal(await page.locator(".sheet .melody").count(), await page.locator(".sheet g.system").count());
+  await page.locator("g.note .notehead").first().click();
+  await page.click("text=Give the melody to another part");
+  await page.click(".giving >> text=Bass");
+  await page.waitForFunction((was) => document.querySelector(".sheet .melody")!.getAttribute("d") !== was, lead);
+  await page.waitForSelector("text=You said so.");
+  const { contractVersion, edits } = JSON.parse(strFromU8(unzipSync(await saved(page, "project"))["corrections.json"])) as { contractVersion: string; edits: { field: string; after: string }[] };
+  assert.deepEqual([contractVersion, edits.length, edits[0].field, edits[0].after], ["0.29", 1, "melody", "B"]);
+  await page.click(".giving summary");
+  await page.click("text=Go back to what the app found");
+  await page.waitForFunction((was) => document.querySelector(".sheet .melody")!.getAttribute("d") === was, lead);
+  await page.getByRole("button", { name: "Melody", exact: true }).click();
+  await page.waitForFunction(() => !document.querySelector(".sheet .melody") && document.querySelector("g.note .degree"));
+  await page.close();
+});
+
 test("a click on a word opens the words of that singer's measure, and the order and marks can be corrected", async () => {
   const page = await opened(example);
   await page.locator("g.syl").first().click();

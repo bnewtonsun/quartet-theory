@@ -9,3 +9,8 @@ export { firstPitch } from "./first-pitch.ts";
 export type { FirstPitch } from "./first-pitch.ts";
 export { checkVoicing, rangesOf } from "./voicing.ts";
 export type { Finding } from "./voicing.ts";
+export { partNotes } from "./landmarks.ts";
+export type { Landmark, PartNotes } from "./landmarks.ts";
+export { songForm } from "./form.ts";
+export type { Section, SungMeasure } from "./form.ts";
+export type { MelodyLine, MelodyTurn } from "./melody.ts";

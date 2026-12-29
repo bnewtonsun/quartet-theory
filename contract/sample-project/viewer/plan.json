@@ -1,0 +1,76 @@
+{
+ "contractVersion": "0.28",
+ "measures": [
+  {
+   "id": "m1",
+   "length": 4
+  },
+  {
+   "id": "m2",
+   "length": 4
+  }
+ ],
+ "leads": "story",
+ "story": "Two friends meet again.",
+ "sections": [
+  {
+   "at": 0,
+   "letter": "A",
+   "name": "Tag",
+   "happens": "They see each other."
+  }
+ ],
+ "line": [
+  0.2,
+  0.219,
+  0.238,
+  0.256,
+  0.275,
+  0.294,
+  0.312,
+  0.331,
+  0.35,
+  0.369,
+  0.388,
+  0.406,
+  0.425,
+  0.444,
+  0.463,
+  0.481,
+  0.5,
+  0.519,
+  0.537,
+  0.556,
+  0.575,
+  0.594,
+  0.613,
+  0.631,
+  0.65,
+  0.669,
+  0.688,
+  0.706,
+  0.725,
+  0.744,
+  0.762,
+  0.781,
+  0.8
+ ],
+ "peak": 7,
+ "hooks": [
+  0
+ ],
+ "notes": [
+  {
+   "id": "n1",
+   "at": 0,
+   "kind": "story",
+   "text": "A long street, early in the morning."
+  },
+  {
+   "id": "n2",
+   "at": 7,
+   "kind": "singing",
+   "text": "Slow down"
+  }
+ ]
+}

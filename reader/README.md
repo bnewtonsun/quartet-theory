@@ -9,8 +9,9 @@ Turns a barbershop PDF or page image into the four singers' notes, lyrics and pa
 5. `agree.py` compares the two readings. A line that fills its measure beats one that does not. Anything still disputed is reported.
 6. `words.py` reads the words, from the PDF's own text when it has any. `lyrics.py` puts each syllable under its note, looks on the page for hyphens that the text recognition missed, and sorts the title, credits and copyright.
 7. `slurs.py` finds the slurs.
-8. `verses.py` compares the words with the repeats.
-9. `score.py` checks that every measure adds up and writes the files in `contract/`.
+8. `handover.py` finds the dashed lines that lead the melody to another singer.
+9. `verses.py` compares the words with the repeats.
+10. `score.py` checks that every measure adds up and writes the files in `contract/`.
 
 Repeats, numbered endings, fermatas, breath marks, caesuras and double bars are kept when homr finds them.
 
@@ -22,11 +23,15 @@ Repeats, numbered endings, fermatas, breath marks, caesuras and double bars are 
 
 **Slurs.** homr sees one curve at a note, so it loses a slur over a tie. A PDF from an engraving program holds each curve as a shape with exact ends, and `slurs.py` uses those for slurs and ties. In a picture it follows thin bent strokes, and adds the slurs that homr saw in both readings. Some slurs on scans are still missed, mostly where staff lines run through them, and a watermark can add a false one.
 
+**Dashed lines of the melody.** Some arrangers draw a slanted dashed line where the melody goes to another singer. `handover.py` finds rows of evenly spaced dashes, fits their ends to notes, and joins the halves of a line that goes on in the next system. Between singers who stand close together it takes those that make sense for the whole song: the melody leaves whoever has it. It found all 16 lines in four songs, and no false one in 61 songs, but was made with those four. On 8 artificially worn copies of them, 91 of 128 were right and about 3 had a wrong singer. A line that lies nearly flat within a staff can be missed.
+
 **Words run together and syllables left out.** Text recognition sometimes reads "the plains" as "theplains". A piece over two notes that is no English word, but falls into two, is cut. `wordlist/` holds the words, from [SCOWL](http://wordlist.aspell.net/) (its license is beside them). When a note between two syllables has none, and something is printed there, that place alone is read again: this finds the "y" of "ver-y" and the "in" of "rob-in".
 
 **Words between two systems.** They belong to the bass above or to the tenor below. Mostly the nearer staff is right, but high notes push the tenor's words up. So standing at the notes of one of them counts more than the distance.
 
 **Verses.** Rows that begin with "1.", "2." are verses of one singer, on this and the next lines of music, until a single row or a heading such as "REFRAIN:" ends them. Words at a height between the rows belong to every verse. Two rows without numbers are verses only in a repeated part, when they run together syllable by syllable with different words, and the reader then says so. It also says when no repeat leads back to a second verse. Headings and credits above the staff are not lyrics. On a scan, the strip between the two staves is read a second time, because on a whole page the text recognition misses short syllables.
+
+**Songbooks.** `songbook.py` lists the songs in a book without reading notes. It looks for staves on every page, for titles in large type above the first staff, and for a table of contents. The titles show which page of the file a printed page number means, so only a few pages of a scanned book need text recognition. Without contents that fit, the titles alone decide. On three real books with 90 songs, of 23, 66 and 240 pages, both ways found every song on its page. The 240 scanned pages took 50 seconds on 4 cores.
 
 Doubtful notes are reported. The reader never uses the harmony to correct a note.
 
@@ -55,4 +60,4 @@ python read.py pages/lilypond-001/scan.png out
 python -m kit.compare pages/lilypond-001/truth.musicxml out/score.musicxml
 ```
 
-Tests: `python -m pytest reader`. They do not run homr or text recognition.
+Tests: `python -m pytest reader`. They do not run homr. Only one test, of a scanned songbook, runs text recognition.

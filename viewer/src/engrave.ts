@@ -176,8 +176,12 @@ export interface Marks {
   reworded?: Set<string>;
   /** How loud each note begins, in decibels below the loudest of its chord. Left out, nothing is drawn. */
   levels?: Map<string, number>;
+  /** The notes of the melody in their order. Left out, no line is drawn. */
+  melody?: string[];
 }
 
+/** The color of the line through the melody. */
+export const MELODY = "#ffe082";
 const NUMBER = 470;
 /** The size of a measure number: half as large again as Verovio draws it. */
 const MEASURE = 518;
@@ -221,7 +225,7 @@ function numberMeasures(svg: Element): void {
 }
 
 /** Writes the chord names and note numbers into a drawn score. */
-export function annotate(svg: Element, { labels, degrees, doubtful, corrected, reworded, levels }: Marks): void {
+export function annotate(svg: Element, { labels, degrees, doubtful, corrected, reworded, levels, melody }: Marks): void {
   const doc = svg.ownerDocument;
   const label = (parent: Element, className: string, x: number, y: number, size: number, words: string): SVGTextElement => {
     const el = doc.createElementNS(SVG, "text");
@@ -280,6 +284,21 @@ export function annotate(svg: Element, { labels, degrees, doubtful, corrected, r
     const whole = /#(E0A2|E0A0)/.test(head.querySelector("use")!.getAttribute("xlink:href") ?? "") ? 90 : 0;
     const left = x + 285 + whole + dots * 110;
     numbers.push({ el: label(note, "degree", left, y + NUMBER * 0.35, NUMBER, degree === "non-chord" ? "×" : pretty(degree)), x: left, y, staff: note.closest("g.staff") });
+  }
+  // The melody is one broad line behind everything else, through each line of music.
+  const lines = new Map<Element, string[]>();
+  for (const id of melody ?? []) {
+    const note = svg.querySelector(`g.note[id="${id}"]`), use = note?.querySelector(":scope > g.notehead use"), [x, y] = at(use ?? null);
+    if (!note || !use) continue;
+    const layer = back(note);
+    if (!lines.has(layer)) lines.set(layer, []);
+    lines.get(layer)!.push(`${x + 110} ${y}`);
+  }
+  for (const [layer, places] of lines) {
+    const line = doc.createElementNS(SVG, "path");
+    // The drawing has rules of its own for every path, so this one carries its style itself. A single note still shows as a dot.
+    for (const [k, v] of Object.entries({ class: "melody", d: `M${places.length > 1 ? places.join("L") : `${places[0]}l1 0`}`, style: `fill:none;stroke:${MELODY};stroke-width:230;stroke-linecap:round;stroke-linejoin:round` })) line.setAttribute(k, String(v));
+    layer.prepend(line);
   }
   // The two singers on a staff can be a step apart, which is less than the height of a number, so such pairs move apart.
   for (const [i, a] of numbers.entries()) for (const b of numbers.slice(i + 1)) {

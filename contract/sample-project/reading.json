@@ -1,5 +1,5 @@
 {
-  "contractVersion": "0.8",
+  "contractVersion": "0.29",
   "scoreSha256": "c3828f651271a2b1b6e95450b589df0fc9517cb0babf1542eb0fc898fd930019",
   "reader": {
     "name": "hand-made sample",
@@ -72,6 +72,12 @@
         0.02
       ],
       "confidence": 0.96
+    }
+  ],
+  "melodyLines": [
+    {
+      "from": "n4L",
+      "to": "n5B"
     }
   ],
   "notes": {

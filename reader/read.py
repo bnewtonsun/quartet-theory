@@ -5,13 +5,13 @@ import cv2
 import numpy as np
 import pypdfium2 as pdfium
 
-import agree, locate, lyrics, scan, signs, slurs, timing, verses, words
+import agree, handover, locate, lyrics, scan, signs, slurs, timing, verses, words
 from homr_page import download_models, read_page
 from score import Score, finish, write
 
 WIDTH = 1700  # pixels; about 200 dots per inch on letter paper
 BLUR = 1.6  # pixels
-NAME, VERSION = "barbershop reader (homr 1.0.0)", "0.7"
+NAME, VERSION = "barbershop reader (homr 1.0.0)", "0.8"
 
 
 class CannotRead(Exception):
@@ -75,7 +75,7 @@ def page_bars(xmls, number, size, before, issues):
 def read(path, progress=lambda page, count: None):
     """Returns (score, kind of source, number of pages). Calls `progress` as each page starts."""
     count, pages = pages_of(path)
-    bars, texts, issues, state, open_curves, any_scan = [], [], [], {}, {}, False
+    bars, texts, issues, state, open_curves, lines, any_scan = [], [], [], {}, {}, [], False
     times = [None, None]  # the meters in force, for each of the two readings
     download_models()
     with tempfile.TemporaryDirectory() as tmp:
@@ -101,6 +101,7 @@ def read(path, progress=lambda page, count: None):
                 signs.slides(img, mine, staves)
                 signs.breaths(img, mine, staves)
                 slurs.join(curves, img, found, mine, staves, open_curves)
+                lines += handover.on_page(img, mine, staves)
                 spoken = lyrics.marks(found, staves, mine, i)
                 found = lyrics.attach([w for w in found if w not in spoken], staves, mine, i, state, img, None if own else words.from_image) + spoken
                 bars += mine
@@ -113,7 +114,7 @@ def read(path, progress=lambda page, count: None):
     scan.repair_lengths(bars, issues)
     signs.settle(bars, issues)
     verses.settle(bars, issues)
-    return finish(Score(bars, texts, issues)), "scanned-pdf" if any_scan else "engraved-pdf", count
+    return finish(Score(bars, texts, issues, handover.settle(lines))), "scanned-pdf" if any_scan else "engraved-pdf", count
 
 
 def main():

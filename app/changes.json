@@ -1,5 +1,30 @@
 [
   {
+    "version": "0.26",
+    "date": null,
+    "title": "Transpose, songbooks, slow practice, notes for each part, and a song map",
+    "changes": [
+      "Transpose, at the bottom of the window, moves the whole song up or down by half steps, up to an octave. The music is written anew in the new key, with the right key signature and spelling, and the chord names move with it. “Original key” takes you back.",
+      "Playing, the pitch pipe, new singing, new learning tracks, and the clean copy, MusicXML and MIDI files follow the new key.",
+      "The original page, and the PDF that writes the chords on it, stay in the song's original key, and the app says so.",
+      "When singing or learning tracks are in another key than the music, the app names their key. Learning tracks in a new key get a folder of their own.",
+      "Songbooks: open the PDF of a book, and the app lists the songs in it. Choose one, look at its pages, add or leave out a page if the list is wrong, and only that song is read. While it looks, it says what it is doing, also when a book is scanned and its text has to be recognized first. When the app can't find the songs, you enter the pages yourself. This is for PDFs of 9 pages or more.",
+      "Claude can open one song from a songbook too, when you ask for it.",
+      "The tempo of sung tracks can be changed too, from half as fast to a quarter faster. The pitch stays the same, and the parts stay together.",
+      "Loop, at the bottom of the window, repeats the measures you choose. If you like, it gets a little faster each time, until it is back at the song's own tempo. It works with every sound.",
+      "When you change the tempo while a song plays, it goes on playing from the same place.",
+      "Notes, a new tab: for each part it shows the range and the landmarks, which are places worth knowing before you sing them, such as a large step into a new chord or a note a half step from another singer's. Each says why it is listed and gives a tip from published advice. Click one to see it larger and marked in the music.",
+      "Notes: write your own notes for each part, about one measure or the whole song. They are saved in the song file.",
+      "Melody: a yellow line runs through the melody for the whole song, also where the bass, the baritone or the tenor has it. Melody, at the bottom of the window, turns it on and off. It is in the clean copy and on the original pages when you save them as PDF.",
+      "Melody: the app follows the dotted lines that some sheet music prints where the melody goes to another part. Songs that you read before have to be read again for that. Elsewhere it notices when another part sings alone or sings the words over held notes. Where all four sing the same words together, it can't tell and stays on the lead. Click a chord and choose “Give the melody to another part” to correct it.",
+      "Song map, a new button at the top: draw a line that shows how the feeling of the song rises and falls, over its melody and words. A finger, a pen or the mouse will do. Zoom in, and each word stands under its note. Zoom out, and the words wrap by phrase and by section.",
+      "Song map: tap anywhere to write a sticky note about the story you tell or how you sing it. Mark the high point and the hook.",
+      "Song map: when you can't name a feeling, press the button with the colored wheel. Spin the emotion wheel, go from broad feelings to finer ones, and add the word you find to the map.",
+      "Song map: seven steps beside it help a quartet make an interpretive plan. The app suggests the sections of the song and shows which melody comes back, such as A A B A. You can change all of it. What you write about a section shows on the map too, from an icon or, with “Show the story”, all at once. The map is saved in the song file and does not change how the song is played or sung.",
+      "User guide: it shows one topic at a time now, with an overview of all topics when you open it. The search still looks through everything. The new parts of the app are explained in it."
+    ]
+  },
+  {
     "version": "0.25",
     "date": "2026-12-27",
     "title": "A new icon, and simpler steps for Connect Claude",

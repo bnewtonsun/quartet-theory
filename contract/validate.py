@@ -10,6 +10,7 @@ from lxml import etree
 from edits import apply_edits, apply_marks, named_places, read_voices, semis
 from performance import read_marks
 from song import check_song
+from transpose import move_name, move_pitch, read_shifts, signatures
 
 DEGREE = {"1": 0, "2": 2, "3": 4, "4": 5, "5": 7, "6": 9, "7": 11, "9": 14, "11": 17, "13": 21}
 
@@ -97,6 +98,7 @@ def load(folder, names):
 def check_reading(r, notes, lengths):
     bad = []
     if set(r["notes"]) != {k for k, v in notes.items() if v["pitch"]}: bad.append("reading: notes do not match the score")
+    if any(line[end] not in r["notes"] for line in r.get("melodyLines", []) for end in line): bad.append("reading: a line for the melody leads to an unknown note")
     for m, length in lengths.items():
         for key, vid in read_voices(notes, r).items():
             # Where a part divides, the notes of one stem count once.
@@ -141,7 +143,22 @@ def check_names(a, held, starts):
     for start, e in {start: e for field, start, _, e in held if field == "key"}.items():
         k = max((k for k in a["keys"] if place(k) <= start), key=place, default=None)
         if not k or (f"{k['tonic']} {k['mode']}", k.get("fromCorrection")) != (e["after"], e["id"]): bad.append(f"analysis: the key should be {e['after']}, from correction {e['id']}")
-    return bad
+    return bad + check_melody(a, held, starts)
+
+def check_melody(a, held, starts):
+    """Who has the melody: turns in order from the start of the song, with what a person decided."""
+    turns, said = a.get("melody"), [h[1:] for h in held if h[0] == "melody"]
+    if not turns: return ["analysis: does not say who has the melody, but a correction does"] * bool(said)
+    if any(t["measureId"] not in starts for t in turns): return ["analysis: the melody names a measure the score does not have"]
+    at = [starts[t["measureId"]] + Fraction(t["offset"]) for t in turns]
+    bad = ["analysis: the melody has to begin with the song and go on in order"] * (at[0] != 0 or at != sorted(set(at)))
+    for turn, start in zip(turns, at):
+        own = next((e for a0, a1, e in said[::-1] if a0 <= start < a1), None)  # where two decisions overlap, the later one holds
+        if (own and own["id"]) != turn.get("fromCorrection") or own and own["after"] != turn["voice"]:
+            bad.append(f"analysis: the melody in {turn['measureId']} does not follow from the corrections")
+    hidden = lambda i, a0, a1: any(b0 < a1 and a0 < b1 for b0, b1, _ in said[i + 1:])
+    return bad + [f"analysis: the melody leaves out correction {e['id']}" for i, (a0, a1, e) in enumerate(said)
+                  if not hidden(i, a0, a1) and e["id"] not in [t.get("fromCorrection") for t in turns]]
 
 def sung(notes, *more):
     return {k: tuple(n[f] for f in ("measure", "singer", "start", "dur", "pitch", *more)) for k, n in notes.items() if n["pitch"]}
@@ -154,6 +171,12 @@ def check_marks(wanted, found):
     bad = [f"corrected score: the signs in {m} should be {' '.join(s) or 'none'}" for m, s in wanted[0].items() if s != found[0].get(m)]
     return bad + [f"corrected score: the marks in {m} do not follow from the corrections" for m, w in wanted[1].items() if plain(w) != plain(found[1].get(m, []))]
 
+def check_signatures(original, corrected, moved):
+    """In a transposed song, each key signature moves as far as the notes under it."""
+    parts = lambda path: [signatures(p) for p in etree.parse(str(path)).getroot().iter("part")]
+    return [f"corrected score: the key signature in {m} does not follow from transposing" for old, new in zip(parts(original), parts(corrected))
+            for m, held in old.items() if m in moved and new.get(m) != [k + moved[m] for k in held]]
+
 def check_tracks(folder):
     """The exported voices, with the song file they were sung from. That one may be older than the score."""
     missing = [n for n in ("tracks.json", "song.json") if not (folder / n).exists()]
@@ -165,6 +188,31 @@ def check_tracks(folder):
     singers = {p["voice"] for p in song["parts"]}
     bad += [f"tracks: the song file has no singer {v}" for v in tracks["parts"] if v not in singers]
     return bad + [f"tracks: {p['file']} is missing" for p in tracks["parts"].values() if not (folder / p["file"]).exists()]
+
+def check_notes(path, singers):
+    """What people wrote for the singers. Only the form counts, since a measure may be gone after a rewriting."""
+    if not path.exists(): return []
+    data = json.loads(path.read_text(encoding="utf-8"))
+    bad = schema_problems("notes", data)
+    if bad: return bad
+    ids = [n["id"] for n in data["notes"]]
+    bad = ["notes: two notes have the same id"] * (len(set(ids)) < len(ids))
+    return bad + [f"notes: {n['id']} is for an unknown singer {n['voice']}" for n in data["notes"] if n["voice"] not in singers]
+
+def check_plan(path):
+    """The song map. Measures may be gone after a rewriting, so only what the file says about itself counts."""
+    if not path.exists(): return []
+    data = json.loads(path.read_text(encoding="utf-8"))
+    bad = schema_problems("plan", data)
+    if bad: return bad
+    length = sum(m["length"] for m in data["measures"])
+    starts, ids = [s["at"] for s in data["sections"]], [n["id"] for n in data["notes"]]
+    bad = ["plan: two notes have the same id"] * (len(set(ids)) < len(ids))
+    bad += ["plan: the first section does not begin with the song"] * (starts[0] != 0)
+    bad += ["plan: the sections are not in order"] * (starts != sorted(set(starts)))
+    bad += ["plan: the line does not fit the length of the song"] * (len(data["line"]) != int(length * 4 + 0.5) + 1)
+    places = [*starts, *(n["at"] for n in data["notes"]), *data["hooks"], data.get("peak", 0)]
+    return bad + ["plan: a place is after the end of the song"] * (max(places) > length)
 
 def check_vocals(folder, song, notes, lengths):
     """The vocal settings of a project and, when there is one, the song file made from it."""
@@ -197,6 +245,11 @@ def check_project(folder, song=None):
     if "reading" in docs: bad += check_reading(docs["reading"], notes, lengths)
     problems, wanted = apply_edits(docs["corrections"]["edits"], notes, lengths, voices)
     have, _ = read_score(fixed / "score.musicxml")
+    semitones = docs["corrections"].get("transpose", 0)
+    moved = read_shifts(folder / "score.musicxml", semitones)
+    for n in wanted.values():
+        if n["pitch"] and n["measure"] in moved: n["pitch"] = move_pitch(n["pitch"], moved[n["measure"]], semitones)
+    if semitones: bad += check_signatures(folder / "score.musicxml", fixed / "score.musicxml", moved)
     ties = () if docs["corrections"]["contractVersion"] in ("0.1", "0.2", "0.3", "0.4") else ("tie",)
     singing = apply_edits([], have, lengths, voices)[1]
     wanted, found = sung(wanted, *ties), sung(singing, *ties)
@@ -206,8 +259,9 @@ def check_project(folder, song=None):
         bad += said + check_marks(marked, read_marks(fixed / "score.musicxml"))
     starts = measure_starts(have, lengths)
     more, held = named_places(docs["corrections"]["edits"], starts)
+    held = [(field, start, stop, {**e, "after": move_name(field, e["after"], moved[e["at"]["measureId"]])}) for field, start, stop, e in held]
     return (bad + problems + more + check_chords(corrected["analysis"], have) + check_names(corrected["analysis"], held, starts)
-            + check_vocals(folder, song, singing, lengths))
+            + check_vocals(folder, song, singing, lengths) + check_notes(folder / "viewer/notes.json", set(voices.values())) + check_plan(folder / "viewer/plan.json"))
 
 def check(path, song=None):
     path = pathlib.Path(path)
