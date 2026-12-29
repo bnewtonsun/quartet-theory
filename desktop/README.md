@@ -1,5 +1,7 @@
 # Desktop version
 
+This page is about Windows first. The Mac has [a part of its own](#mac) below.
+
 The app in a window of its own on Windows: no browser tab, no black window. `Barbershop.exe`, named after the project's first days, is small. It shows the pages of
 `app/` through WebView2, the browser part that belongs to Windows, and runs `app/serve.py` out of sight. It holds no music logic.
 
@@ -38,6 +40,33 @@ one a song belongs to: it shows a white page and asks, until the person chooses 
 turns it into a Store package. `.github/workflows/store.yml`
 tests one, signed only for the test PC. `store/pictures.mjs` takes the pictures
 for the Store page. The Store version keeps its reading parts and settings in `%LOCALAPPDATA%\Packages\<its name>\LocalCache\Data`, which Windows removes with the app.
+
+## Mac
+
+`mac/` holds the window for a Mac with macOS 14 or later. It is made with Electron, which has the same browser engine as
+WebView2, so the pages behave the same on both.
+
+- `mac/preload.cjs` gives the page the same `chrome.webview` as WebView2 does. The page, `starting.html` and `app/src/desktop.ts` don't know which window they are in. A new
+  message between page and window has to go into both `src/MainWindow.cs` and `mac/main.cjs`.
+- `runtime.py` puts Python together for both systems, from the same lock file and the same models. Two libraries have a slightly older version on a
+  Mac, because the newest are not made for macOS 14 or for Intel chips. `INSTEAD` there names them. Raising a version in the lock file means looking there too.
+- Macs with an Apple chip and with an Intel chip each get a download of their own, built on a Mac of that kind.
+- What the services ask the system is decided where it is asked, by `os.name` or `sys.platform`: `vocals/find_studio.py`, `sing_with_plugin.py`,
+  `plugin_host.py`, `library.py`, `service.py`, `reader/service.py` and `assistant/claude_app.py`.
+- `vocals/host/mac` builds the audio host from the same `Host.cpp` as the DLL.
+- The words of the help are written for Windows. `viewer/src/computer.ts` changes the ones that differ on a Mac.
+- Its own files are in `~/Library/Application Support/Quartet Theory`.
+
+```sh
+python desktop/mac/build.py app/dist "Quartet Theory.dmg"   # only on a Mac with Xcode's command line tools and CMake
+python desktop/mac/build.py app/dist <folder>               # the one to hand out, named after the version
+```
+
+Without a certificate, a Mac opens the app only after its owner allows it under System Settings, Privacy & Security. `mac/build.py` says how to sign it and
+have Apple check it. The program is never changed after it was signed, so nothing may write inside the app.
+
+`node desktop/icon/mac.mjs` makes `mac/icon.icns`. `.github/workflows/mac.yml` builds the app on a real Mac and uses it there, with the same `test/window.mjs` as on
+Windows. `test/mac.mjs` holds what is done in another way there.
 
 ## Test
 

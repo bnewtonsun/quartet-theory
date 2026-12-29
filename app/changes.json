@@ -2,8 +2,9 @@
   {
     "version": "0.27",
     "date": null,
-    "title": "Easier looping, a spell check, and a song map with bands you can size",
+    "title": "A version for the Mac, easier looping, a spell check, and a song map with bands you can size",
     "changes": [
+      "There is a version for the Mac, with everything that the Windows version does. It needs macOS 14 or later. There is one download for Macs with an Apple chip (M1 or later) and one for older Macs with an Intel chip.",
       "Loop: its settings open right above the button, beside the progress bar, and the other buttons stay where they are.",
       "Loop: the button that goes back to the start goes to the start of the loop while measures repeat.",
       "Loop: the measures repeat in time, without a gap.",

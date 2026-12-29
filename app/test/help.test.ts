@@ -181,3 +181,22 @@ test("one menu holds everything, with saving only when a song is open", async ()
   assert.equal(await page.locator("#save-menu button:visible").count(), 5);
   await page.keyboard.press("Escape");
 });
+
+test("on a Mac, the help speaks of a Mac and its keys", async () => {
+  const mac = await browser.newPage();
+  await mac.addInitScript(() => Object.defineProperty(navigator, "platform", { get: () => "MacIntel" }));
+  await mac.goto(server.resolvedUrls!.local[0]);
+  const read = async (what: string): Promise<string> => {
+    await mac.click("#menu-button");
+    await mac.click(`#menu >> text=${what}`);
+    const words = await mac.locator("dialog").evaluate((d) => d.textContent!);
+    await mac.locator("dialog form button").click();
+    return words;
+  };
+  const guide = await read("User guide"), about = await read("About");
+  assert.match(guide, /⌘/);
+  assert.match(about, /On your Mac/);
+  assert.match(about, /Electron/);
+  for (const words of [guide, about]) assert.doesNotMatch(words, /\bPCs?\b|Ctrl|Windows|WebView2|right-click/);
+  await mac.close();
+});

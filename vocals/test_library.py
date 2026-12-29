@@ -113,7 +113,8 @@ def test_folders_can_be_looked_through(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     for name in ("Music/b", "Music/A", "Music/.hidden"): (tmp_path / name).mkdir(parents=True)
     home = Library.browse()
-    assert home["path"] == str(tmp_path) and [p["name"] for p in home["places"]] == [tmp_path.name, "Music"]
+    # a Mac adds its disks after these
+    assert home["path"] == str(tmp_path) and [p["name"] for p in home["places"]][:2] == [tmp_path.name, "Music"]
     inside = Library.browse(home["folders"][0]["path"])
     assert [f["name"] for f in inside["folders"]] == ["A", "b"] and inside["parent"] == str(tmp_path) and "parent" not in Library.browse("/")
     with pytest.raises(Refusal): Library.browse(str(tmp_path / "nowhere"))

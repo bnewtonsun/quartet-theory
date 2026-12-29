@@ -5,6 +5,7 @@ import GUIDE from "../../contract/barbershop-guide.json" with { type: "json" };
 import { aboutSong, afterwards, type Arguments, AssistantProblem, type Change, changesBy, explainChord, type Finding, inWords as wordsFor, listChanges, listDoubts, type OpenSong, placesOf, planChanges, planConfirm, planRewrite, planUndo, rangeIn, readMeasures, takeBack, type Version as MadeVersion, voicingInWords } from "./assistant.ts";
 import { askToCheck, type CheckPages, type CheckReport, dollars, REPORT, runCheck } from "./check.ts";
 import { circleSvg, nextAt } from "./circle.ts";
+import { onMac } from "./computer.ts";
 import { type Analysis, type Box, type Chord, type Edit, type PageText, type Progression, type Reading, sha256, type VoiceName } from "./contract.ts";
 import { h, icon } from "./dom.ts";
 import { applyEdits, decisions, openProposals, type Proposal } from "./edits.ts";
@@ -1124,7 +1125,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   // Ctrl with the wheel, and pinching on a touchpad, which arrives in the same way, would enlarge the whole window.
   // It changes the size of the music or of the original page instead, whichever is under the mouse, and does nothing elsewhere.
   addEventListener("wheel", (event) => {
-    if (!event.ctrlKey) return;
+    if (!event.ctrlKey && !(onMac && event.metaKey)) return;
     event.preventDefault();
     const over = event.target as Node, by = event.deltaY;
     if (!music || !by) return;

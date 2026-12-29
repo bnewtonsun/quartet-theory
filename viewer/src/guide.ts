@@ -1,4 +1,5 @@
 /** The user guide in the menu. It shows one topic at a time and searches all of them. It is part of the app, so it opens without the internet. */
+import { suit } from "./computer.ts";
 import { h } from "./dom.ts";
 import { type Block, prose } from "./prose.ts";
 
@@ -356,6 +357,7 @@ export function openGuide(root: HTMLElement): void {
   const dialog = h("dialog", { class: "help guide", "aria-labelledby": "guide-title", onclose: () => { paint([]); dialog.remove(); } },
     h("div", { class: "guide-top" }, h("h2", { id: "guide-title" }, "User guide"), h("label", { class: "field", for: SEARCH }, "Search all topics", find)), said, main,
     h("form", { method: "dialog" }, h("button", { class: "strong" }, "Close")));
+  suit(dialog);
   root.append(dialog);
   dialog.showModal();
   show();

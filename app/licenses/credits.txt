@@ -29,7 +29,9 @@ In the app
 - Pronunciations: CMU Pronouncing Dictionary, Carnegie Mellon University.
 - English words: SCOWL, collected by Kevin Atkinson.
 - The window on Windows: Microsoft WebView2 SDK.
-- Singing with the Synthesizer V plugin: singing_host.dll, built from vocals/host in the source code of this app with JUCE 7 by Raw
+- The window on a Mac: Electron by the OpenJS Foundation and its contributors, MIT (https://www.electronjs.org), with Chromium by the
+  Chromium authors and FFmpeg, LGPL-2.1 or later. Their licenses are in the app's folder Contents/Resources/licenses.
+- Singing with the Synthesizer V plugin: singing_host.dll, or libsinging_host.dylib on a Mac, built from vocals/host in the source code of this app with JUCE 7 by Raw
   Material Software (https://juce.com) and the VST3 SDK by Steinberg (https://github.com/steinbergmedia/vst3sdk), both used under the
   GNU General Public License 3.
 
@@ -53,9 +55,11 @@ folder "python". The browser version downloads them from their own makers the fi
 - homr, which reads the notes. AGPL-3.0. Its models: "homr model weights by the homr contributors,
   https://github.com/liebharc/homr, licensed under CC BY-SA 4.0" (https://creativecommons.org/licenses/by-sa/4.0/), unchanged.
 - RapidOCR and its PP-OCR models by Baidu, which read the words. Apache-2.0. https://github.com/RapidAI/RapidOCR
-- Python, by the Python Software Foundation. PSF License. https://www.python.org
+- Python, by the Python Software Foundation. PSF License. https://www.python.org. The Mac version has the build of
+  python-build-standalone by Astral. https://github.com/astral-sh/python-build-standalone
 - FFmpeg 9.0.2, which makes sound files, as built by Gyan Doshi. GPL-3.0. https://www.gyan.dev/ffmpeg/builds/ and, for its source
-  code, https://ffmpeg.org/releases/ (version 9.0.2)
+  code, https://ffmpeg.org/releases/ (version 9.0.2). The Mac version has the FFmpeg 9.0 that comes with imageio-ffmpeg
+  (https://github.com/imageio/imageio-ffmpeg), GPL-2.0 or later, with its source code at https://ffmpeg.org/releases/ (version 9.0)
 - Microsoft Visual C++ Runtime.
 - ONNX Runtime by Microsoft, MIT, and FlatBuffers and Protocol Buffers by Google, Apache-2.0 and BSD-3-Clause. They run the models.
 - OpenCV, Apache-2.0, Pillow, MIT-CMU, and pypdfium2 with PDFium, BSD-3-Clause and Apache-2.0. They handle pictures and PDF pages.
