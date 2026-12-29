@@ -45,8 +45,8 @@ test("notes that raise the same question are asked about once, apart from what i
   assert.match(await page.locator(".asked .task").innerText(), /tenor[^]*one octave lower[^]*Answer/);
   assert.equal(await page.locator(".unsure .task", { hasText: "3 notes" }).count(), 1);
   assert.equal(await page.locator(".unsure .task", { hasText: "Measure 5, tenor" }).count(), 0);
-  assert.equal(await page.locator(".tally").innerText(), `${await page.locator(".task").count()} questions for you`);
-  assert.equal(await page.locator("#tab-check").innerText().then((t) => /\d+/.exec(t)?.[0]), String(await page.locator(".task").count()));
+  assert.equal(await page.locator(".tally").innerText(), `${await page.locator(".task, [data-word]").count()} questions for you`);
+  assert.equal(await page.locator("#tab-check").innerText().then((t) => /\d+/.exec(t)?.[0]), String(await page.locator(".task, [data-word]").count()));
   assert.equal(await page.locator(".ai").count(), 1);
   assert.equal(await page.locator(".ai").isVisible(), false);
   await shot("list");

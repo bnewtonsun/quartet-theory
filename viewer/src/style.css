@@ -343,6 +343,9 @@ a.plain { text-decoration: none; }
 .small.unsure { border-color: var(--amber); background: #ffd592; }
 .asking { fill: #fff3dc; stroke: var(--amber); stroke-width: 26; pointer-events: none; }
 .reworded, .reworded text { fill: var(--blue); }
+.misread, .misread text { fill: #a35200; }
+.item-word { display: block; border-top: 1px solid var(--line); padding: 10px 0 6px; }
+.item-word .row { margin-top: 8px; }
 .offer { border-top: 1px solid #d5dce1; margin-top: 22px; }
 .remark p { margin: 2px 0 0; overflow-wrap: anywhere; }
 .viewer dialog.ask { max-width: 500px; }

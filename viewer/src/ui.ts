@@ -29,6 +29,7 @@ import { COMMON_LENGTHS, degreeName, lengthName, midiOf, parsePitch, pitchName, 
 import { type Instrument, INSTRUMENTS, Player, type Tone } from "./player.ts";
 import { EXTENSION, NeedsReader, openFiles, type Project, saveProject } from "./project.ts";
 import { accept, addNote, aiChanges, alike, type Candidate, CHORD_DOUBT, chordSpan, confirmAll, decide, decideMark, decideSigns, describe, findItems, giveTo, inQuarters, type Item, lengthOf, lineIn, misfit, type Missing, nextId, orderInWords, reopen, type Task, tasks, turnDown, undo } from "./review.ts";
+import { doubtfulWords, settleWord, type WordDoubt, type WordList } from "./spelling.ts";
 import { excerpt, readScore, type Score } from "./score.ts";
 import { openTracks, type Clip, type Tracks } from "./tracks.ts";
 import { chordThere, editsBack, FURTHEST, howFar, keyThere, type Shift, shiftOf, transposeProject } from "./transpose.ts";
@@ -65,6 +66,8 @@ export interface Services {
   findSongs?: SongFinder;
   /** Compares the notes with the original pages with the help of an AI. Left out, the viewer does not mention it. */
   checkPages?: CheckPages;
+  /** The words that a spell check knows. Left out, no word is called misread. */
+  wordList?(): Promise<WordList>;
   /** Has songs sung by a voice synthesizer on this computer. Left out, or without its service, the viewer does not mention it. */
   singSongs?: SingSongs;
   /** Finds and plays the learning tracks on this computer. It answers only where `singSongs` does. Left out, there is no "Learning tracks" tab. */
@@ -122,6 +125,8 @@ interface Music {
   score: Score;
   analysis: Analysis;
   items: Item[];
+  /** Words that look misread. */
+  misread: WordDoubt[];
   marks: Marks;
   chordTicks: number[];
   /** Who has the melody, one stretch after another. */
@@ -211,7 +216,8 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   let mapping = false;
   let showLevels = kept("showLevels"), showMelody = kept("showMelody"), hearLevels = kept("hearLevels"), followMarks = kept("followMarks");
   /** The singer whose words in one measure are being corrected, or the measure whose signs are. */
-  let wording: { measure: number; voice: string } | null = null, signing: number | null = null;
+  /** `listed` says that the words were opened from the list on the Check tab. */
+  let wording: { measure: number; voice: string; listed?: boolean } | null = null, signing: number | null = null;
   /** The main speed that the page asks for, to notice when a correction changes it. */
   let printedBpm = 0;
   const muted = new Set<string>();
@@ -452,6 +458,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     const score = readScore(xml, p.voices);
     const analysis = await nameChords(xml, p, roots);
     const items = findItems(score, p.reading, analysis, p.edits);
+    const list = await knownWords(), misread = list ? doubtfulWords(score, p.edits, list) : [];
     const doubtful = new Set(items.filter((i) => !i.settled).flatMap((i) => i.noteIds));
     const starts = new Map(score.measures.map((m) => [m.id, m.start]));
     const chordTicks = analysis.chords.map((c) => (starts.get(c.measureId) ?? 0) + Math.round(quarters(c.offset) * score.ticksPerQuarter));
@@ -466,8 +473,12 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     const main = Math.round(printedTempo(score));
     if (!bpm || fresh || bpm === printedBpm) bpm = main;
     printedBpm = main;
-    return { xml, score, analysis, items, marks: { labels, degrees, doubtful, corrected, reworded }, chordTicks, chordOf, passages: passagesOf(score, analysis.melody), ...timed(score, analysis) };
+    return { xml, score, analysis, items, misread, marks: { labels, degrees, doubtful, corrected, reworded, misread: new Set(misread.flatMap((w) => w.places.flatMap((x) => x.notes.map((n) => n.id)))) }, chordTicks, chordOf, passages: passagesOf(score, analysis.melody), ...timed(score, analysis) };
   }
+
+  let words: Promise<WordList | null> | undefined;
+  /** The words are only a help, so a song opens without them too. */
+  const knownWords = (): Promise<WordList | null> => (words ??= (services.wordList?.() ?? Promise.resolve(null)).catch((error) => { console.error(error); words = undefined; return null; }));
 
   function timed(score: Score, analysis: Analysis): Pick<Music, "performance" | "balanced"> {
     const performance = singing && tracks ? tracks.perform(score, sungSpeed) : perform(score, bpm, followMarks);
@@ -1257,9 +1268,9 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
 
   /** The tabs that there are now. The open one changes when it is no longer among them. */
   function tabStrip(): HTMLElement {
-    const left = openTasks().length;
+    const left = openTasks().length + music!.misread.length;
     /** The word under the picture, and the whole name. */
-    const names: [typeof tab, string, string][] = [["chord", "Chord", "Chord: how it is built"], ["check", "Check", left ? `Check notes: ${left} to look at` : "Check notes"]];
+    const names: [typeof tab, string, string][] = [["chord", "Chord", "Chord: how it is built"], ["check", "Check", left ? `Check notes and words: ${left} to look at` : "Check notes and words"]];
     if (firstPitch) names.push(["first", "First pitch", "First pitch: find your first note"]);
     if (singer?.shown) names.push(["sing", "Sing", "Sing with Synthesizer V"]);
     if (learning && singer?.available) names.push(["tracks", "Tracks", "Learning tracks"]);
@@ -1362,7 +1373,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   function wordsView({ measure, voice }: { measure: number; voice: string }): Node[] {
     const { score } = music!, line = score.notes.filter((n) => n.measure === measure && n.voice === voice && n.pitch);
     const verses = Math.min(9, Math.max(1, ...line.map((n) => n.lyrics.length), playOrder(score.measures.map((m) => m.signs)).filter((m) => m === measure).length));
-    const go = (by: number): void => { if (score.measures[measure + by]) { wording = { measure: measure + by, voice }; drawPanel(); } };
+    const go = (by: number): void => { if (score.measures[measure + by]) { wording = { ...wording!, measure: measure + by }; drawPanel(); } };
     const fields: { id: string; verse: number; was: string; input: HTMLInputElement }[] = [];
     const others = score.voices.filter((v) => v.id !== voice).map((v) => ({ name: v.name, notes: score.notes.filter((n) => n.measure === measure && n.voice === v.id && n.pitch) })).filter((o) => o.notes.some((n) => n.lyrics.some((l) => l?.text)));
     const theirs = (o: typeof others[number], start: number, verse: number): string => o.notes.find((n) => n.start === start)?.lyrics[verse]?.text ?? "";
@@ -1383,8 +1394,8 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
       then();
     });
     const place = printed(measure, line.map((n) => n.id));
-    return [h("p", { class: "place" }, `Words in measure ${score.measures[measure].number}`, h("button", { class: "small", onclick: () => { wording = null; drawPanel(); } }, "Close")),
-      h("div", { class: "row whose", role: "group", "aria-label": "Whose words" }, ...score.voices.map((v) => h("button", { class: "small", "aria-pressed": String(v.id === voice), onclick: () => { wording = { measure, voice: v.id }; drawPanel(); } }, v.name))),
+    return [h("p", { class: "place" }, `Words in measure ${score.measures[measure].number}`, h("button", { class: "small", onclick: () => { if (wording?.listed) tab = "check"; wording = null; drawPanel(); } }, wording?.listed ? "Back to the list" : "Close")),
+      h("div", { class: "row whose", role: "group", "aria-label": "Whose words" }, ...score.voices.map((v) => h("button", { class: "small", "aria-pressed": String(v.id === voice), onclick: () => { wording = { ...wording!, voice: v.id }; drawPanel(); } }, v.name))),
       h("p", { class: "hint" }, "Each singer can have words of their own."),
       ...(place ? [place] : []),
       line.length ? h("form", { onsubmit: ((e: Event) => { e.preventDefault(); save(() => drawPanel()); }) as EventListener },
@@ -1643,8 +1654,9 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
       return el;
     };
 
-    const out: Node[] = [...inOriginal(), h("h2", { class: "tally" }, open.length ? `${open.length} ${open.length === 1 ? "question" : "questions"} for you` : "Nothing needs your answer")];
-    if (open.length) out.push(h("p", { class: "hint" }, "These notes have an orange ring in the music. Open a question to compare the notes with the printed page. You can leave any for later."));
+    const { misread } = music!;
+    const out: Node[] = [...inOriginal(), h("h2", { class: "tally" }, open.length + misread.length ? `${open.length + misread.length} ${open.length + misread.length === 1 ? "question" : "questions"} for you` : "Nothing needs your answer")];
+    if (open.length) out.push(h("p", { class: "hint" }, "The doubtful notes have an orange ring in the music. Open a question to compare the notes with the printed page. You can leave any for later."));
     else out.push(h("p", { class: "hint" }, project!.reading ? "Every doubtful note is settled. That does not prove that every note is right." : "There is no list of doubtful notes for this file."));
     const answers = report()?.answers ?? [];
     if (answers.length) out.push(h("section", { class: "asked" }, h("h3", {}, "Claude about your hint"), h("ul", { class: "items" }, ...answers.map((a) => {
@@ -1664,6 +1676,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     };
     if (justNow.length) out.push(fold("recent", `Changed by the last check (${justNow.length})`, ...changed(justNow)));
     if (asked.length) out.push(h("section", { class: "asked" }, h("h3", {}, `Suggested by Claude (${asked.length})`), h("p", { class: "hint" }, "Claude was not sure, so nothing changes until you answer."), h("ul", { class: "items" }, ...asked.map(row))));
+    if (misread.length) out.push(misreadView(misread));
     if (waiting.length) out.push(h("section", { class: "unsure" }, h("h3", {}, `Doubtful since the page was read (${waiting.length})`), h("ul", { class: "items" }, ...waiting.map(row))));
 
     const notices = music!.items.filter((i) => i.kind === "notice" && !i.settled), done = music!.items.filter((i) => i.settled), remarks = report()?.remarks ?? [];
@@ -1684,6 +1697,25 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     if (done.length) out.push(fold("done", `Settled (${done.length})`, h("ul", { class: "items" }, ...done.map(line))));
     out.push(h("p", { class: "hint heard" }, "Heard a wrong note that is not listed? Click it in the music, then press Fix beside the singer."), ...aiView());
     return out;
+  }
+
+  /** The words that no word list has. A person can settle most of them right in the list. */
+  function misreadView(all: WordDoubt[]): Node {
+    const { score } = music!;
+    const settleAs = (d: WordDoubt, word: string | null): void => void attempt(async () => { await change(settleWord(score, project!.edits, d, word)); drawPanel(); });
+    const row = (d: WordDoubt): Node => {
+      const first = d.places[0].notes[0], ids = d.places.flatMap((p) => p.notes.map((n) => n.id));
+      const singers = [...new Set(d.places.filter((p) => p.notes[0].measure === first.measure).map((p) => nameOf(p.notes[0].voice).toLowerCase()))].join(", ");
+      const measures = [...new Set(d.places.map((p) => p.notes[0].measure))].sort((a, b) => a - b), more = measures.length - 1;
+      const look = (): void => { tab = "chord"; wording = { measure: first.measure, voice: first.voice, listed: true }; drawPanel(); panel.querySelector(".body")!.scrollTop = 0; showPlace(ids, first.measure, true); };
+      return h("li", { class: "item-word", "data-word": d.key }, h("strong", {}, `Measure ${score.measures[first.measure].number}, ${singers}${more ? `, and ${more} more ${more === 1 ? "measure" : "measures"}` : ""}`),
+        h("p", {}, d.signs ? `“${d.word}”: these look like notes that were read as words.` : `“${d.word}”`),
+        h("div", { class: "row" }, ...d.suggestions.map((s) => h("button", { class: "small", onclick: () => settleAs(d, s) }, `Change to “${s}”`)),
+          d.signs && h("button", { class: "small", onclick: () => settleAs(d, "") }, "Remove them"),
+          h("button", { class: "small", onclick: look }, "Compare with the page"), h("button", { class: "small", onclick: () => settleAs(d, null) }, "It is right")));
+    };
+    return h("section", { class: "unsure", id: "misread" }, h("h3", {}, `Words that look misread (${all.length})`),
+      h("p", { class: "hint" }, "These are not in the word list, and they are orange in the music. Names and unusual sounds can be right. An answer counts wherever the same word stands."), h("ul", { class: "items" }, ...all.map(row)));
   }
 
   /** Says on the Check tab that the page and the notes beside it are in different keys. */
@@ -2154,7 +2186,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   const singer: Singer | null = services.singSongs ? new Singer(services.singSongs, {
     root, attempt, nameOf,
     singers: () => project!.voices.map((v) => v.id),
-    song: async () => (project && music ? { title: titleInKey(), id: await sha256(source!.xml), bpm: vocalSettings().tempo?.[0].bpm ?? vocalSettings().speed ?? bpm, doubtful: openTasks().length, scoreSha256: await sha256(music.xml) } : null),
+    song: async () => (project && music ? { title: titleInKey(), id: await sha256(source!.xml), bpm: vocalSettings().tempo?.[0].bpm ?? vocalSettings().speed ?? bpm, doubtful: openTasks().length + music.misread.length, scoreSha256: await sha256(music.xml) } : null),
     async pack(speed) {
       singAt(speed);
       const extras = Object.fromEntries(Object.entries(project!.extras).filter(([name]) => name === SETTINGS));

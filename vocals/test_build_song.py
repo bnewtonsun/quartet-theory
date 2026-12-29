@@ -286,6 +286,18 @@ def test_a_singer_with_one_word_of_their_own_still_shares_the_others(song):
     assert sung(song({"L": [lead, lead], "T": ["1:love/slur 1/unslur 1:so 1:well", "1 1 1 1:doo"]})[1]["T"])[4:] == ["doo", "dah", "dee", "doo"]
 
 
+def test_a_misread_word_is_sung_as_the_others_sing_it(song):
+    lead = "4:down 2:do 2:your"
+    _, notes, report = song({"L": [lead], "R": ["2:doyn 2:down 2 2"]}, unit=2)
+    assert [n.get("word") for n in notes["R"]] == ["down", "down", "do", "your"]
+    assert report["misread words"] == ['"doyn" as "down"'] and "unknown words" not in report
+    # A word that is right, or one that is nothing like the other, stays as it is printed.
+    _, notes, report = song({"L": [lead], "R": ["2:town 2:down 2 2"]}, unit=2)
+    assert notes["R"][0]["word"] == "town" and "misread words" not in report
+    _, notes, report = song({"L": [lead], "R": ["2:zzyx 2:down 2 2"]}, unit=2)
+    assert notes["R"][0]["word"] == "zzyx" and report["unknown words"] == ["zzyx"] and "misread words" not in report
+
+
 def test_a_singer_without_words_shares_those_that_fall_on_their_notes(song):
     """The lead has other words than the rest, and the bass, with no words of its own, moves with the baritone."""
     sung = lambda part: [n.get("word", "-") for n in part]

@@ -35,7 +35,7 @@ Edits are applied in order to a copy of the score. Only an edit whose `status` i
 | `set` `duration` | Changes the length. Everything after it in that voice and measure moves by the difference. Notes printed together in one voice change together |
 | `set` `voice` | Gives the note to another singer at the same time and leaves a rest behind. The note loses its ties. Two edits swap two notes |
 | `set` `tie` | `start` ties the note to the singer's next note, and an empty `after` removes that tie |
-| `set` `lyric` | Changes the syllable of the first verse, or of the one that `verse` names. An empty `after` removes it |
+| `set` or `confirm` `lyric` | Changes the syllable of the first verse, or of the one that `verse` names. An empty `after` removes it. A confirmed one is no longer listed as misread |
 | `delete` | Leaves a rest of the same length |
 | `insert` | Adds a note with a new `noteId`. Needs `at`, `duration`, `voice` and the pitch in `after`. Rests give way to it. A later note moves only as far as it has to, and notes printed together in one voice stay together |
 | `set` or `confirm` `chord-name` | Names the chord from `at` for `duration`, which may run past the barline |

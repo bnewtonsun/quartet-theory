@@ -189,7 +189,7 @@ export async function cleanCopy(xml: string, title: string, texts: PageText[], m
     holder.innerHTML = await draw(xml, { width: 1000, scale: 46, labels: marks.labels });
     const svg = holder.querySelector("svg")!;
     uprightSigns(svg);
-    annotate(svg, { ...marks, doubtful: new Set(), corrected: new Set(), reworded: undefined });
+    annotate(svg, { ...marks, doubtful: new Set(), corrected: new Set(), reworded: undefined, misread: undefined });
     for (const t of svg.querySelectorAll(".chord-name")) t.setAttribute("fill", "#6b1a29");
     for (const t of svg.querySelectorAll(".degree")) t.setAttribute("fill", "#175499");
     const drawing = svg.querySelector<SVGSVGElement>("svg.definition-scale")!;

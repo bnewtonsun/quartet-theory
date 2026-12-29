@@ -123,6 +123,10 @@ export const GUIDE: Topic[] = [
     { title: "Correct a note that nobody asked about", body: [{ steps: [
       "Click the note in the music.", "In the Chord tab, press **Fix** beside the singer.", "Under “None of these?”, move the note with **Higher**, **Lower**, **♯** and **♭**, or change its length, its singer or its word.", "Listen, and press **Commit this alternative**. A new word is saved with **Change**."] },
       "“There is no note here” removes a note, and “Add a missing note” adds one. When a singer has no note in a chord, **Add** in the Chord tab does the same."] },
+    { title: "Words that look misread", body: [
+      "The Check tab also lists sung words that are not in the app's word list, such as “doyn” for “down”. They are orange in the music. No Claude key is needed for this.",
+      ["**Change to** puts in a likely word. What another singer has at the same moment comes first.", "**Compare with the page** shows the printed measure, so that you can type the words yourself.", "**It is right** keeps a name or an unusual sound, and the app does not ask again."],
+      "An answer counts wherever the same word stands. A misread word that is a real word too, such as “own” for “down”, is not found."] },
     { title: "Correct the words", body: [
       "Click a word in the music, or choose **Fix the words** in the Chord tab. You see all the words of one singer in that measure, with a column for each verse. Write one syllable for each note, and leave a note empty when the syllable before it is held.",
       "Each singer can have words of their own. The printed words often stand there once for several singers, so a singer may have none here and still sing them. If a singer sings the wrong ones, choose that singer at the top and write the right ones, or press the name of another singer beside **Same words as**. Then commit them. To make a singer hold a syllable while the others go on to a new word, type _ on that note. No Claude key is needed for any of this."] },
