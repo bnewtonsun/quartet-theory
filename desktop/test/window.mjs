@@ -174,6 +174,16 @@ async function practice(page) {
   assert.equal(finger.fault, 0, "Windows did not take the finger");
   const drawn = await line();
   assert.ok(drawn?.length > 200, `no line was drawn: ${drawn}`);
+  // The finger pulls the handle over the words up, which gives them more space.
+  const words = () => page.$eval(".map-words", (e) => e.getBoundingClientRect().height), usual = await words();
+  const pull = await page.$eval('.map-handle[aria-label="Space for the words"]', (e) => {
+    const r = e.getBoundingClientRect(), x = (screenX + r.x + r.width / 2) * devicePixelRatio, y = (screenY + r.y + r.height / 2) * devicePixelRatio;
+    return [x, y, x, y - 40 * devicePixelRatio].map(Math.round).join(" ");
+  });
+  assert.equal(screen("finger", { "-Text": pull }).fault, 0, "Windows did not take the finger");
+  await page.waitForFunction((least) => document.querySelector(".map-words").getBoundingClientRect().height > least, usual + 10, { timeout: 5000 });
+  picture("more space for the words");
+  step("a finger gives the words of the song map more space");
   const kept = unzipSync(await save(page, "Project", join(results, "With a map.barbershop")));
   assert.ok(kept["viewer/plan.json"] && kept["viewer/notes.json"], Object.keys(kept).join(", "));
   assert.match(Buffer.from(kept["viewer/notes.json"]).toString("utf8"), /Bréathe here/);

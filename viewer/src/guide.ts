@@ -164,6 +164,7 @@ export const GUIDE: Topic[] = [
         "**Tap to write a note**, or click with the mouse. A yellow note is about the story: what you feel, what you see, what you want the audience to know. A blue one is about the singing, such as “Louder” or “Pause”. Drag a note to move it, and tap it to change it.",
         "**Emotion wheel**, the button with the colored wheel, helps when you can't name a feeling. Spin it with a finger, the mouse or the up and down arrow keys. The broad feelings are near the middle, and the finer ones toward the edge. Tap a word and add it. It goes into the note you have open, or else where you tap on the map next.",
         "Look closer with **+** and **−**, with two fingers, or with Ctrl and the mouse wheel. Up close, each word stands under its note. Farther away, the words wrap by phrase and then by section, and notes without room become dots that open when you tap them.",
+        "Drag the small gray handles between the sticky notes, the line, the melody and the words to give each more or less space. The up and down arrow keys move a handle too. Double-click one for its usual size, or press **Usual sizes** for all.",
         "**Mark the high point** puts a flag where you tap next.",
         "Click the melody to hear the song from that phrase. A ball rides along your line while it plays."],
       "The melody is the one that the yellow line in the music follows. See “Who has the melody”."] },

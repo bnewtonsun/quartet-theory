@@ -247,3 +247,42 @@ test("in a narrow window the panel is under the map, and a chosen section brings
   await page.locator(".map-sections button").nth(1).click();
   await page.waitForFunction(() => document.querySelector("#map-name")!.getBoundingClientRect().bottom < innerHeight - 150);
 });
+
+test("the bands of the map can be sized by mouse and keyboard, and go back to their usual size", async () => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await plot();
+  const height = (of: string): Promise<number> => page.locator(of).evaluate((el) => el.getBoundingClientRect().height);
+  const bands = async (): Promise<number[]> => { await plot(); return [await height(".map-plot"), await height(".map-melody"), await height(".map-words")].map(Math.round); };
+  const drag = async (name: string, by: number): Promise<void> => {
+    const at = (await page.locator(`.map-handle[aria-label="${name}"]`).boundingBox())!;
+    await page.mouse.move(at.x + 200, at.y + at.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(at.x + 200, at.y + at.height / 2 + by, { steps: 5 });
+    await page.mouse.up();
+  };
+  const [line0, melody0, words0] = await bands();
+  await drag("Space for the words", -90);
+  let [l, m, w] = await bands();
+  assert.deepEqual([l < line0 - 60, m, w], [true, melody0, words0 + 90]);
+  await drag("Space for the melody", -40);
+  [l, m, w] = await bands();
+  assert.deepEqual([m, w], [melody0 + 40, words0 + 90]);
+  await drag("Space for the words", -2000);
+  [l, m, w] = await bands();
+  assert.equal(l, 90, "the line keeps its least height");
+  await keep("map-sizes");
+  await page.reload();
+  await page.setInputFiles("input[type=file]", example);
+  await page.waitForSelector("g.note .degree");
+  await page.click("#song-map");
+  assert.deepEqual((await bands()).slice(1), [m, w], "the sizes are remembered");
+  await page.click("#map-usual");
+  assert.deepEqual((await bands()).slice(1), [melody0, words0]);
+  assert.equal(await page.locator("#map-usual").count(), 0);
+  await page.focus('.map-handle[aria-label="Space for the line"]');
+  await page.keyboard.press("ArrowDown");
+  assert.equal((await bands())[2], words0 - 16);
+  await page.locator('.map-handle[aria-label="Space for the line"]').dblclick({ position: { x: 200, y: 5 } });
+  assert.equal((await bands())[2], words0);
+  await page.click("#map-usual");
+});

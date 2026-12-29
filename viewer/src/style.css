@@ -582,11 +582,11 @@ a.plain { text-decoration: none; }
 .map-sections b, .map-sections span { position: sticky; left: 8px; } .map-sections span { left: 26px; }
 .map-sections button[aria-pressed="true"] { background: var(--deep, var(--ink)); color: #fff; }
 .map-sections button:focus-visible { outline-offset: -3px; }
-.map-melody { height: 78px; cursor: pointer; }
+.map-melody { cursor: pointer; }
 .map-melody svg { display: block; }
 .map-melody .staff { stroke: #1c212633; }
 .map-melody .tone { fill: var(--ink); }
-.map-words { position: relative; height: 104px; }
+.map-words { position: relative; overflow: hidden; }
 .map-words.near span { position: absolute; top: 8px; white-space: pre; font-size: 16px; }
 .map-words p { position: absolute; top: 4px; margin: 0; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; font-size: 14px; line-height: 18px; overflow-wrap: anywhere; }
 .hook { color: var(--red); font-weight: 700; }
@@ -657,3 +657,11 @@ a.plain { text-decoration: none; }
 .map-band button { width: 100%; padding: 2px 6px; border: 0; border-radius: 4px; background: #fff3c4; color: var(--ink); text-align: left; font-size: 14px; line-height: 17px; cursor: pointer; overflow: hidden; }
 .map-band button.change { background: #eee3fa; }
 .map-band span { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.map-handle { position: absolute; z-index: 2; left: 0; right: 0; height: 10px; margin-top: -5px; cursor: row-resize; touch-action: none; }
+.map-handle[hidden] { display: none; }
+.map-handle::before { content: ""; position: absolute; inset: 4px 0; background: transparent; }
+.map-handle::after { content: ""; position: absolute; left: 50%; top: 3px; width: 44px; height: 4px; margin-left: -22px; border-radius: 2px; background: #1c212666; box-shadow: 0 0 0 1px #ffffffb3; }
+.map-handle:hover::before, .map-handle:focus-visible::before, .map-handle.held::before { background: var(--blue); }
+.map-handle:hover::after, .map-handle:focus-visible::after, .map-handle.held::after { background: var(--blue); }
+.map-handle:focus-visible { outline: none; }
+@media (pointer: coarse) { .map-handle { height: 20px; margin-top: -10px; } .map-handle::before { inset: 9px 0; } .map-handle::after { top: 7px; height: 6px; } }
