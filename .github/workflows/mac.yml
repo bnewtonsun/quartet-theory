@@ -67,11 +67,20 @@ jobs:
           python -m pytest -q vocals
           python -m pytest -q assistant
       - name: Use the app
+        if: ${{ !cancelled() }}
         working-directory: app
         run: node ../desktop/test/window.mjs "/Applications/Quartet Theory.app" ../results
       - name: Sing with a stand-in for the Synthesizer V plugin
+        if: ${{ !cancelled() }}
         run: |
           python desktop/test/plugin_mac.py "/Applications/Quartet Theory.app" pretend/Pretend.vst3
+      - name: Read a song with the app's own reader, to compare with other systems
+        if: ${{ !cancelled() }}
+        run: |
+          files="/Applications/Quartet Theory.app/Contents/Resources/files"
+          unzip -p app/test/aura-lee.barbershop original.pdf > a.pdf
+          time PYTHONDONTWRITEBYTECODE=1 "$files/python/bin/python3" "$files/reader/read.py" a.pdf read
+          shasum -a 256 read/score.musicxml
       - name: Nothing was changed inside the app
         run: codesign --verify --deep --strict "/Applications/Quartet Theory.app"
       - name: The app's own log
