@@ -157,6 +157,7 @@ export function describe(e: Edit, score: Score, singer: (voice: string) => strin
     if (e.field === "signs") return `Order of singing at ${place}: ${to ? to.split(" ").map(signName).join(", ") : "no sign"}`;
     return `${place[0].toUpperCase()}${place.slice(1)}, ${beat(e.at?.offset ?? "0")}: ${!to ? `there is no “${from}”` : from ? `“${from}” is “${to}”` : `“${to}” is printed`}`;
   }
+  if (e.field === "melody") return `${singer(to)}: has the melody from measure ${score.measures.find((x) => x.id === e.at?.measureId)?.number ?? "?"}, ${beat(e.at?.offset ?? "0")}`;
   const words: Partial<Record<NonNullable<Edit["field"]>, string>> = {
     pitch: `${from ? pretty(from) : "a rest"} becomes ${pretty(to)}`, duration: `${from ? `${lengthName(from)} becomes ` : "becomes "}${lengthName(to)}`,
     voice: `this note belongs to the ${singer(to).toLowerCase()}`, lyric: (to ? `the word is “${to}”` : "no word here") + ((e.verse ?? 1) > 1 ? ` in verse ${e.verse}` : ""), tie: to ? "tied to the next note" : "not tied to the next note",

@@ -1,0 +1,152 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Song map",
+  "description": "The plan that singers made for a song: the line of its story, its sections and their notes, kept in a project as viewer/plan.json. It changes no music. Every place (`at`) is in quarter notes from the start of the song in the order of singing.",
+  "type": "object",
+  "properties": {
+    "contractVersion": {
+      "enum": [
+        "0.28"
+      ]
+    },
+    "measures": {
+      "type": "array",
+      "minItems": 1,
+      "description": "The measures in the order of singing when the places were written. They tell where each place is after a correction changes the song.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "length": {
+            "type": "number",
+            "minimum": 0,
+            "description": "In quarter notes."
+          }
+        },
+        "required": [
+          "id",
+          "length"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "leads": {
+      "enum": [
+        "story",
+        "beat"
+      ],
+      "description": "Whether the story or the beat leads the song."
+    },
+    "story": {
+      "type": "string",
+      "maxLength": 2000
+    },
+    "sections": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "number",
+            "minimum": 0
+          },
+          "letter": {
+            "type": "string",
+            "pattern": "^[A-Z]$",
+            "description": "Sections with the same letter have the same melody."
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "happens": {
+            "type": "string",
+            "description": "What happens in the story."
+          },
+          "change": {
+            "type": "string",
+            "description": "What is new when the section comes back."
+          }
+        },
+        "required": [
+          "at",
+          "letter",
+          "name"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "line": {
+      "type": "array",
+      "description": "The height of the line at every quarter of a quarter note, from 0 for calm to 1 for strong feeling. Null where nothing is drawn.",
+      "items": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "minimum": 0,
+        "maximum": 1
+      }
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "at": {
+            "type": "number",
+            "minimum": 0
+          },
+          "kind": {
+            "enum": [
+              "story",
+              "singing"
+            ],
+            "description": "What the singers feel, see or want to say, or how they sing it."
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "kind",
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "peak": {
+      "type": "number",
+      "minimum": 0,
+      "description": "The high point of the song."
+    },
+    "hooks": {
+      "type": "array",
+      "description": "Where each phrase with the hook begins.",
+      "items": {
+        "type": "number",
+        "minimum": 0
+      }
+    }
+  },
+  "required": [
+    "contractVersion",
+    "measures",
+    "sections",
+    "line",
+    "notes",
+    "hooks"
+  ],
+  "additionalProperties": false
+}

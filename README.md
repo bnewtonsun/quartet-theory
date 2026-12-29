@@ -82,7 +82,8 @@ Opening a PDF needs the reader service, and singing needs the vocals service. `p
 - An entry whose `date` is null is being prepared. A change that a person using the app would notice adds a sentence there, in plain words. If the top entry has a date, add a new one above it with the next number.
 - To make a version: set its date, run `npx vite build` in `app/`, merge, and run `python reader/windows/package.py app/dist <folder>`. This makes `Quartet Theory 0.9.zip` and never replaces a version that is in the folder already.
 - The desktop version is the one to hand out: `python desktop/build.py app/dist <folder>` makes `Quartet Theory 0.9 installer.zip` in the same way.
-- With a file name instead of a folder, both make a test copy, also without a date.
+- The one for the Mac is made on a Mac: `python desktop/mac/build.py app/dist <folder>` makes `Quartet Theory 0.27 for Mac.dmg`. Windows and Mac always get the same version, and both tests have to pass first.
+- With a file name instead of a folder, all of them make a test copy, also without a date.
 
 ## Check the contract
 

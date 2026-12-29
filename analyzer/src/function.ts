@@ -22,7 +22,7 @@ const MINOR_STEPS: Record<number, string> = { 0: "i", 3: "III", 5: "iv", 7: "V",
 const leansDown = (l: Label): boolean => l.quality.family === "dominant" || l.quality.family === "augmented";
 
 /** Every tone can be written with at most two sharps or flats. */
-const writable = (root: number, l: Label): boolean =>
+export const writable = (root: number, l: Label): boolean =>
   Math.abs(accidentals(root)) <= 1 && l.quality.tones.every((t) => Math.abs(accidentals(root + t.fifths)) <= 2);
 
 /**

@@ -1,4 +1,4 @@
-# The contract, version 0.23
+# The contract, version 0.30
 
 These files are all that the subsystems share. `schemas/` gives the exact fields. This page gives the rules a schema cannot hold.
 
@@ -8,13 +8,15 @@ These files are all that the subsystems share. `schemas/` gives the exact fields
 | `reading.json` | reader | Where each note is on the page, how sure the reader is, and what else it could be |
 | `corrections.json` | viewer, checker | Every change by a person or an AI, in order |
 | `analysis.json` | analyzer | Keys, chords and progressions of one score |
+| `viewer/notes.json` | viewer | What people wrote for each singer, `notes.schema.json` |
+| `viewer/plan.json` | viewer | The song map: the line of the story, the sections and the singers' notes on them, `plan.schema.json` |
 | `vocals/settings.json` | vocals | What a person chose for the sung tracks, `vocal-settings.schema.json` |
 | Song file | vocals | What each singer sings, in the order it is performed, `song.schema.json` |
 | `vocals/tracks/` | vocals | The exported voices, so that the viewer can play them, `tracks.schema.json` |
 
-Version 0.23 lets the vocals service say where the notes of a song are in a learning track. No file changes. Version 0.22 lets an assistant such as the Claude app work on songs: `through` in corrections, rewritten versions, and the assistant service at the end of this page. Version 0.21 says how far each singer is (`shares`), since the plugin can sing several parts at the same time. Version 0.20 lets the voices be more than the installed ones, since the synthesizer's own list names all that a person has. Version 0.19 let the vocals service say how many voices are installed, and which ones it leaves out. Version 0.18 added the library of learning tracks to the vocals service. Version 0.17 makes `share` an estimate from the time that earlier parts took. Version 0.16 made `share` say how far a whole part is, where it was one pass over it. Version 0.15 lets the synthesizer's plugin sing without its window. Version 0.14 let the app write the synthesizer's project itself, with the voices. Version 0.13 made the learning tracks a step of their own in the vocals service. Version 0.12 added signs and marks to corrections, so `corrections.json` says 0.12, and the slides and the main speed to the song file and the vocal settings. Version 0.11 lets the vocals service say which synthesizer it found, or why the app cannot work with it. Version 0.10 added `verse` to corrections. Version 0.9 added the vocals service at the end of this page. The other files have not changed since and say 0.8 or less.
+Version 0.31 adds `bends` to the notes of a song file, which says 0.31 only when it has some. Version 0.30 says where the lines for the melody are on the page (`printed` in `melodyLines`). Version 0.29 says who has the melody: `melodyLines` in the reading, `melody` in the analysis and in corrections. Version 0.28 added `viewer/plan.json`. Version 0.27 added `viewer/notes.json`. Version 0.26 lets a job say what it is doing while it looks through a songbook (`search`). Version 0.25 lets the reader service find the songs in a songbook. No file in a project changes. Version 0.24 added `transpose` to corrections. Version 0.23 let the vocals service say where the notes of a song are in a learning track. No file changes. Version 0.22 lets an assistant such as the Claude app work on songs: `through` in corrections, rewritten versions, and the assistant service at the end of this page. Version 0.21 says how far each singer is (`shares`), since the plugin can sing several parts at the same time. Version 0.20 lets the voices be more than the installed ones, since the synthesizer's own list names all that a person has. Version 0.19 let the vocals service say how many voices are installed, and which ones it leaves out. Version 0.18 added the library of learning tracks to the vocals service. Version 0.17 makes `share` an estimate from the time that earlier parts took. Version 0.16 made `share` say how far a whole part is, where it was one pass over it. Version 0.15 lets the synthesizer's plugin sing without its window. Version 0.14 let the app write the synthesizer's project itself, with the voices. Version 0.13 made the learning tracks a step of their own in the vocals service. Version 0.12 added signs and marks to corrections, so `corrections.json` says 0.12, and the slides and the main speed to the song file and the vocal settings. Version 0.11 lets the vocals service say which synthesizer it found, or why the app cannot work with it. Version 0.10 added `verse` to corrections. Version 0.9 added the vocals service at the end of this page. The other files have not changed since and say 0.8 or less.
 
-Each JSON file except the vocal settings names the score it describes by its SHA-256.
+Each JSON file except the vocal settings, the notes and the song map names the score it describes by its SHA-256.
 
 ```sh
 python contract/validate.py <folder or saved project>             # check files
@@ -33,13 +35,14 @@ Edits are applied in order to a copy of the score. Only an edit whose `status` i
 | `set` `duration` | Changes the length. Everything after it in that voice and measure moves by the difference. Notes printed together in one voice change together |
 | `set` `voice` | Gives the note to another singer at the same time and leaves a rest behind. The note loses its ties. Two edits swap two notes |
 | `set` `tie` | `start` ties the note to the singer's next note, and an empty `after` removes that tie |
-| `set` `lyric` | Changes the syllable of the first verse, or of the one that `verse` names. An empty `after` removes it |
+| `set` or `confirm` `lyric` | Changes the syllable of the first verse, or of the one that `verse` names. An empty `after` removes it. A confirmed one is no longer listed as misread |
 | `delete` | Leaves a rest of the same length |
 | `insert` | Adds a note with a new `noteId`. Needs `at`, `duration`, `voice` and the pitch in `after`. Rests give way to it. A later note moves only as far as it has to, and notes printed together in one voice stay together |
 | `set` or `confirm` `chord-name` | Names the chord from `at` for `duration`, which may run past the barline |
 | `set` or `confirm` `signs` | Says which signs for the order of singing measure `at` has. `after` lists all of them, as described below, and an empty one removes all |
 | `set` or `confirm` `mark` | Changes the printed mark at `at`, such as `rit.` or `mf`. An empty `before` adds one, and an empty `after` removes it. `performance.json` has to know it |
 | `set` or `confirm` `key` | Names the key from `at` until the next named key, or until the analyzer hears a key change |
+| `set` `melody` | Gives the melody to the singer that `after` names, from `at` for `duration` |
 
 When all edits are applied, no singer has two notes at once, except notes that were printed together in one voice.
 
@@ -78,6 +81,18 @@ What the page prints about these stays in `score.musicxml` in MusicXML's own way
 
 A person can ask an assistant, such as Claude, to change the open song. Such an edit is the person's decision and not a proposal of an AI, so it counts like any other edit by the person, and a later check can't override it. It says `"by": {"kind": "person", "through": "Claude"}`, `reason` says what the person asked for, and all edits of one request share a `group`, so that they are undone together. An assistant that looks for mistakes by itself, as the check does, is an AI and never uses `through`. The app writes the version 0.22 only when a project holds such an edit, and 0.12 otherwise.
 
+### Transposing
+
+`transpose` in `corrections.json` moves the whole song by that many half steps, up to 12 up or down. `score.musicxml`, `reading.json` and every edit stay in the key of the page. The files in `corrected/` are in the new key, so everything that is made from them, such as the song file, follows by itself. The app writes the version 0.24 only when a song is transposed.
+
+- Every note moves by the same interval, counted in letters as well as in half steps. B3 up a whole step is C#4 and never Db4. Key signatures, chord names and keys move by the same interval.
+- Half steps leave two such intervals to choose from, as in C sharp and D flat. The one is taken with fewer measures whose signature has more than six sharps or flats, then the one with fewer sharps and flats in the signatures, and otherwise the flat one. An octave changes no name.
+- Where a signature would still have more than six, that whole section takes the other interval. It never happens to a single note.
+- No note gets three sharps or flats. A chord root gets no more than one, and a named key no signature with more than seven. Such a name takes its other spelling.
+- The sung tracks in a project keep the key they were sung in. The app compares the pitches in `song.json` with the score, and says so when they differ.
+
+`transpose.py` follows these rules, the viewer has its own copy, and `transpose-cases.json` keeps the two alike.
+
 ### Proposals, answers and groups
 
 - Edits that only make sense together, such as a new length and the note that fills the gap, share a `group`. They stand next to each other, have one author and one status, and are applied, answered and undone together.
@@ -89,6 +104,12 @@ A person can ask an assistant, such as Claude, to change the open song. Such an 
 Chord names and keys refer to a place in the corrected score, because chord ids change whenever the score is analyzed again. The analyzer takes the ones in force as input, uses them as given with a confidence of 1, and puts the edit's id in `fromCorrection`. It still works out each singer's number, the function and the movement around them.
 
 The app saves only chord and key names that the analyzer knows. If a project still holds a name it does not know, such as one from a newer version, the analyzer says which edit that is. The app then analyzes the score without that edit, tells the person, and keeps the edit in the file.
+
+## Who has the melody
+
+- The reader reports the dashed lines that lead from one singer's note to another's (`melodyLines`). They are printed to show that the melody goes with them. `printed` has the place of the line, in two pieces where it runs over the end of a system. Half a line whose other half was not found is left out.
+- The analyzer says who has the melody in `melody`. The lead has it unless a line, the notes and words, or a person say otherwise. A person's decision comes before a line, and a line before what the analyzer hears.
+- The analyzer can miss a change, above all where all four sing the same words together. So the app shows its answer as something to check, and a person can give any passage to another singer.
 
 ## How loud each note should be
 
@@ -107,7 +128,8 @@ The analyzer can give every note of a chord a `level`: how loud it should be, in
 - Tied notes become one sung note that lists every `noteId`. Every other note of the score is sung once each time its measure comes. A singer sings one note at a time, so one line of a divided part is sung, and the settings can choose which with `skip`. A note that begins while the same singer still holds another one is left out.
 - A note keeps its `id` when the file is built again. The script writes it on the synthesizer's note, so that changes made there can be read back.
 - The song file never changes a pitch. When a person moves a note to another pitch in the synthesizer, the app reports it and asks for a correction in the score, so that the chords and the tuning follow.
-- Without an analysis, `cents` is 0 and there is no `loudness`. A note that lasts through several chords gets one value of each for its whole length.
+- `cents` is just tuning, so that the chord rings and the key never drifts. The root of a chord stays on the piano's pitch, and the others make pure intervals with it. The melody only lowers a major third. Nobody moves the key note by more than 14 cents, or a repeated pitch by more than 20 from one note to the next. Without an analysis, `cents` is 0 and there is no `loudness`.
+- When the chord changes under a held note, `bends` says where the note is tuned again and how far from the piano's pitch it then is. `cents` holds until the first bend. The melody never bends, and neither does a note whose `cents` a person has set. A note that lasts through several chords gets one `loudness` for its whole length.
 
 **Words**
 
@@ -161,6 +183,22 @@ A saved project is a zip file named `<song>.barbershop`.
 
 An app keeps entries it does not know when it saves again, so that other subsystems can add their own. Each uses a folder with its own name, such as `checker/report.json` for what the AI check looked at and what it cost, `vocals/settings.json` and `vocals/tracks/`. A project never holds a password or an API key, because people share projects.
 
+## Notes for the singers
+
+`viewer/notes.json` holds what people write for one singer, about a measure or about the whole song. It is left out while there are no notes.
+
+- A note names its measure by the measure's `id`, so it stays there when the song is transposed or corrected. A note whose measure the score does not have is shown as one about the whole song, and kept.
+- The app finds each singer's range and landmarks again whenever it opens a song, and does not save them.
+- What the app says about a part never calls a place hard. Singers who expect trouble are more likely to have it.
+
+## The song map
+
+`viewer/plan.json` holds the interpretive plan that the singers make together. It is left out while they have added nothing of their own.
+
+- Places are counted in the order of singing, so each verse has places of its own. `measures` says which measures that order had. When a correction changes the order or the length of a measure, the app moves each place along with its measure. The place of a measure that is gone moves to the measure before it.
+- The app suggests sections and letters from the melody. They are only a start: what the singers change is never replaced by a new suggestion.
+- `line` is about feeling, not loudness. A program that lets the plan change the singing must ask first.
+
 ## Reader service
 
 The app hands a PDF to the reader over HTTP, at the same address the app came from. The paths are the same on the person's own computer and on a server.
@@ -171,10 +209,13 @@ The app hands a PDF to the reader over HTTP, at the same address the app came fr
 | `POST /api/reader/jobs?fileName=<name>` with the file as the body and its own `Content-Type` | 202 and a job, `job.schema.json` |
 | `GET /api/reader/jobs/<id>` | 200 and the job. The app asks about once a second |
 | `GET /api/reader/jobs/<id>/score.musicxml` and `/reading.json` | 200 once the job is `done`, 404 before |
+| `POST /api/reader/jobs?find=songs&fileName=<name>` with a PDF as the body | 202 and a job like the others, which looks for the songs in a book and reads no notes. While it does, `search` says which step it is at, and the app tells the person. Only a service that names `maxBookMegabytes` can do this |
+| `GET /api/reader/jobs/<id>/songs.json` | 200 and `songs.schema.json` once such a job is `done`, 404 before. It has no other files |
 | `DELETE /api/reader/jobs/<id>` | 204. Stops the reading, and removes the upload and the results |
 
 - A refused request answers with 403, 404, 413, 415 or 503 and `{"problem": {"code", "message"}}`. The message is a plain sentence that the app can show. When one measure of the song is the reason, `measureId` names it, and `cause` is `lengths` when its notes don't add up, or `app` when the notes are hardly to blame.
 - A file that turns out to be damaged, locked or without music ends as a `failed` job with the same kind of `problem`.
+- A book with no songs in it, as far as the service can see, gives an empty list and no `problem`. The list can be wrong, so the app shows the pages before it reads any. It cuts them out of the book itself and sends them as a PDF of their own. That PDF is the `original` of the project.
 - The service removes a job that nobody has asked about for a day.
 - On a person's own computer the service listens on `127.0.0.1` only, and refuses any request whose `Host` or `Origin` is not its own address. Otherwise any website the person visits could use it.
 - The file is the plain request body and not a form, because a browser lets other websites send forms without asking.

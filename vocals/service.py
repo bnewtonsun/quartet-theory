@@ -24,12 +24,12 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from add_tracks import FOLDER, NAMES, SOUNDS, Refused, add  # noqa: E402
 from build_song import build  # noqa: E402
-from find_studio import find_program, find_studio, installed_voices, own_voices, remembered_projects  # noqa: E402
+from find_studio import find_mac_program, find_program, find_studio, installed_voices, own_voices, remembered_projects  # noqa: E402
 from learning_tracks import PARTS, file_name as safe, make_tracks, recipes  # noqa: E402
 from follow import follow_track, read_notes  # noqa: E402
 from library import SOUNDS as PLAYABLE, Library, Refusal  # noqa: E402
 from sing_with_plugin import Failed, song_length, ready as plugin_ready, sing_all  # noqa: E402
-from write_project import write_project  # noqa: E402
+from write_project import STYLE, shared_voices, write_project  # noqa: E402
 
 CONTRACT = "0.21"
 PIPE = "vocals/pitch-pipe.mp3"  # in the project that the app sends for the learning tracks
@@ -37,6 +37,7 @@ LOOK_AGAIN = 20  # seconds, since someone may install Synthesizer V while the ap
 SCRIPT = HERE / "synthv/barbershop-sing.lua"
 SCRIPT_VERSION = int(re.search(r"^local VERSION = (\d+)", SCRIPT.read_text(encoding="utf-8"), re.M)[1])
 REMARKS = {"unknown words": "Not in the dictionary, so perhaps misread on the page. Synthesizer V guesses how to say them",
+           "misread words": "Probably misread on the page, so the app sings what the others sing there",
            "words sung as they are spelled": "Not in the dictionary, so the app sings them as they are spelled"}
 PATHS = {".mp3": "audio/mpeg", ".json": "application/json"}
 MAX_MEGABYTES = 300
@@ -99,6 +100,7 @@ def open_project(path):
     """Open a project in Synthesizer V Studio 2 itself. An older version beside it could own the file type."""
     program = find_program() if os.name == "nt" else None
     if program: subprocess.Popen([str(program), str(path)], cwd=Path(program).parent)  # it stays open, and must not keep the app's folder in use
+    elif sys.platform == "darwin" and (app := find_mac_program()): subprocess.Popen(["open", "-a", str(app), str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     else: show(path)
 
 
@@ -293,7 +295,7 @@ class Vocals:
         key = [h["id"], {v: voice["name"] for v, voice in chosen.items()}]
         if path.exists() and made.get("key") == key and digest(path) != self.voices.get("written", {}).get(path.name): return path  # changed by hand
         self.renew(h)
-        if path.exists() and (h.get("project") or {}).get("key") == key: return path
+        if path.exists() and (h.get("project") or {}) == dict(key=key, style=STYLE): return path
         project = write_project(read_json(self.private / "song.json"), chosen, self.exports, safe(h["title"]))
         path.parent.mkdir(parents=True, exist_ok=True)
         draft = path.with_suffix(".part")
@@ -309,7 +311,7 @@ class Vocals:
             raise Problem(409, "busy", f"{path.name} could not be written. Close it in Synthesizer V and try again.")
         ours[path.name] = digest(path)
         self.keep_voices()
-        h["project"] = dict(key=key)
+        h["project"] = dict(key=key, style=STYLE)
         self.keep()
         return path
 
@@ -519,7 +521,8 @@ class Vocals:
             except PermissionError:  # still being written
                 self.update(h, state=before, tried=None)
                 return
-            add(self.private / "project.barbershop", stems, self.private / "song.json", work / "sung.barbershop")
+            with self.lock: shared = shared_voices({v: self.voices["chosen"].get(v) for v in h["voices"]})
+            add(self.private / "project.barbershop", stems, self.private / "song.json", work / "sung.barbershop", shared)
             revision = h["revision"] + 1
             with zipfile.ZipFile(work / "sung.barbershop") as z:
                 for name in z.namelist():

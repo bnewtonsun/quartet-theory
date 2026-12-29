@@ -1,19 +1,33 @@
-/** The user guide in the menu. It is part of the app, so it opens without the internet. */
+/** The user guide in the menu. It shows one topic at a time and searches all of them. It is part of the app, so it opens without the internet. */
+import { suit } from "./computer.ts";
 import { h } from "./dom.ts";
 import { type Block, prose } from "./prose.ts";
 
 export interface Entry { title: string; body: Block[] }
-export interface Topic { id: string; title: string; entries: Entry[] }
+/** `about` says in a few words what the topic is good for, in the overview. */
+export interface Topic { id: string; title: string; about: string; entries: Entry[] }
 
-/** What the app sends and reads has to agree with "Privacy" in README.md. Words in quotation marks are on the screen. */
+/** The overview of the guide, and the order of its topics. Every topic stands in one group. */
+export const GROUPS: { title: string; topics: string[] }[] = [
+  { title: "First steps", topics: ["start", "open", "screen", "save"] },
+  { title: "Learn a song", topics: ["chords", "play", "first", "notes", "map"] },
+  { title: "Hear it sung", topics: ["sing", "tracks"] },
+  { title: "Correct the music", topics: ["check", "claude-check", "connect"] },
+  { title: "Help", topics: ["keys", "problems", "rights"] },
+];
+
+/**
+ * What the app sends and reads has to agree with "Privacy" in README.md. Words in quotation marks are on the screen, or they
+ * are the title of a topic or an entry and become a link to it.
+ */
 export const GUIDE: Topic[] = [
-  { id: "start", title: "Getting started", entries: [
+  { id: "start", title: "Getting started", about: "What the app does, and your first five minutes", entries: [
     { title: "What the app does", body: [
-      "Quartet Theory reads barbershop sheet music and shows you how its chords work. It names every chord, numbers each singer's place in it, and plays and explains it. It also helps you find your first note, practice with learning tracks and save a copy of the music with the chords written in.",
+      "Quartet Theory reads barbershop sheet music and shows you how its chords work. It names every chord, numbers each singer's place in it, and plays and explains it. You can hear the song slower, higher or lower, and repeat the measures you are learning. It also helps you find your first note, get to know your part, practice with learning tracks, and plan with your quartet how to tell the story of the song.",
       "Everything runs on your PC. You need no account, and no internet except for the optional work with Claude."] },
     { title: "Your first five minutes", body: [{ steps: [
       "Pick a PDF of barbershop sheet music. If you have none at hand, **Find free barbershop music** on the start screen opens the free sheet music of the Barbershop Harmony Society in your browser. Download a song there.",
-      "Choose **Open a song** and pick the PDF. Reading takes about a minute a page, and more on a slow PC.",
+      "Choose **Open a song** and pick the PDF. Reading usually takes half a minute to a minute a page, and more on a slow PC.",
       "Click any note. You hear its chord, and the panel on the right shows who sings what.",
       "Choose **One by one** in the panel to hear the chord built from the bottom up, or **Explain aloud** to have it explained.",
       "Press the space bar to play the song. Press it again to stop."] }] },
@@ -22,12 +36,16 @@ export const GUIDE: Topic[] = [
         "**Synthesizer V Studio 2 Pro**, a singing program that you buy separately, can sing the four parts. The Sing tab appears only when it is found on your PC.",
         "Everything else works without either of them."]] },
   ] },
-  { id: "open", title: "Opening music", entries: [
+  { id: "open", title: "Opening music", about: "PDFs, scans, songbooks, and how to get a good reading", entries: [
     { title: "What you can open", body: [
       ["**PDF files**, from a notation program or a scanner.", "**Pictures of a page**, as PNG or JPEG.", "**Songs you saved** in this app. Their names end in .barbershop.", "**MusicXML files** from a notation program, also compressed ones (.mxl)."],
-      "Open the menu with the three lines at the top and choose **Open**, or drop the file anywhere on the window. MIDI files can be saved but not opened."] },
+      "Open the menu with the three lines at the top and choose **Open**, or drop the file anywhere on the window. MIDI files can be exported but not opened."] },
+    { title: "Songbooks", body: [
+      "Open the PDF of a songbook like any other file. In a PDF of 9 pages or more, the app looks for songs first. That takes a few seconds, or about a minute for a large scanned book. Then choose a song from the list. Only its pages are read, and it becomes a song of its own.",
+      "The app finds songs by the table of contents and the large titles, so the list can be wrong. Look at the pages beside it before you open the song. **Add this page** and **Leave out** change where it begins and ends, or enter the page numbers. They count from the start of the file, so they can differ from the numbers printed on the pages.",
+      "To take another song from the same book, open the book again. While the app stays open, the list is there at once."] },
     { title: "How long reading takes", body: [
-      "The app reads a PDF or a picture page by page. Expect about a minute a page, and more on a slow PC. A window shows how far it is, and you can cancel. Save the song afterward, so that it never has to be read again."] },
+      "The app reads a PDF or a picture page by page. Expect half a minute to a minute a page, and more on a slow PC. A window shows how far it is, and you can cancel. Save the song afterward, so that it never has to be read again."] },
     { title: "Getting a good reading", body: [
       ["The app is made for barbershop music as it is usually printed: two staves, with tenor and lead on the upper one and baritone and bass on the lower one.",
         "A PDF from a notation program reads best. For paper, a straight, sharp scan is better than a photo.",
@@ -35,7 +53,7 @@ export const GUIDE: Topic[] = [
         "Repeats, numbered verses, codas, tempo words and loudness marks are read too, but look them over."],
       "No reading is perfect. The app marks the notes it doubts, but a wrong note can also go unmarked. See “Checking and correcting”."] },
   ] },
-  { id: "screen", title: "Reading the screen", entries: [
+  { id: "screen", title: "Reading the screen", about: "The music, its colors and numbers, and the tabs", entries: [
     { title: "The music", body: [
       ["**The name above the staff** is the chord. It stays in force until the next name.",
         "**The blue number beside a note** is its place in the chord: 1 is the root, 3 the third, 5 the fifth, ♭7 the seventh of a barbershop seventh.",
@@ -44,17 +62,23 @@ export const GUIDE: Topic[] = [
         "**A dashed blue ring** marks a note that was corrected, and blue words were corrected too.",
         "**Green behind a note** shows how loud it should be in its chord: the deeper the green, the louder."],
       "Use **−** and **+** at the bottom to change the size of the music, or hold Ctrl and turn the mouse wheel over it. Drag the border of the panel to make it wider or narrower, and double-click the border for the usual width."] },
+    { title: "Who has the melody", body: [
+      "The yellow line runs through the melody from the first note to the last, also where it goes to another part for a while. **Melody**, at the bottom, turns it on and off. A PDF that you save has the line when it is on.",
+      ["A dotted line on the page that leads from one part to another counts most. The app finds these lines when it reads a PDF, though it can miss some on a worn scan.",
+        "Without a dotted line, the app goes by the notes and the words. It notices when another part sings alone, or sings the words while the lead rests, holds a note or sings “doo”.",
+        "When all four sing the same words together, the notes don't tell who has the melody. The line then stays on the lead, and that can be wrong."],
+      "Click a note, and the Chord tab says who has the melody there and why. To correct it, click the first note of the passage, open **Give the melody to another part**, choose how far it goes, and pick the part. You can always go back to what the app found."] },
     { title: "The original page", body: [
       "**Original page** at the top shows the printed page beside the music. The chosen chord is marked there. While the song plays, a blue band moves along and the pages turn by themselves. Use **−** and **+** above the page to change its size, or hold Ctrl and turn the mouse wheel. Drag an enlarged page to move it, and click the percentage to fit it to the width again. The button is there when the song came from a PDF or a picture."] },
     { title: "The tabs on the right", body: [
       ["**Chord** explains the chord you chose.", "**Check** lists the notes to look at. The number on it says how many questions are open.", "**First pitch** helps you find your first note from the pitch pipe.",
-        "**Sing** has the song sung by Synthesizer V. It is there only when that program is found.", "**Tracks** plays the learning tracks of the song."]] },
+        "**Sing** has the song sung by Synthesizer V. It is there only when that program is found.", "**Tracks** plays the learning tracks of the song.", "**Notes** shows what to know about each part, and keeps your own notes."]] },
   ] },
-  { id: "chords", title: "Understanding chords", entries: [
+  { id: "chords", title: "Understanding chords", about: "Hear one chord, see how it is built and how it moves", entries: [
     { title: "Hear and see one chord", body: [
       "Click a note. The Chord tab shows each singer's note, its number and its name in the chord, and then says in words how the chord is built and what it does in the key. Above that, choose how you want to hear it:",
       ["**Chord**: all four notes together.", "**One by one**: from the lowest note up, and then together.", "**Explain aloud**: a voice names the chord and each singer's part in it."],
-      "“Outside the chord” and × mean that a note only passes through. “Role in the key” uses Roman numerals: I is the home chord, V7 the seventh chord that leads back to it.",
+      "The words “outside the chord” and × mean that a note only passes through. “Role in the key” uses Roman numerals: I is the home chord, V7 the seventh chord that leads back to it.",
       "Choose **Unselect**, press Escape or click an empty place to let go of the chord."] },
     { title: "The circle of fifths", body: [
       "Neighbors on the circle are a fifth apart. Barbershop harmony often moves around it one step at a time toward the home key, which has a ring around it. The red path shows the last few chords, and the larger a circle, the more often the song uses that root. Click a root to go to its next chord in the song."] },
@@ -65,17 +89,34 @@ export const GUIDE: Topic[] = [
     { title: "Change the name of a chord", body: [
       "The same notes can often have more than one name. The app chooses by the bass note, the key and the chords around it. If you know better, open **Change this name** in the Chord tab, and pick one of the other names or set the root and the kind yourself. The chords around it are then worked out again. You can go back to the app's name at any time."] },
   ] },
-  { id: "play", title: "Playing a song", entries: [
+  { id: "play", title: "Playing a song", about: "Tempo, transposing, and repeating a few measures", entries: [
     { title: "The controls at the bottom", body: [
       ["**Play** starts and stops the song. Drag the slider to go to another place. While it plays, the chord and the words being sung light up.",
         "**Tenor, Lead, Baritone, Bass** turn a part off and on. Double-click a part to hear it alone.",
-        "**Tempo** sets the speed in beats a minute.",
+        "**Transpose** moves the whole song up or down. See “Transpose a song”.",
+        "**Tempo** sets the speed in beats a minute. The pitch stays the same. Sung tracks can go from half their tempo to a quarter faster.",
+        "**Loop** repeats a few measures. See “Practice a few measures over and over”.",
         "**Sound** chooses voices, piano or organ. **Sung tracks** is there too when Synthesizer V has sung the song.",
         "**Marks** follows printed signs such as rit., a tempo and mf. Turn it off for a steady tempo and loudness. It is there only when the song has such marks."]] },
+    { title: "Transpose a song", body: [
+      "Under **Transpose** at the bottom, **−** and **+** move the whole song by a half step, up to an octave. The key that you get stands between them, and **Original key** takes you back. The song sounds the same, only higher or lower, as if you had started from another note on the pitch pipe.",
+      ["The music is written anew with the right key signature. Every note moves by the same number of letters and of half steps, so B up a whole step is C♯ and never D♭, and chords keep their shape on the page.",
+        "Playing, the pitch pipe, new singing, and the clean copy, MusicXML and MIDI files all follow the new key.",
+        "**Original page** and “Original pages with chords (PDF)” stay in the song's original key, because they show the printed page. The app says so there.",
+        "Singing and learning tracks that you already have keep their key, and the app names it. Sing the song again to hear it in the new key. New learning tracks get a folder of their own, with the key in its name.",
+        "Notes are easiest to compare with the printed page in the original key. Your corrections count in every key.",
+        "Saving the project keeps the key you chose."]] },
+    { title: "Practice a few measures over and over", body: [
+      "Press **Loop** at the bottom, and choose the first and last measure in the box that opens above it. They are shaded in the music, and **Play** repeats them without a gap. This works with every sound, sung tracks included.",
+      ["Set a slower **Tempo** first if the place is hard. With “5% faster each time” or “10% faster each time”, the tempo then rises until it is back at the song's own.",
+        "Double-click your part to hear it alone, or turn it off and sing it yourself with the other three.",
+        "If the song sings those measures more than once, the time through that you are in is repeated.",
+        "The button left of **Play** goes back to the start of the loop.",
+        "Press **Loop** again to play the whole song."]] },
     { title: "Order of singing", body: [
       "Repeats, endings, D.S., D.C., Coda and Fine are followed, and each verse gets its own words. If the song goes to the wrong place, correct it under “Repeats, tempo and loudness” (see “Checking and correcting”)."] },
   ] },
-  { id: "check", title: "Checking and correcting", entries: [
+  { id: "check", title: "Checking and correcting", about: "Settle doubtful notes, and fix notes, words and signs", entries: [
     { title: "Answer the questions", body: [
       "The Check tab lists the places that the reader doubts. Open one to see three things: the printed measure, the notes as they are now, and other possible readings. Compare them with the page, and use **Hear it** if that helps.",
       ["**Commit this recommendation** keeps the note as it is now.", "**Commit this alternative** changes it to the other reading.", "**All of these match the page** settles several notes at once.", "**Skip** leaves the question for later. You never have to answer them all."],
@@ -83,6 +124,10 @@ export const GUIDE: Topic[] = [
     { title: "Correct a note that nobody asked about", body: [{ steps: [
       "Click the note in the music.", "In the Chord tab, press **Fix** beside the singer.", "Under “None of these?”, move the note with **Higher**, **Lower**, **♯** and **♭**, or change its length, its singer or its word.", "Listen, and press **Commit this alternative**. A new word is saved with **Change**."] },
       "“There is no note here” removes a note, and “Add a missing note” adds one. When a singer has no note in a chord, **Add** in the Chord tab does the same."] },
+    { title: "Words that look misread", body: [
+      "The Check tab also lists sung words that are not in the app's word list, such as “doyn” for “down”. They are orange in the music. No Claude key is needed for this.",
+      ["**Change to** puts in a likely word. What another singer has at the same moment comes first.", "**Compare with the page** shows the printed measure, so that you can type the words yourself.", "**It is right** keeps a name or an unusual sound, and the app does not ask again."],
+      "An answer counts wherever the same word stands. A misread word that is a real word too, such as “own” for “down”, is not found."] },
     { title: "Correct the words", body: [
       "Click a word in the music, or choose **Fix the words** in the Chord tab. You see all the words of one singer in that measure, with a column for each verse. Write one syllable for each note, and leave a note empty when the syllable before it is held.",
       "Each singer can have words of their own. The printed words often stand there once for several singers, so a singer may have none here and still sing them. If a singer sings the wrong ones, choose that singer at the top and write the right ones, or press the name of another singer beside **Same words as**. Then commit them. To make a singer hold a syllable while the others go on to a new word, type _ on that note. No Claude key is needed for any of this."] },
@@ -93,7 +138,7 @@ export const GUIDE: Topic[] = [
     { title: "Undo", body: [
       "Open **Settled** at the end of the Check tab, choose the place, and press **Undo my answer**. Changes by Claude have lists of their own there, each with an **Undo** button. The reading of the page itself is always kept, so nothing is lost."] },
   ] },
-  { id: "claude-check", title: "Check with Claude", entries: [
+  { id: "claude-check", title: "Check with Claude", about: "Have Claude compare the notes with the page", entries: [
     { title: "What it does", body: [
       "Claude looks at pictures of the page and compares them with the notes that were read. It corrects what it is sure of, and asks you about the rest. It never overrides an answer of yours. It is optional, and it can be wrong too, so look over what it changed."] },
     { title: "Set it up", body: [{ steps: [
@@ -108,7 +153,33 @@ export const GUIDE: Topic[] = [
     { title: "What is sent", body: [
       "Pictures of the music, with any names or notes on them, the notes and words that were read, the words of the sung tracks, and your hint go to Anthropic. Anthropic may keep them for up to 30 days. Your key stays in the settings on this PC and is sent only to Anthropic. **Forget the key** removes it."] },
   ] },
-  { id: "first", title: "First pitch", entries: [
+  { id: "notes", title: "Notes for each part", about: "Your range, your landmarks and your own notes", entries: [
+    { title: "Get to know your part", body: [
+      "Open the Notes tab, and choose a part. **Range** shows its lowest and highest note, and where most of the singing lies. All four parts share one scale, so you can compare them. When you transpose the song, the range moves with it.",
+      "**Landmarks** are places worth knowing before you get there: larger steps while the chord changes, one note that stays through many chords, your first note in a new key, and notes only a half step from another singer's. Each says why it is listed and gives a tip. Click one to see it larger and marked in the music, and click it again to let go. **Hear it** plays those measures. The same step later in the song is listed once, with “also” and its measure.",
+      "The app chooses landmarks by advice from barbershop arrangers and research on singing, and the tips follow published advice by coaches and teachers, who are named under About. How it weighs them is our own estimate. Places with a note that the reader doubts are left out until you settle it in the Check tab."] },
+    { title: "Write your own notes", body: [
+      "Under **My notes**, type what you want to remember, add a measure number if it is about one place, and press **Add**. Click a note with a measure to go there. Notes belong to the chosen part, and you can change or delete them at any time.",
+      "Your notes are saved in the song file. Save the song to keep them. Anyone you give the file to can read them."] },
+  ] },
+  { id: "map", title: "The song map", about: "Draw the story of the song and plan how to tell it", entries: [
+    { title: "Draw the story of the song", body: [
+      "Every song tells a story, and a quartet has to tell the same one. **Song map** at the top puts a map in place of the music. Time runs from left to right, and feeling from calm at the bottom to strong at the top. Below it are the sections, the melody and the words, all on the same scale.",
+      ["**Draw the line** with a finger, a pen or the mouse. It rises and falls as the feeling does. Draw over any part of it to change it.",
+        "**Tap to write a note**, or click with the mouse. A yellow note is about the story: what you feel, what you see, what you want the audience to know. A blue one is about the singing, such as “Louder” or “Pause”. Drag a note to move it, and tap it to change it.",
+        "**Emotion wheel**, the button with the colored wheel, helps when you can't name a feeling. Spin it with a finger, the mouse or the up and down arrow keys. The broad feelings are near the middle, and the finer ones toward the edge. Tap a word and add it. It goes into the note you have open, or else where you tap on the map next.",
+        "Look closer with **+** and **−**, with two fingers, or with Ctrl and the mouse wheel. Up close, each word stands under its note. Farther away, the words wrap by phrase and then by section, and notes without room become dots that open when you tap them.",
+        "Drag the small handles at the right edge, between the sticky notes, the line, the melody and the words, to give each more or less space. The up and down arrow keys move a handle too. Double-click one for its usual size, or press **Usual sizes** for all.",
+        "**Mark the high point** puts a flag where you tap next.",
+        "Click the melody to hear the song from that phrase. A ball rides along your line while it plays."],
+      "The melody is the one that the yellow line in the music follows. See “Who has the melody”."] },
+    { title: "Make an interpretive plan", body: [
+      "The panel beside the map, or under it in a narrow window, has two tabs. **Seven steps** is about the whole song, from finding the sections to writing down what the line means. Do them in any order, and leave out what you don't need. **By section** is about one section at a time. Click a section under the line to open it there and give it a name, to say what happens there and what is new when it comes back, to mark the hook, or to join it with the one before. **Start a new section here**, under a phrase, divides it at that phrase.",
+      "What you write about a section is marked at its right end on the map: 📝 for what happens there, and ✨ for what is new. Point at an icon or tap it to read the text. **Show the story** above the map shows all of these texts at once, under their sections.",
+      "The app suggests the sections. Those with the same letter have the same melody, so a song can turn out as A A B A or A B A C. Verses with the same tune share a letter although their words differ, and their names tell them apart. It goes by the lead's notes, and it can miss a melody that the arranger varied. Change what doesn't fit. Everything else is yours to decide: the app does not interpret the song.",
+      "The steps follow published advice, which is named in each step and under About. The map does not change how the song is played or sung. It is saved in the song file, so save the song to keep it."] },
+  ] },
+  { id: "first", title: "First pitch", about: "Find your first note from the pitch pipe", entries: [
     { title: "Find your first note from the pitch pipe", body: [{ steps: [
       "Open the First pitch tab, and choose your part under “I sing”.",
       "Press **Blow** to hear the key note. You can also click any note on the picture of the pipe. Choose whether the pipe goes from E to E or from A to A.",
@@ -122,7 +193,7 @@ export const GUIDE: Topic[] = [
     { title: "Sing it yourself", body: [
       "Tick **Leave out my note, so that I can sing it**, and the other three hold the chord for you. If the app has the wrong key, choose another under “Key”. The pitch pipe at the start of learning tracks follows that choice."] },
   ] },
-  { id: "sing", title: "Singing with Synthesizer V", entries: [
+  { id: "sing", title: "Singing with Synthesizer V", about: "Have the four parts sung on your PC", entries: [
     { title: "What you need", body: [
       "Synthesizer V Studio 2 Pro, version 2.1.1 or newer, with at least one voice that sings in English. It is made and sold by Dreamtonics, not by us. If the app finds it, there is a Sing tab. “About” in the menu says what was found.",
       "The voices are synthetic. They are meant for practice, for hearing how the parts fit together, and not in place of singers."] },
@@ -133,9 +204,9 @@ export const GUIDE: Topic[] = [
       , ["**By the Synthesizer V plugin**: this is how it starts out. Press **Sing this song**, and the app does the rest. It takes a few minutes, depending on the song and your PC, and you can go on using the app. With about 9 GB of free memory, all four parts are sung at the same time.",
         "**In the Synthesizer V program**: choose this under **Settings** in the menu. It takes more steps, but you can make your own changes to the tracks, such as the timing, the pitch or the sound of a voice. The app writes the project and opens it there. Change what you like, then export the four tracks into the folder that is shown. The app picks them up by itself."]] },
     { title: "Listen and keep it", body: [
-      "The singing appears as **Sung tracks** under Sound. Save the song to keep it. If you correct notes or want another tempo later, press **Sing it again** so that the singing matches. The tempo stands beside that button. In the Synthesizer V program, send the song again instead. “About how it is sung” lists anything that could not be sung as written."] },
+      "The singing appears as **Sung tracks** under Sound. Save the song to keep it. If you correct notes later, press **Sing it again** so that the singing matches. **Tempo** at the bottom slows the tracks down for practice without singing again. For learning tracks in another tempo, sing the song again. The tempo stands beside that button. In the Synthesizer V program, send the song again instead. “About how it is sung” lists anything that could not be sung as written."] },
   ] },
-  { id: "tracks", title: "Learning tracks", entries: [
+  { id: "tracks", title: "Learning tracks", about: "Make, play and mix tracks for practice", entries: [
     { title: "Make them", body: [
       "Once the song has been sung, choose **Make learning tracks** in the Tracks tab, or use the last step in the Sing tab. You get 17 MP3 files: the full mix, and four for each part.",
       ["**Solo**: the part by itself.", "**Missing**: only the other three, so that you can sing yours.", "**Predominant**: the part louder than the others.", "**Left**: the part in the left ear and the others in the right."],
@@ -148,35 +219,42 @@ export const GUIDE: Topic[] = [
       "Tracks that others made work too. Choose **Add tracks**, or name the folder where you keep them under **Settings**. The app goes by the title and the file name, and asks when it is not sure. If it chose the wrong ones, open “Not the right tracks?”. Changing a folder never moves or deletes a file.",
       "The Tracks tab and Settings also work without Synthesizer V."] },
   ] },
-  { id: "connect", title: "Connect Claude", entries: [
+  { id: "connect", title: "Connect Claude", about: "Ask the Claude app for changes in your own words", entries: [
     { title: "Ask in your own words", body: [
       "The Claude app on your PC can work on the song that is open here. It uses your normal Claude plan and no key. Set it up once with **Connect Claude** in the menu. Then keep this app open, start a new chat in the Claude app on this PC, and ask.",
       "What you set up is a plugin. The Claude app knows it only after you quit it completely and start it again."] },
     { title: "What you can ask", body: [
       ["**About the music**: “Why is this chord a seventh?”", "**Small changes**: “Swap the lead and the baritone in measure 12.” Each one shows in the music at once, and is listed in Check with an Undo button.",
         "**A folder**: “Make song files from everything in Documents, Sheet music.” Claude opens one song after another, compares it with the page, and saves a song file beside it. At the end it says which measures are still doubtful.",
+        "**A songbook**: “Open ‘Aura Lee’ from the songbook in my Documents folder.” Claude opens only that song.",
         "**Bigger changes**: “Remove the key change.” These make a new version, and your song stays as it was."]] },
     { title: "Before you rely on a bigger change", body: [
       "Claude can misjudge what sounds good. The app checks the new notes for range, crossed parts and incomplete chords, but only singers can say whether they are good. Sing it through first, and treat it as an idea to try and not as a finished arrangement. An arrangement that belongs to someone else needs their permission before you change it."] },
     { title: "What Claude gets to see", body: [
       "When you ask, Claude gets the notes, words and chords it needs, and pictures of the printed page. In a folder that you name, it also gets the names of the folders and music files. This goes to Anthropic as part of your chat. Nothing is sent until you ask."] },
   ] },
-  { id: "save", title: "Saving and sharing", entries: [
-    { title: "What Save offers", body: [
-      ["**Project**: everything, with the original pages, your corrections and any singing. Save this one to go on later.",
-        "**Original pages with chords (PDF)**: the pages as they were, with chord names and numbers added. Nothing that is printed is covered or removed.",
+  { id: "save", title: "Saving and sharing", about: "Song files, PDFs, MusicXML and MIDI", entries: [
+    { title: "Save and Save as", body: [
+      "A song file (.barbershop) holds everything: the original pages, your corrections, the key you chose, your notes, the song map and any singing. Both are in the menu with the three lines.",
+      ["**Save** brings the song file up to date that you opened, or saved last, without asking for a name. A song that has no file yet, such as a PDF that was just read, gets a folder and a name first.",
+        "**Save as…** puts the song in a new file, with a folder and a name you choose. The file you opened stays as it was when you saved it last, and you go on in the new one."],
+      "When you save a song for the first time after opening it, a window may ask whether the app may change that file. Allow it, or nothing is saved.",
+      "Songs are not saved by themselves. The app warns you before you open another song or close the window."] },
+    { title: "Export for other programs", body: [
+      "**Export**, in the same menu, always makes a new file and leaves the song file alone:",
+      ["**Original pages with chords (PDF)**: the pages as they were, with chord names and numbers added. Nothing that is printed is covered or removed.",
         "**Clean new copy (PDF)**: the music drawn again, with its title, credits and copyright notice.",
         "**MusicXML**: for notation programs such as MuseScore.",
-        "**MIDI**: one track for each part, with the words."],
-      "Songs are not saved by themselves. The app warns you before you open another song or close the window."] },
+        "**MIDI**: one track for each part, with the words."]] },
     { title: "Before you share", body: [
       "Saving a copy does not give you the right to pass it on. If a song or an arrangement is under copyright, ask the owner before you share it. See “Copyright and AI”."] },
   ] },
-  { id: "keys", title: "Keyboard", entries: [
+  { id: "keys", title: "Keyboard", about: "What the keys do", entries: [
     { title: "Shortcuts", body: [
-      ["**Space** plays and stops the song.", "**Left and right arrow** go to the chord before or after, when the music is active. Click it once first.", "**Enter** plays the chosen chord again.", "**Escape** stops the sound and lets go of the chord. It also closes a window like this one.", "**Tab** goes from one control to the next."]] },
+      ["**Space** plays and stops the song.", "**Ctrl and S** saves the song, and **Ctrl, Shift and S** saves it as a new file.", "**Left and right arrow** go to the chord before or after, when the music is active. Click it once first.", "**Enter** plays the chosen chord again.", "**Escape** stops the sound and lets go of the chord. It also closes a window like this one.", "**Tab** goes from one control to the next."],
+      "On the emotion wheel, the up and down arrows turn it, left goes to a broader feeling and right to a finer one. With Ctrl and the mouse wheel you change the size of the music, the original page or the song map, whichever is under the mouse."] },
   ] },
-  { id: "problems", title: "If something goes wrong", entries: [
+  { id: "problems", title: "If something goes wrong", about: "A bad reading, no sound, and other trouble", entries: [
     { title: "The song was read badly", body: [
       ["Try a better scan, or a PDF straight from the notation program.", "Check that the page has two staves with two parts on each. Other layouts can end up with the wrong singers.", "If a few measures are wrong, correct them in Check. If many are, a check with Claude can save time."]] },
     { title: "There is no sound", body: [
@@ -192,7 +270,7 @@ export const GUIDE: Topic[] = [
     { title: "Report a problem or suggest something", body: [
       "Open **About** in the menu and choose **Report a problem or suggest something**. It leads to a page on GitHub, which needs a free account. Name the version that “About” shows. Everyone can read what is written there, so leave out private details, and don't attach music that is under copyright."] },
   ] },
-  { id: "rights", title: "Copyright and AI", entries: [
+  { id: "rights", title: "Copyright and AI", about: "What you may share, and what to leave to people", entries: [
     { title: "Respect copyright", body: [
       "Most barbershop songs and arrangements belong to someone, even when a PDF of them is easy to find. Use this app with music that you have a right to use.",
       ["Get a paid copy for every singer.", "Ask the owner before you copy or share the music, change the arrangement, or make or share recordings and learning tracks of it. Your chorus, or the publisher, can often tell you what is already allowed.", "Keep the names of the songwriters and the arranger, and the copyright notice, on every copy.", "Having an AI make the change does not make it yours, and does not replace permission."],
@@ -204,32 +282,68 @@ export const GUIDE: Topic[] = [
 ];
 
 const SEARCH = "guide-search";
-/** Where the person was reading, for the next time. */
-let lastAt = 0;
+/** Where the person was reading, for the next time. No topic means the overview. */
+let last: { topic: string | null; at: number } = { topic: null, at: 0 };
 
 /** Opens the guide where it was left. */
 export function openGuide(root: HTMLElement): void {
-  const parts = GUIDE.map((t) => ({ t, el: h("section", { class: "topic", id: `guide-${t.id}`, tabindex: -1, "aria-labelledby": `guide-${t.id}-title` }, h("h3", { id: `guide-${t.id}-title` }, t.title)),
-    entries: t.entries.map((e) => h("section", { class: "entry" }, h("h4", {}, e.title), ...prose(e.body))) }));
-  for (const p of parts) p.el.append(...p.entries);
+  const order = GROUPS.flatMap((g) => g.topics).map((id) => GUIDE.find((t) => t.id === id)!);
+  const link = (text: string, topic: string | null, entry?: string): HTMLElement => h("button", { type: "button", class: "link", onclick: () => go(topic, entry) }, text);
+  /** A link to a topic or an entry with this title, but not from the entry itself. */
+  const linkFrom = (from: string) => (title: string): HTMLElement | null => {
+    const topic = order.find((t) => t.title === title) ?? order.find((t) => t.entries.some((e) => e.title === title));
+    return topic && title !== from ? link(title, topic.id, topic.title === title ? undefined : title) : null;
+  };
+  const parts = order.map((t, i) => {
+    const entries = t.entries.map((e) => h("section", { class: "entry", tabindex: -1 }, h("h4", {}, e.title), ...prose(e.body, linkFrom(e.title))));
+    const beside = h("p", { class: "guide-next" }, i > 0 && h("span", {}, "Previous: ", link(order[i - 1].title, order[i - 1].id)), i < order.length - 1 && h("span", {}, "Next: ", link(order[i + 1].title, order[i + 1].id)));
+    return { t, entries, beside, el: h("section", { class: "topic", id: `guide-${t.id}`, "aria-labelledby": `guide-${t.id}-title` }, h("h3", { id: `guide-${t.id}-title`, tabindex: -1 }, t.title), ...entries, beside) };
+  });
+  const overview = h("div", { class: "guide-overview" }, ...GROUPS.map((g) => h("section", {}, h("h3", {}, g.title), h("ul", {}, ...g.topics.map((id) => {
+    const t = GUIDE.find((x) => x.id === id)!;
+    return h("li", {}, h("button", { type: "button", onclick: () => go(id) }, h("strong", {}, t.title), h("span", {}, t.about)));
+  })))));
   const none = h("p", { class: "hint", hidden: true });
-  const body = h("div", { class: "help-body", tabindex: 0, role: "region", "aria-labelledby": "guide-title", onscroll: () => { if (!find.value) lastAt = body.scrollTop; } }, ...parts.map((p) => p.el), none);
-  const links = parts.map((p) => h("button", { type: "button", onclick: () => { p.el.scrollIntoView(); p.el.focus({ preventScroll: true }); mark(p.t.id); } }, p.t.title));
-  const mark = (id: string): void => links.forEach((l, i) => { if (parts[i].t.id === id) l.setAttribute("aria-current", "true"); else l.removeAttribute("aria-current"); });
-  const said = h("p", { class: "visually-hidden", role: "status" });
+  const body = h("div", { class: "help-body", tabindex: 0, role: "region", "aria-labelledby": "guide-title", onscroll: () => { if (!find.value.trim()) last.at = body.scrollTop; } }, overview, ...parts.map((p) => p.el), none);
+  const links = parts.map((p) => h("button", { type: "button", onclick: () => go(p.t.id) }, p.t.title));
+  const nav = h("nav", { "aria-label": "Topics" }, h("button", { type: "button", class: "guide-all", onclick: () => go(null) }, "All topics"),
+    ...GROUPS.map((g) => h("div", {}, h("p", {}, g.title), ...links.filter((_, i) => g.topics.includes(parts[i].t.id)))));
+  const main = h("div", { class: "guide-main" }, nav, body), said = h("p", { class: "visually-hidden", role: "status" });
 
-  /** Shows only the entries that hold every word that was typed. A match in the title of a topic shows all of it. */
-  function search(): void {
-    const wanted = find.value.toLowerCase().split(/\s+/).filter(Boolean), has = (el: HTMLElement, more = ""): boolean => wanted.every((w) => `${more} ${el.textContent}`.toLowerCase().includes(w));
+  /** Shows a topic, or the overview, and ends a search. */
+  function go(topic: string | null, entry?: string): void {
+    find.value = "";
+    last = { topic, at: 0 };
+    show();
+    const part = parts.find((p) => p.t.id === topic), to = entry === undefined ? undefined : part?.entries[part.t.entries.findIndex((e) => e.title === entry)];
+    to?.scrollIntoView();
+    (to ?? part?.el.querySelector<HTMLElement>("h3") ?? body).focus({ preventScroll: true });
+  }
+  /**
+   * Shows what was chosen, or with words in the search box every entry of the guide that holds all of them. A match in the title
+   * of a topic shows all of it.
+   */
+  function show(): void {
+    const wanted = find.value.toLowerCase().split(/\s+/).filter(Boolean), searching = wanted.length > 0;
     let count = 0;
     parts.forEach((p, i) => {
-      for (const e of p.entries) { e.hidden = !has(e, p.t.title); if (!e.hidden) count++; }
-      p.el.hidden = links[i].disabled = p.entries.every((e) => e.hidden);
+      for (const e of p.entries) {
+        const text = `${p.t.title} ${e.textContent}`.toLowerCase();
+        e.hidden = !wanted.every((w) => text.includes(w));
+        if (!e.hidden) count++;
+      }
+      const found = p.entries.some((e) => !e.hidden);
+      p.el.hidden = searching ? !found : p.t.id !== last.topic;
+      p.beside.hidden = searching;
+      links[i].disabled = !found;
+      if (!searching && p.t.id === last.topic) links[i].setAttribute("aria-current", "page"); else links[i].removeAttribute("aria-current");
     });
+    overview.hidden = searching || last.topic !== null;
+    main.classList.toggle("at-overview", !overview.hidden);
     none.hidden = count > 0;
     none.textContent = said.textContent = count ? "" : `Nothing was found for “${find.value.trim()}”. Try another word.`;
-    if (count && wanted.length) said.textContent = `${count} ${count === 1 ? "part" : "parts"} of the guide found.`;
-    body.scrollTop = wanted.length ? 0 : lastAt;
+    if (count && searching) said.textContent = `${count} ${count === 1 ? "part" : "parts"} of the guide found.`;
+    body.scrollTop = searching ? 0 : last.at;
     paint(wanted);
   }
   /** Colors the words that were found, where the browser can do that without changing the text. */
@@ -244,17 +358,13 @@ export function openGuide(root: HTMLElement): void {
     if (ranges.length) CSS.highlights.set(SEARCH, new Highlight(...ranges));
   }
 
-  const find = h("input", { type: "search", id: SEARCH, placeholder: "Such as repeat or pitch pipe", autocomplete: "off", spellcheck: "false", oninput: search });
-  const dialog = h("dialog", { class: "help guide", "aria-labelledby": "guide-title", onclose: () => { seen.disconnect(); paint([]); dialog.remove(); } },
-    h("div", { class: "guide-top" }, h("h2", { id: "guide-title" }, "User guide"), h("label", { class: "field", for: SEARCH }, "Search", find)), said,
-    h("div", { class: "guide-main" }, h("nav", { "aria-label": "Topics" }, ...links), body),
+  const find = h("input", { type: "search", id: SEARCH, placeholder: "Such as repeat or pitch pipe", autocomplete: "off", spellcheck: "false", oninput: show });
+  const dialog = h("dialog", { class: "help guide", "aria-labelledby": "guide-title", onclose: () => { paint([]); dialog.remove(); } },
+    h("div", { class: "guide-top" }, h("h2", { id: "guide-title" }, "User guide"), h("label", { class: "field", for: SEARCH }, "Search all topics", find)), said, main,
     h("form", { method: "dialog" }, h("button", { class: "strong" }, "Close")));
-  // The topic that crosses a line near the top is the one being read.
-  const seen = new IntersectionObserver((all) => { for (const e of all) if (e.isIntersecting) mark(e.target.id.replace("guide-", "")); }, { root: body, rootMargin: "-15% 0px -85% 0px" });
+  suit(dialog);
   root.append(dialog);
   dialog.showModal();
-  for (const p of parts) seen.observe(p.el);
-  mark(GUIDE[0].id);
-  body.scrollTop = lastAt;
+  show();
   body.focus({ preventScroll: true });
 }

@@ -10,7 +10,8 @@
         "0.5",
         "0.6",
         "0.7",
-        "0.8"
+        "0.8",
+        "0.26"
       ]
     },
     "id": {
@@ -42,6 +43,52 @@
       "type": "number",
       "minimum": 0,
       "description": "A rough estimate."
+    },
+    "search": {
+      "type": "object",
+      "description": "What the service is doing while it looks for the songs in a book. Only such a job has it, and it has no page.",
+      "properties": {
+        "step": {
+          "enum": [
+            "music",
+            "contents",
+            "match",
+            "titles"
+          ],
+          "description": "Looking for music on every page, reading the first pages for a table of contents, comparing the contents with titles in the book, or reading the title on every page because there are no contents that fit."
+        },
+        "done": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Which part of the whole search is done, as an estimate."
+        },
+        "at": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Which one of the pages in this step."
+        },
+        "of": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "scanned": {
+          "type": "boolean",
+          "description": "The pages are pictures, so their words have to be recognized, which is slower. Left out until it is known."
+        },
+        "songs": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "How many entries with a page number the table of contents has. Some, such as an index, may be no songs."
+        }
+      },
+      "required": [
+        "step",
+        "done",
+        "at",
+        "of"
+      ],
+      "additionalProperties": false
     },
     "problem": {
       "type": "object",
@@ -115,8 +162,19 @@
       },
       "then": {
         "required": [
-          "page",
           "pageCount"
+        ],
+        "anyOf": [
+          {
+            "required": [
+              "page"
+            ]
+          },
+          {
+            "required": [
+              "search"
+            ]
+          }
         ]
       }
     }

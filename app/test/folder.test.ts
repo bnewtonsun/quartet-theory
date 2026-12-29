@@ -40,10 +40,11 @@ before(async () => {
   let asked = 0;
   await page.route("**/api/reader**", (r) => {
     const { pathname } = new URL(r.request().url()), method = r.request().method();
-    if (pathname === "/api/reader") return r.fulfill({ json: { contractVersion: "0.8", accepts: ["application/pdf"], maxMegabytes: 50 } });
+    if (pathname === "/api/reader") return r.fulfill({ json: { contractVersion: "0.25", accepts: ["application/pdf"], maxMegabytes: 50, maxBookMegabytes: 500 } });
     if (method === "POST") { asked = 0; return r.fulfill({ status: 202, json: { id: "j", state: "waiting" } }); }
     if (method === "DELETE") return r.fulfill({ status: 204 });
     if (pathname.endsWith("score.musicxml")) return r.fulfill({ body: Buffer.from(inside["score.musicxml"]) });
+    if (pathname.endsWith("songs.json")) return r.fulfill({ body: readFileSync(join(root, "contract/sample-songs.json")) });
     if (pathname.endsWith("reading.json")) return r.fulfill({ body: Buffer.from(inside["reading.json"]) });
     return r.fulfill({ json: ++asked < 3 ? { id: "j", state: "reading", page: 1, pageCount: 1 } : { id: "j", state: "done" } });
   });
@@ -132,4 +133,18 @@ test("a rewriting makes a new version, can be undone, and leaves the original al
   await words("open_song", { path: join(sheets, "Aura Lee.barbershop"), without_saving: true });
   assert.equal(await words("read_measures", { from: "1", to: "2" }), before);
   assert.deepEqual(problems, []);
+});
+
+test("one song of a songbook is opened by its pages", { timeout: 90000 }, async () => {
+  const shelf = join(home, "Documents/Books"), path = join(shelf, "Book.pdf");
+  mkdirSync(shelf);
+  execFileSync(python, [join(root, "reader/kit/book.py"), path]);
+  const first = await use("open_song", { path, without_saving: true }), list = first.content[0].text!.startsWith("Still ") ? await use("wait_for_app") : first;
+  assert.ok(list.isError);
+  assert.match(list.content[0].text!, /a book with 12 pages[^]*"Sample Song", pages 2-4\n- "Sample Tag", pages 5-5\n[^]*"pages"/);
+  const wrong = await use("open_song", { path, pages: "5-13", without_saving: true });
+  assert.match((wrong.content[0].text!.startsWith("Still ") ? await use("wait_for_app") : wrong).content[0].text!, /has 12 pages/);
+  assert.match(await finished(await words("open_song", { path, pages: "2-4", without_saving: true })), /^Opened\. It was read from the page now/);
+  assert.match(await words("save_song"), /Books\/Sample Song\.barbershop/);
+  valid(join(shelf, "Sample Song.barbershop"));
 });

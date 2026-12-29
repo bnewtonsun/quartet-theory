@@ -7,7 +7,7 @@ import { readSigns, signsText, writeMark, writeSigns } from "./signs.ts";
 import { settleTies } from "./ties.ts";
 import { after, child, drop, insertBefore, kids, make, num, parseXml, text, toXml } from "./xml.ts";
 
-const SIGNS: Record<number, string> = { [-2]: "flat-flat", [-1]: "flat", 0: "natural", 1: "sharp", 2: "double-sharp" };
+export const SIGNS: Record<number, string> = { [-2]: "flat-flat", [-1]: "flat", 0: "natural", 1: "sharp", 2: "double-sharp" };
 
 export const isApplied = (e: Edit): boolean => (e.status ?? "applied") === "applied";
 export const isPerson = (e: Edit): boolean => e.by?.kind !== "ai";
@@ -38,8 +38,8 @@ export function openProposals(edits: Edit[]): Proposal[] {
 export interface Applied { xml: string; skipped: { edit: Edit; why: string }[] }
 
 export function applyEdits(xml: string, edits: Edit[], voices: VoiceName[]): Applied {
-  // A chord name or a key changes no note. The analyzer follows those.
-  const active = edits.filter((e) => isApplied(e) && e.op !== "confirm" && e.op !== "reject" && e.field !== "chord-name" && e.field !== "key");
+  // A chord name, a key or who has the melody changes no note. The analyzer follows those.
+  const active = edits.filter((e) => isApplied(e) && e.op !== "confirm" && e.op !== "reject" && e.field !== "chord-name" && e.field !== "key" && e.field !== "melody");
   if (!active.length) return { xml, skipped: [] };
   const doc = parseXml(xml);
   refine(doc, active);

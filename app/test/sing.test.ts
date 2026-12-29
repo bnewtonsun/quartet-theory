@@ -44,7 +44,7 @@ test("without Synthesizer V nothing about singing is shown, and the settings say
   await stop();
   await start();
   const page = await opened(example);
-  assert.deepEqual((await page.locator(".tabs button").allTextContents()).map((t) => t.replace(/^\d+/, "")), ["Chord", "Check", "First pitch", "Tracks"]);
+  assert.deepEqual((await page.locator(".tabs button").allTextContents()).map((t) => t.replace(/^\d+/, "")), ["Chord", "Check", "First pitch", "Tracks", "Notes"]);
   await page.click("#menu-button");
   await page.click("#menu >> text=Settings");
   assert.match(await page.locator(".ask .choice").innerText(), /was not found on this computer. Its features are hidden/);
@@ -119,15 +119,14 @@ test("a song goes to Synthesizer V and comes back sung", { timeout: 180000 }, as
   if (process.env.KEEP) cpSync(join(home, "Barbershop/Learning tracks/Aura Lee"), join(process.env.KEEP, "tracks"), { recursive: true });
 
   await page.click("#menu-button");
-  await page.click("#save-menu summary");
-  const [file] = await Promise.all([page.waitForEvent("download"), page.click('#save-menu button:has-text("project")')]);
+  const [file] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
   const saved = join(home, "sung.barbershop");
   await file.saveAs(saved);
   const files = unzipSync(readFileSync(saved));
   assert.equal(JSON.parse(strFromU8(files["vocals/settings.json"])).speed, 120);
   execFileSync(python, [join(root, "contract/validate.py"), saved]);
-  await page.close();
   if (process.env.KEEP) writeFileSync(join(process.env.KEEP, "sung.barbershop"), readFileSync(saved));
+  await page.close();
 });
 
 test("closing the app in between loses nothing", { timeout: 180000 }, async () => {
@@ -323,4 +322,57 @@ test("lengths that do not add up are named before singing, and an error leads to
   }
   assert.equal(await page.inputValue("#claude-measures"), "12");
   await page.close();
+});
+
+// This one comes last, because the service keeps only the song that was sent last, and the tests above use the one in B flat.
+test("a transposed song is sung again, and the tracks of both keys stay side by side", { timeout: 180000 }, async () => {
+  const first = await opened(example);
+  await first.evaluate(() => { localStorage.clear(); localStorage.setItem("barbershop.singWith", "program"); localStorage.setItem("barbershop.singByScript", "yes"); });
+  await first.close();
+  const page = await opened(join(home, "sung.barbershop"));
+  await page.selectOption("#instrument", "tracks");
+  await page.waitForSelector("#tempo:not([max=\"240\"])");  // the sung tracks are loaded, and their tempo has limits of its own
+  await page.click("[aria-label='Up a half step']");
+  await page.waitForSelector(".notice >> text=The sung tracks were sung in B♭ major");
+  await page.click("#tab-tracks");
+  await page.waitForSelector("#track-key >> text=The music is in B major now");
+  await page.click(".panel >> text=Make them again");
+  await page.waitForSelector("dialog >> text=The singing in this song is in B♭ major, and the music is in B major now.");
+  assert.equal(await page.locator("dialog >> text=/Make the 17|again$/").count(), 0, "no tracks are made from singing in the old key");
+  await page.click("dialog >> text=Close");
+  await page.click("#tab-sing");
+  // Where the tests with the plugin ran before, the service holds another song by now, and this one is sent as if for the first time.
+  const resend = page.locator(".panel >> text=Send the song again").first();
+  await resend.or(page.locator("text=Send to Synthesizer V")).first().waitFor();
+  if (await resend.count()) await resend.click();
+  await page.click("text=Send to Synthesizer V");
+  await page.waitForSelector(".steps");
+  assert.match(studio("run"), /4 tracks with \d+ notes/);
+  studio("export", "TLRB");
+  await page.waitForFunction(() => (document.getElementById("instrument") as HTMLSelectElement).value === "tracks", undefined, { timeout: 90000 });
+  assert.equal(await page.locator("#instrument option[value=tracks]").textContent(), "Sung tracks");
+  await page.click("#tab-tracks");
+  await page.click(".panel >> text=Make them again");
+  await page.click("dialog >> text=Make the 17 learning tracks");
+  await page.waitForSelector("dialog progress");
+  await page.click("dialog >> text=Close");
+  await page.waitForSelector(".notice >> text=The learning tracks of this song are ready", { timeout: 90000 });
+  assert.deepEqual(["Aura Lee", "Aura Lee (B major)"].map((f) => readdirSync(join(home, "Barbershop/Learning tracks", f)).length), [17, 17]);
+  await page.waitForFunction(() => document.querySelector<HTMLSelectElement>("#track-set")?.selectedOptions[0].textContent?.startsWith("Aura Lee (B major)"));
+  assert.equal(await page.locator("#track-key").count(), 0);
+
+  // Closing the app loses nothing in the new key either.
+  await page.click("#menu-button");
+  const [file] = await Promise.all([page.waitForEvent("download"), page.click("#save")]), saved = join(home, "sung in B.barbershop");
+  await file.saveAs(saved);
+  await page.close();
+  execFileSync(python, [join(root, "contract/validate.py"), saved]);
+  await stop();
+  await start();
+  const again = await opened(saved);
+  await again.click("#tab-sing");
+  await again.waitForSelector(".steps");
+  assert.equal(await again.locator("text=Add the singing to this song").count(), 0, "it is in the project already");
+  assert.equal(await again.locator("#instrument option[value=tracks]").textContent(), "Sung tracks");
+  await again.close();
 });

@@ -50,8 +50,8 @@ export function namedMeasures(text: string, measures: { id: string; number: stri
   return out.size ? [...out] : null;
 }
 
-/** Asks what to check. `only` is the printed number of a measure to begin with. Gives null when the person decides against it. */
-export async function askToCheck(root: HTMLElement, service: CheckPages, song: CheckSong, measures: { id: string; number: string }[], only = ""): Promise<Choice | null> {
+/** Asks what to check. `only` is the printed number of a measure to begin with, and `about` is said beside the hint. Gives null when the person decides against it. */
+export async function askToCheck(root: HTMLElement, service: CheckPages, song: CheckSong, measures: { id: string; number: string }[], only = "", about = ""): Promise<Choice | null> {
   const [few, all] = await Promise.all([service.estimate(song, "doubtful"), service.estimate(song, "all")]);
   const known = storedKey();
   const key = h("input", { type: "password", id: "claude-key", autocomplete: "off", spellcheck: "false", required: true, value: known, placeholder: "sk-ant-..." });
@@ -87,7 +87,7 @@ export async function askToCheck(root: HTMLElement, service: CheckPages, song: C
       option("all", "Every measure", all, all.measures > 0 && !only), option("doubtful", "Only the doubtful places", few, !all.measures && !only),
       h("div", { class: "choice" }, some, h("span", {}, h("strong", {}, "Only these measures"), which, cost)),
       h("label", { class: "field", for: "claude-hint" }, "A hint or a request for Claude (optional)", hint),
-      h("p", { class: "hint", id: "claude-hint-about" }, "Say what looks or sounds wrong, and where. Claude looks there closely and tells you what it found and changed. It still goes by what is printed. If the song has been sung, Claude also gets the words of these tracks."),
+      h("p", { class: "hint", id: "claude-hint-about" }, about && h("strong", {}, `${about} `), "Say what looks or sounds wrong, and where. Claude looks there closely and tells you what it found and changed. It still goes by what is printed. If the song has been sung, Claude also gets the words of these tracks."),
       h("label", { class: "field", for: "claude-limit" }, "Stop near this many dollars", limit),
       h("label", { class: "field", for: "claude-key" }, "Your Claude API key", key),
       h("p", { class: "hint" }, "The key is kept in this browser only, never in your saved songs. The costs are estimates, and they go to your own Claude account."),

@@ -36,9 +36,9 @@ function toneLevel(degree: string, quality: string): number {
   return degree === "5" ? LEVELS.fifth : LEVELS.soft;
 }
 
-/** One level per singer, in the same order. The loudest is 0. The melody is taken to be in the lead. */
-export function balance(sung: Sung[], quality: string): number[] {
-  const melody = sung.find((s) => s.voice === "lead");
+/** One level per singer, in the same order. The loudest is 0. `singer` is the voice that has the melody. */
+export function balance(sung: Sung[], quality: string, singer = "lead"): number[] {
+  const melody = sung.find((s) => s.voice === singer);
   const harmony = sung.filter((s) => s !== melody);
   const lowest = harmony.length ? Math.min(...harmony.map((s) => s.midi)) : 0;
   const raw = new Map(harmony.map((s) => [s, toneLevel(s.degree, quality)
@@ -52,8 +52,8 @@ export function balance(sung: Sung[], quality: string): number[] {
 const list = (items: string[]): string => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")}${items.length > 2 ? "," : ""} and ${items.at(-1)}`);
 
 /** Why, in a sentence or two that can be read aloud. */
-export function explainBalance(sung: Sung[], quality: string): string {
-  const melody = sung.find((s) => s.voice === "lead");
+export function explainBalance(sung: Sung[], quality: string, singer = "lead"): string {
+  const melody = sung.find((s) => s.voice === singer);
   const harmony = sung.filter((s) => s !== melody);
   if (!harmony.length) return `The ${list(sung.map((s) => s.voice))} sings alone.`;
   const part = (s: Sung): string => (s.degree === "non-chord" ? `the ${s.voice}'s note` : `the ${s.voice}'s ${degreeName(s.degree)}`);
@@ -61,10 +61,10 @@ export function explainBalance(sung: Sung[], quality: string): string {
   if (quality === "none" || EVEN.includes(quality)) {
     const high = harmony.filter(above);
     const even = quality === "none" ? "Balance the notes evenly" : "The notes of this chord weigh the same, so balance them evenly";
-    return `${even}${melody ? ", with the lead's melody clear" : ""}.${high.length ? ` Sing ${list(high.map(part))} more lightly, above the melody.` : ""}`;
+    return `${even}${melody ? `, with the ${singer}'s melody clear` : ""}.${high.length ? ` Sing ${list(high.map(part))} more lightly, above the melody.` : ""}`;
   }
   const firm = harmony.filter((s) => !above(s) && toneLevel(s.degree, quality) > LEVELS.soft);
   const light = harmony.filter((s) => !firm.includes(s));
-  const lead = [melody ? "the lead's melody clear" : "", firm.length ? `${list(firm.map(part))} firm` : ""].filter(Boolean).join(", and ");
+  const lead = [melody ? `the ${singer}'s melody clear` : "", firm.length ? `${list(firm.map(part))} firm` : ""].filter(Boolean).join(", and ");
   return [lead && `Keep ${lead}.`, light.length && `Sing ${list(light.map(part))} more lightly.`].filter(Boolean).join(" ");
 }

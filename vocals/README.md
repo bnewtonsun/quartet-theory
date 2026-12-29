@@ -55,9 +55,10 @@ Scripts can't choose a voice, save the project or export, so those steps are don
 
 ## What it decides
 
-- **Pitch:** a steady line for each note, tuned to pure intervals above the chord's root, with no vibrato. Each singer drifts around it in their own way, by about 6 cents (`VARIATION` in `barbershop-sing.lua`), because perfectly still pitches sound synthetic. Chords the analyzer is less than 50% sure of are not tuned. With `NATURAL = true` each voice keeps its own movements instead, and the script moves the middle of each note onto the chord. That needs the voices first: in a new project, run it, choose the voices, and run it again.
-- **Tone:** each singer gets a slightly different gender, tension and breathiness (`TONE` in `barbershop-sing.lua`), so that two parts sung by one voice blend like two people.
-- **Vowels** start on the beat. Consonants before a vowel take 0.04 to 0.12 seconds each, and those after it end just as the next word begins. p, t, k, b, d and g get 0.04, because the voice is silent while they are held. p, t and k before a vowel get 0.07 for their puff of air.
+- **Pitch:** a steady line for each note, in just tuning, with no vibrato: roots stay on the piano's pitch, the others make pure intervals with them, and the melody only lowers a major third. The key note moves by at most 14 cents (`HOME` in `build_song.py`) and a repeated pitch by at most 20 (`AGAIN`). A held note moves to its new tuning when the chord changes. Each singer drifts around it in their own way, by about 6 cents (`VARIATION` in `barbershop-sing.lua`), because perfectly still pitches sound synthetic when one voice sings two parts. A singer whose voice sings no other part gets no line in the project that the app writes, except on a printed slide: a still line sounds robotic. The voice moves by itself, and just tuning is set on the note itself, with the pitch deviation lane for a held note that moves. The script can't see the voices, so it always draws lines. Chords the analyzer is less than 50% sure of are not tuned. With `NATURAL = true` each voice keeps its own movements instead, and the script moves the middle of each note onto the chord. That needs the voices first: in a new project, run it, choose the voices, and run it again.
+- **Tone:** each singer gets a slightly different gender, tension and breathiness (`TONE` in `barbershop-sing.lua`), so that two parts sung by one voice blend like two people. A voice that sings one part keeps its own tone.
+- **Expression** is Rigid on every note. **Vocal modes** that suit a voice are in `MODES` in `write_project.py`, only for the voices that were tried by ear.
+- **Vowels** start on the beat. Consonants before a vowel take 0.04 to 0.12 seconds each, and those after it end just as the next word begins. p, t, k, b, d and g get 0.04, because the voice is silent while they are held. p, t and k before a vowel get 0.07 for their puff of air. All six open after a quarter of that time (`BURST`), so the silence before them is short.
 - **Slides:** with natural movement, where a voice takes more than 0.06 seconds to reach a note, or leaves it early, a short pitch line holds it. The rest of the note stays natural.
 - **Printed marks** for the order, the tempo and the loudness are followed as `contract/README.md` says. A staccato note stops early, for all singers who end a syllable there. A printed slide takes the last 0.45 seconds of the note, or half of a short one.
 - **Diphthongs** are written as two vowels, and the second starts 0.15 seconds before the end of the vowel. The "ee" in words like "shine" gets only 0.05 seconds.
@@ -70,7 +71,7 @@ Any of this can be changed for a word, a note or a singer in `vocals/settings.js
 
 ## The 17 mixes
 
-Each voice is compressed and made equally loud first. Where several voices sound together, the overtones of each get their own fixed phase shift, because voices that are tuned and timed exactly alike add up to a synthetic sound. It changes no pitch, and `SPREAD = 0` turns it off. `add_tracks.py` does the same. The numbers are at the top of `learning_tracks.py`.
+Each voice is compressed and made equally loud first. Where several voices sound together, the overtones of each get their own fixed phase shift, because voices that are tuned and timed exactly alike add up to a synthetic sound. It changes no pitch, and `SPREAD = 0` turns it off. `add_tracks.py` does the same, and the app has it leave out singers whose voice sings no other part. The numbers are at the top of `learning_tracks.py`.
 
 | Track | Mix |
 | --- | --- |

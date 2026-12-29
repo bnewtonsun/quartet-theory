@@ -20,17 +20,25 @@ print(json.dumps(dict(page=1, pageCount=2)), flush=True)
 if b"slow" in text: time.sleep(60)
 for f in ("score.musicxml", "reading.json"): shutil.copy(pathlib.Path(sample) / f, folder)
 """
+BOOK_STAND_IN = """
+import json, pathlib, shutil, sys, time
+print(json.dumps(dict(pageCount=12, search=dict(step="contents", done=.4, at=1, of=2, scanned=True))), flush=True)
+if b"slow" in pathlib.Path(sys.argv[-2]).read_bytes(): time.sleep(60)
+shutil.copy(sys.argv[1], pathlib.Path(sys.argv[-1]) / "songs.json")
+"""
 
 
 @pytest.fixture
 def running(tmp_path):
     (tmp_path / "read.py").write_text(STAND_IN)
+    (tmp_path / "songbook.py").write_text(BOOK_STAND_IN)
     pages = tmp_path / "pages"
     (pages / "assets").mkdir(parents=True)
     (pages / "index.html").write_text("<p>the app")
     (pages / "app.js").write_text("1")
     (tmp_path / "secret.txt").write_text("secret")
-    server = service.serve(tmp_path / "jobs", pages, 0, command=(sys.executable, str(tmp_path / "read.py"), str(HERE.parent / "contract/sample")))
+    server = service.serve(tmp_path / "jobs", pages, 0, command=(sys.executable, str(tmp_path / "read.py"), str(HERE.parent / "contract/sample")),
+                           book_command=(sys.executable, str(tmp_path / "songbook.py"), str(HERE.parent / "contract/sample-songs.json")))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     yield server
     server.shutdown()
@@ -83,6 +91,22 @@ def test_the_app_itself_is_served_and_nothing_beside_it(running):
 def test_a_file_that_is_too_large_is_refused_with_a_reason(running):
     status, body, _ = ask(running, "POST", "/api/reader/jobs", b"%PDF" + bytes(51 * 10**6), **{"Content-Type": "application/pdf"})
     assert (status, json.loads(body)["problem"]["code"]) == (413, "too-large")
+
+
+def test_a_book_may_be_larger_and_has_to_be_a_pdf(running):
+    job = json.loads(ask(running, "POST", "/api/reader/jobs?find=songs", b"%PDF" + bytes(51 * 10**6), **{"Content-Type": "application/pdf"})[1])
+    assert until(running, job, "done") and running.reader.pace is None  # looking for songs says nothing about how long a page takes to read
+    assert ask(running, "GET", f"/api/reader/jobs/{job['id']}/reading.json")[0] == 404
+    assert ask(running, "POST", "/api/reader/jobs?find=songs", b"\x89PNG", **{"Content-Type": "image/png"})[0] == 415
+
+
+def test_a_search_says_what_it_is_doing_until_it_ends(running):
+    find = lambda body: json.loads(ask(running, "POST", "/api/reader/jobs?find=songs", b"%PDF " + body, **{"Content-Type": "application/pdf"})[1])
+    job = find(b"slow")
+    now = until(running, job, "reading")
+    assert now["search"] == dict(step="contents", done=.4, at=1, of=2, scanned=True) and "page" not in now and now["contractVersion"] == "0.26"
+    ask(running, "DELETE", f"/api/reader/jobs/{job['id']}")
+    assert "search" not in until(running, find(b"quick"), "done")
 
 
 @pytest.mark.parametrize("body, code", [(b"crash", "internal"), (b"locked", "locked")])

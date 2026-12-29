@@ -11,6 +11,8 @@ import { isKnown, signsText } from "./signs.ts";
 
 /** The open song as it is now. */
 export interface OpenSong {
+  /** Set when the person has transposed the song in the app. */
+  transposed?: { how: string; from: string };
   /** Stays the same while the song is open, whatever is changed in it. */
   code: string;
   title: string;
@@ -122,6 +124,7 @@ export function aboutSong(s: OpenSong): string {
   return [`Title: ${quoted(s.title)}`, `Song code: ${s.code}`, credit.length && `Printed around the music: ${credit.join("; ")}`,
     `Singers: ${s.voices.map((v) => v.name).join(", ")}`, `Measures: ${score.measures[0]?.number} to ${score.measures.at(-1)?.number}`, `Order of singing: measures ${orderInWords(score)}`,
     `Keys: ${keys.join(", ") || "none found"}`,
+    s.transposed && `The person transposed this song ${s.transposed.how} in the app. All notes and chords here are in the new key. The original page stays in ${s.transposed.from}, so the same notes have other names there.`,
     by ? `Selected in the app: measure ${score.measures.find((m) => m.id === by.chord.measureId)?.number}, beat ${beatOfChord(s, by.chord)}, chord ${by.chord.name}${by.noteId ? `, note ${by.noteId}` : ""}` : "Selected in the app: nothing",
     `Doubtful places that wait for an answer: ${notes}${asked ? `, and ${asked} suggested by an earlier check` : ""}`,
     s.version && `This is a rewritten version, "${s.version.name}", made from ${quoted(s.version.madeFrom.title)}. ${s.version.changes.map((c) => c.reason).join(" ")}${s.version.madeFrom.doubtful ? ` ${s.version.madeFrom.doubtful} doubtful places of the original were open when it was made.` : ""}`,

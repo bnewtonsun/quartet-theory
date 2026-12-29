@@ -9,12 +9,14 @@ local NATURAL = false -- false: a steady line for each note, with a small drift.
 local VARIATION = 6 -- for steady lines: cents that a singer drifts around the tuned pitch, as a standard deviation. 0 makes the pitch perfectly still
 local LOOK = 0.05 -- seconds between the points of a drifting pitch line
 local GLIDE, GLIDE_SHARE = 0.45, 0.5 -- seconds before the end where a printed slide to the next pitch begins, and the most of a short note it may take
+local EARLY, LATE = 0.04, 0.08 -- seconds before and after a change of chord in which a held note moves to its new tuning
 local SLIDE, OFF = 6, 20 -- hundredths of a second in which a voice may slide to a note, and how many cents still count as sliding
 local CLOSE, ROUNDS, PATIENCE = 3, 4, 90 -- cents a note may be off, how often to correct, and seconds to wait for Synthesizer V
 local NAMES = { T = "Tenor", L = "Lead", R = "Baritone", B = "Bass" }
 local PREFIX = "Barbershop"
-local VERSION = 8 -- goes up with every change, so that the app can tell whether Synthesizer V runs the newest script
+local VERSION = 10 -- goes up with every change, so that the app can tell whether Synthesizer V runs the newest script
 -- A slightly different tone for each singer, because the same voice often sings two parts. Chosen by ear.
+-- A script can't see which voice a track has. The app can, and leaves out tone and drift for a voice that sings one part only.
 local TONE = {
   Tenor = { gender = 0.12, tension = -0.10, breathiness = 0.10 },
   Lead = { gender = 0, tension = 0.10, breathiness = -0.05 },
@@ -22,6 +24,8 @@ local TONE = {
   Bass = { gender = -0.12, tension = 0.05, breathiness = 0 },
 }
 local LOUDER = { ["t r"] = { 0.3, 0.5 } } -- strength of the sounds at the start of a syllable, set by hand for "tree"
+local BURSTS = { p = 1, t = 1, k = 1, b = 1, d = 1, g = 1 } -- sounds that burst when the mouth opens
+local BURST = 0.25 -- how soon it opens, as a share of the sound. Set by hand for "got"
 local problems = {}
 
 function getClientInfo()
@@ -115,7 +119,7 @@ local function readSong()
   local code = 7
   for i = 1, #text do code = (code * 31 + text:byte(i)) % 10007 end
   song.code = code
-  if not ({ ["0.7"] = 1, ["0.8"] = 1, ["0.12"] = 1 })[song.contractVersion] then error("This script does not know song files of version " .. tostring(song.contractVersion) .. ".", 0) end
+  if not ({ ["0.7"] = 1, ["0.8"] = 1, ["0.12"] = 1, ["0.31"] = 1 })[song.contractVersion] then error("This script does not know song files of version " .. tostring(song.contractVersion) .. ".", 0) end
   return song
 end
 
@@ -237,6 +241,17 @@ local function drifter(name)
   end
 end
 
+-- How many cents a held note has moved from the tuning it began with, at this second
+local function bent(axis, n, now)
+  local cents, moved = n.cents, 0
+  for _, b in ipairs(n.bends or {}) do
+    local at = axis:getSecondsFromBlick(blicks(b.at) + COUNT_IN * QUARTER)
+    moved = moved + (b.cents - cents) * math.max(0, math.min(1, (now - at + EARLY) / (EARLY + LATE)))
+    cents = b.cents
+  end
+  return moved
+end
+
 local function addNote(group, axis, n, drift, natural)
   local start = blicks(n.at) + COUNT_IN * QUARTER
   local length = blicks(n.duration)
@@ -248,13 +263,15 @@ local function addNote(group, axis, n, drift, natural)
   note:setTimeRange(start, length)
   note:setPitch(pitch)
   note:setLyrics(lyric(n))
+  try("the rigid expression", function() note:setAttributes({ expValueX = -1, expValueY = -1 }) end)
   if n.phonemes then
     local symbols, timing, timed = {}, {}, false
     local louder = #n.phonemes > 2 and LOUDER[n.phonemes[1].symbol .. " " .. n.phonemes[2].symbol] or {}
     for i, p in ipairs(n.phonemes) do
       symbols[i] = p.symbol
       timing[i] = { leftOffset = p.start, strength = louder[i] or 0 } -- without a start, Synthesizer V times the sound itself
-      timed = timed or p.start ~= nil or louder[i] ~= nil
+      if BURSTS[p.symbol] then timing[i].position, timing[i].activity = BURST, 1 end
+      timed = timed or p.start ~= nil or louder[i] ~= nil or BURSTS[p.symbol] ~= nil
     end
     try("the sounds of the words", function() note:setPhonemes(table.concat(symbols, " ")) end)
     if timed then try("the timing of the sounds", function() note:setAttributes({ phonemes = timing }) end) end
@@ -276,13 +293,13 @@ local function addNote(group, axis, n, drift, natural)
     local seconds = function(at) return axis:getSecondsFromBlick(start + length // 2 + at) end
     local stop = seconds(half)
     local glide, way = math.min(GLIDE, GLIDE_SHARE * (stop - seconds(-half))), n.slideTo and pitchNumber(n.slideTo) - pitch or 0
-    if VARIATION > 0 or way ~= 0 then
+    if VARIATION > 0 or way ~= 0 or n.bends then
       steps = math.max(1, math.ceil((axis:getSecondsFromBlick(start + length) - axis:getSecondsFromBlick(start)) / LOOK))
     end
     for i = 0, steps do
       local at = -half + 2 * half * i // steps
       local cents = VARIATION > 0 and VARIATION * drift(seconds(at)) or 0
-      points[i + 1] = { at, cents / 100 + way * math.max(0, 1 - (stop - seconds(at)) / glide) }
+      points[i + 1] = { at, cents / 100 + bent(axis, n, seconds(at)) / 100 + way * math.max(0, 1 - (stop - seconds(at)) / glide) }
     end
     line:setPoints(points)
     group:addPitchControl(line)

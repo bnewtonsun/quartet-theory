@@ -108,3 +108,11 @@ def test_the_tones_of_the_contract_begin_where_it_says():
         about = tracks["parts"][part["voice"]]
         sound = np.frombuffer(ffmpeg("-i", folder / about["file"], "-ac", 1, "-ar", 11025, "-f", "f32le", "-"), np.float32)
         assert find_start(sound, part["notes"], clock(song["tempo"]), about["songStart"]) == (about["songStart"], None)
+
+
+def test_a_voice_of_its_own_is_not_spread(made, monkeypatch, tmp_path, export):
+    import add_tracks
+    widths = {}
+    monkeypatch.setattr(add_tracks, "spread", lambda sound, part, width=None: widths.setdefault(part, width) and sound or sound)
+    add(EXAMPLE, export, made[0], tmp_path / "sung.barbershop", {"R", "B"})
+    assert widths == dict(Tenor=0, Lead=0, Baritone=None, Bass=None)
