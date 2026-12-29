@@ -46,7 +46,12 @@ async function theApp(browser, minutes) {
   let last = "";
   for (const until = Date.now() + minutes * 60000; Date.now() < until; await pause(500)) {
     const page = browser.contexts()[0].pages()[0];
-    if (page?.url().startsWith("http://127.0.0.1:")) { page.setDefaultTimeout(15000); return page; }
+    if (page?.url().startsWith("http://127.0.0.1:")) {
+      page.setDefaultTimeout(15000);
+      // On a Mac, screenY is the top of the window with its title bar. Everything here needs the top of the page.
+      if (mac) await page.evaluate(() => { if (window.aimed) return; window.aimed = true; const top = Object.getOwnPropertyDescriptor(window, "screenY").get; Object.defineProperty(window, "screenY", { configurable: true, get: () => top.call(window) + outerHeight - innerHeight }); });
+      return page;
+    }
     const words = await page?.locator("#words").textContent({ timeout: 1000 }).catch(() => null);
     if (words && words !== last) { step(`it says: ${words}`); last = words; }
     if (await page?.locator("#again").isVisible().catch(() => false)) throw new Error(`Starting failed: ${await page.locator("main").innerText()}`);
