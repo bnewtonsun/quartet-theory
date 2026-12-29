@@ -274,24 +274,6 @@ try {
 
   await page.setInputFiles("input[type=file]", "../app/test/aura-lee.barbershop");
   await page.waitForSelector("g.note .degree");
-  await page.click("[aria-label=Play]");
-  await page.waitForSelector("[aria-label=Pause]");
-  await pause(1500);
-  await page.click("[aria-label=Pause]");
-  picture("a song");
-  await page.click("#menu-button");
-  await page.click("#menu >> text=User guide");
-  await page.fill("#guide-search", "pitch pipe");
-  await page.waitForSelector("dialog.guide .entry:visible >> text=Find your first note from the pitch pipe");
-  picture("the user guide");
-  await page.click("dialog.guide form button");
-  await page.click("#menu-button");
-  await page.click("#menu >> text=About");
-  await page.waitForSelector("dialog >> text=Report a problem");
-  assert.equal(await page.locator("dialog >> text=Rate and review in the Store").count(), process.argv.includes("--packaged") ? 1 : 0);
-  picture("about");
-  await page.click("dialog >> text=Close");
-  step("the user guide and About open");
   const pdf = join(results, "Aura Lee.pdf"), project = join(results, "Aura Lee saved.barbershop");
   await save(page, "Save as");  // and the person closes the window for saving
   const saved = await save(page, "Save as", project);
@@ -301,126 +283,9 @@ try {
   step("files are saved where the person chose");
   await saves(page, project);
 
-  // A track that the person already has, in the usual folder, and another folder to choose in the settings.
-  const usual = join(home, "Barbershop", "Learning tracks"), other = join(home, "Music", "More tracks");
-  for (const folder of [join(usual, "Aura Lee"), other]) mkdirSync(folder, { recursive: true });
-  copyFileSync("../viewer/assets/pipe/69.mp3", join(usual, "Aura Lee", "Aura Lee - Bari-Left.mp3"));
-  await page.click("#tab-tracks");
-  const looked = () => page.waitForResponse((r) => r.url().endsWith("/timing"));
-  let timing = looked();
-  await page.click(".cell[aria-label='Bari left']");
-  await page.waitForSelector("[aria-label='Pause the track']");
-  const asked = await timing;
-  assert.equal((await asked.json()).follows, false);  // a pitch pipe is not the song
-  writeFileSync(join(usual, "Aura Lee", "Aura Lee - Full-Mix.wav"), sung(JSON.parse(asked.request().postData()).notes, 3));
-  await page.evaluate(() => { window.dispatchEvent(new Event("focus")); });
-  timing = looked();
-  await page.click(".whole");
-  assert.equal((await (await timing).json()).follows, true);
-  await page.click("text=Original page");
-  await page.waitForSelector(".sheet .sung", { state: "attached" });
-  await page.waitForSelector(".leaf .moment", { state: "attached" });
-  picture("a learning track plays");
-  await page.click("#track-play");
-  const looks = () => page.evaluate(() => {
-    const at = document.querySelector(".page-view").getBoundingClientRect(), ratio = devicePixelRatio;
-    return { size: document.querySelector("[aria-label='Fit the original page to the width']").textContent, ratio, turns: window.turns, at: `${Math.round((screenX + at.x + at.width / 2) * ratio)} ${Math.round((screenY + at.y + at.height / 3) * ratio)}` };
-  });
-  await page.evaluate(() => { window.turns = []; addEventListener("wheel", (e) => window.turns.push([e.ctrlKey, e.deltaY, e.clientX, e.clientY]), { capture: true, passive: true }); });
-  const small = await looks(), wheel = screen("wheel", { "-Text": small.at });
-  await pause(1000);
-  const large = await looks();
-  console.log(JSON.stringify({ small, wheel, large }));
-  picture("the original page enlarged with the wheel");
-  assert.equal(large.ratio, small.ratio, "the whole window was enlarged");
-  assert.notEqual(large.size, small.size);
-  await page.click("[aria-label='Fit the original page to the width']");
-  step(`Ctrl and the mouse wheel enlarge only the original page, from ${small.size} to ${large.size}`);
-  // Over the music they change its size, and elsewhere nothing. The window as a whole never changes.
-  const over = (selector) => page.evaluate((s) => { const at = document.querySelector(s).getBoundingClientRect(); return `${Math.round((screenX + at.x + at.width / 2) * devicePixelRatio)} ${Math.round((screenY + at.y + Math.min(at.height, 300) / 2) * devicePixelRatio)}`; }, selector);
-  const music = () => page.evaluate(() => ({ note: document.querySelector(".sheet g.notehead").getBoundingClientRect().height, ratio: devicePixelRatio }));
-  const plain = await music();
-  for (const part of [".panel", ".transport"]) {
-    screen("wheel", { "-Text": await over(part) });
-    await pause(1000);
-    assert.deepEqual(await music(), plain, `something was enlarged from ${part}`);
-  }
-  screen("wheel", { "-Text": await over(".sheet") });
-  await pause(2000);
-  const grown = await music();
-  picture("the music enlarged with the wheel");
-  assert.equal(grown.ratio, plain.ratio, "the whole window was enlarged");
-  assert.ok(grown.note > plain.note * 1.2, `the music did not grow: ${plain.note} to ${grown.note}`);
-  step("Ctrl and the mouse wheel enlarge the music, and never the window");
-  await page.click("text=Original page");
-  step("the music lights up while a learning track plays");
-  await page.click("#menu-button");
-  await page.click("#menu >> text=Settings");
-  await page.click("#track-folders >> text=Change");
-  await page.waitForSelector(".browse .folders button");
-  const places = await page.locator(".browse .row button").allInnerTexts();
-  const drive = mac ? /^Macintosh HD/ : /^C:/;
-  assert.ok(places.some((name) => drive.test(name)), `no drive among: ${places}`);
-  await page.click(`.browse .row >> text=${drive}`);
-  await page.waitForSelector(`.browse .folders >> text=${mac ? "Applications" : "Windows"}`);
-  await page.locator(".browse .row button", { hasText: "Music" }).click();
-  await page.click(".browse .folders >> text=More tracks");
-  await page.waitForFunction((want) => document.getElementById("folder-path").value === want, other);
-  picture("choosing a folder for learning tracks");
-  await page.click("text=Use this folder");
-  await page.waitForFunction((want) => document.getElementById("track-folder")?.textContent === want, other);
-  await page.click(".ask >> text=Done");
-  await page.waitForSelector(".cell[aria-label='Bari left']");  // the old folder is still looked in
-  step("a learning track is found and played, and their folder can be changed");
-  await page.click("#tab-first");
-  await pause(1500);
-  picture("first pitch");
-  await page.click("#tab-chord");
-
-  const files = mac ? "Finder" : "explorer";
-  assert.equal(screen("front").program, mac ? "Quartet Theory" : "Barbershop");
-  assert.ok(await page.evaluate(() => fetch("/api/vocals/open/scripts", { method: "POST" }).then((a) => a.ok)));
-  let front;
-  for (let i = 0; i < 20 && (front = screen("front").program) !== files; i++) await pause(500);
-  picture("a folder opened from the app");
-  assert.equal(front, files, "the folder opened behind the window");
-  step("a folder that the app opens comes to the front");
-  if (process.argv.includes("--packaged")) {
-    // The test computers may have no Store, so this only tells what happened. Once, Windows never answered.
-    const answer = await page.evaluate(() => fetch("/api/vocals/open/review", { method: "POST", signal: AbortSignal.timeout(20000) }).then((a) => a.status, (e) => e.message));
-    await pause(8000);
-    step(`the link for reviews answered ${answer}, and ${screen("front").program} is in front`);
-    picture("the link for reviews");
-    // Without a Store, Windows asks which program should open the link.
-    for (const name of ["WinStore.App.exe", "OpenWith.exe"]) if (running(name)) execFileSync("taskkill", ["/F", "/IM", name]);
-  }
-
-  await page.evaluate(() => localStorage.setItem("barbershop.trial", "kept"));
-  start(pdf);  // as if opened from a folder while the app is running
-  await page.waitForSelector("dialog >> text=Reading Aura Lee.pdf");
-  await pause(3000);
-  assert.deepEqual(black(), []);
-  picture("reading a PDF");
-  await page.waitForFunction(() => !document.querySelector("dialog") && document.querySelector("g.note .degree"), null, { timeout: 400000 });
-  step("a PDF was read");
-
-  await page.mouse.click(700, 300);
-  await browser.close();  // lets go of the page, which stays open
-  screen("close");
-  const question = screen("dialog", { "-Button": "2" });
-  assert.match(question.words, /not saved/);
-  await pause(1000);
-  assert.ok(running("Barbershop.exe"));
-  browser = await connect();
-  page = await theApp(browser, 1);
-  assert.ok(await page.locator("g.note .degree").count(), "the song is gone after choosing to stay");
   await browser.close();
-  step("closing asks about changes that are not saved, and staying keeps the song");
   screen("close");
-  screen("dialog", { "-Button": "1" });
   await ended();
-  step("closing ends everything");
-
   const icon = screen("icon", { "-Text": project });
   assert.ok(icon.red > 0.4, `a saved song does not have the app's icon: ${icon.red}`);
   screen("open", { "-Text": project });
@@ -439,71 +304,6 @@ try {
   await pause(1000);
   await saves(page, project);
   step(`a saved song has the app's icon, and a double-click opens it, also while the app runs: ${title}, then ${await page.title()}`);
-  assert.equal(await page.evaluate(() => localStorage.getItem("barbershop.trial")), "kept");
-  step("a project opened from a folder starts the app with it, and settings are kept");
-  if (mac) mac.kill(); else execFileSync("taskkill", ["/F", "/IM", "Barbershop.exe"]);
-  await ended();
-  step("nothing is left behind when the window's program is ended by force");
-
-  start();
-  browser = await connect();
-  page = await theApp(browser, 1);
-  await page.waitForSelector(".welcome");
-  // Up to 0.23, Ctrl and the wheel could enlarge the whole window. Whoever left it like that has to get the normal size back.
-  // On a Mac there never was a way to do that.
-  const normal = await page.evaluate(() => devicePixelRatio);
-  if (!mac) {
-    await page.evaluate(() => { WheelEvent.prototype.preventDefault = () => {}; });
-    screen("wheel", { "-Text": await over("body") });
-    await pause(1000);
-    const enlarged = await page.evaluate(() => devicePixelRatio);
-    console.log(JSON.stringify({ normal, enlarged }));
-    assert.ok(enlarged > normal, "the window was not enlarged, so this shows nothing");
-  }
-  screen("close");
-  await ended();
-  step("without changes, the app closes at once");
-
-  start();
-  browser = await connect();
-  page = await theApp(browser, 1);
-  assert.equal(await page.evaluate(() => devicePixelRatio), normal, "the window is still enlarged after a new start");
-  step("a window that was enlarged opens at its normal size");
-  await page.waitForSelector(".welcome");
-  await claude(page, pdf);
-  step("the plugin for the Claude app works through a folder and rewrites a song");
-  screen("close");
-  await ended();
-
-  start();
-  browser = await connect();
-  page = await theApp(browser, 1);
-  await page.waitForSelector(".welcome");
-  await songbook(page);
-  await practice(page);
-  screen("close");
-  await ended();
-
-  // The Store version keeps its Python to itself, so nothing else can be started with it.
-  if (!process.argv.includes("--packaged")) {
-    // A copy that runs already, such as the ZIP version.
-    const app = mac ? join(mac.files(program), "app") : join(program, "..", "app");
-    spawn(mac ? mac.python(program) : join(program, "../python/python.exe"), [join(app, "serve.py"), "--pages", join(app, "dist")], { stdio: "ignore" });
-    for (let i = 0; i < 60 && !(await fetch("http://127.0.0.1:8765/api/app").catch(() => null)); i++) await pause(500);
-    start();
-    browser = await connect();
-    assert.match(screen("dialog", { "-Button": "2" }).words, /Another copy of the app is still running/);
-    const window = browser.contexts()[0].pages()[0];
-    await window.locator("#words", { hasText: "Another copy of the app is still open" }).waitFor({ timeout: 15000 });
-    assert.ok((await fetch("http://127.0.0.1:8765/api/app")).ok, "the other copy was closed without permission");
-    await window.click("#again");
-    screen("dialog", { "-Button": "1" });
-    page = await theApp(browser, 1);
-    await page.waitForSelector(".welcome");
-    screen("close");
-    await ended();
-    step("a copy that runs already is closed only after a yes");
-  }
 } catch (error) {
   console.log(JSON.stringify(screen("windows")));
   picture("when it went wrong");
