@@ -42,7 +42,7 @@ python reader/service.py --pages app/dist --open
 
 For a Windows PC, `python reader/windows/package.py app/dist <folder>` packs the whole app into one ZIP, named after its version (see "Versions" in the [main README](../README.md)). A newer version adds only the libraries that are new. The person extracts it and double-clicks `Start Barbershop.bat`. The first start installs Python, the libraries and the models in `%LOCALAPPDATA%\BarbershopReader\tools` (about 1 GB), without administrator rights.
 
-A page takes about 36 seconds and 2 GB of memory on a 4-core 2.1 GHz server without a graphics card, or about 105 seconds of processor time.
+A page takes about 27 seconds and the reader 2.2 GB of memory on a 4-core server without a graphics card.
 
 ## Measuring
 

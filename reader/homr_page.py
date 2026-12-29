@@ -63,7 +63,7 @@ record_scores()
 
 # The rest up to CONFIG only saves time. homr gives the same result without it.
 
-WORKERS = max(2, min(8, os.cpu_count() or 4))  # each needs some memory of its own
+WORKERS = max(2, min(4, os.cpu_count() or 4))  # with 4 the reader needs about 2.2 GB, and 0.3 GB more for each one more
 pool = ThreadPoolExecutor(WORKERS)
 
 
@@ -75,6 +75,7 @@ class OneThreadEach:
     def InferenceSession(self, path, **kwargs):
         options = onnxruntime.SessionOptions()
         options.intra_op_num_threads = 1
+        options.enable_cpu_mem_arena = False  # it would keep 0.9 GB more, and saves no time
         return onnxruntime.InferenceSession(path, options, **kwargs)
 
 

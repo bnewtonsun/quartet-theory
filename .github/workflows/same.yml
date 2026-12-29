@@ -1,4 +1,4 @@
-# Temporary: compares the faster reader with the one on main, on real Windows PCs.
+# Temporary, second run: compares the faster reader with the one on main, on real Windows PCs.
 name: Same reading
 on:
   push:
