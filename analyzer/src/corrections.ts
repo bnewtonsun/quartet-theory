@@ -85,6 +85,16 @@ function ticks(quarters: string, ticksPerQuarter: number): number {
   return (top * ticksPerQuarter) / bottom;
 }
 
+export const holds = (edit: Edit): boolean => (edit.status ?? "applied") === "applied";
+
+/** Where an edit of a place begins and ends, in ticks from the start of the piece. */
+export function placeOf(edit: Edit, score: Score): { measure: number; start: number; stop: number } {
+  const measure = score.measures.findIndex((m) => m.id === edit.at!.measureId);
+  if (measure < 0) throw new CorrectionError(edit.id, edit.field === "melody" ? "The score no longer has a measure in which somebody was given the melody." : `The score has no measure "${edit.at!.measureId}" for the name "${edit.after}".`);
+  const start = score.measures[measure].start + ticks(edit.at!.offset, score.ticksPerQuarter);
+  return { measure, start, stop: start + ticks(edit.duration ?? "0", score.ticksPerQuarter) };
+}
+
 /** The named chord for each slice, and the named keys in order. Where two edits cover one moment, the later one holds. */
 export function readCorrections(edits: Edit[], score: Score, slices: Slice[]): { chords: (NamedChord | undefined)[]; keys: NamedKey[] } {
   // Places in thirds or fifths of a beat may fall between ticks, so compare with a little room.
@@ -92,11 +102,8 @@ export function readCorrections(edits: Edit[], score: Score, slices: Slice[]): {
   const held: { edit: Edit; at: number; stop: number; measure: number }[] = [];
   for (const edit of edits) {
     if ((edit.field !== "chord-name" && edit.field !== "key") || (edit.op !== "set" && edit.op !== "confirm")) continue;
-    if (!edit.at || (edit.status ?? "applied") !== "applied") continue;
-    const measure = score.measures.findIndex((m) => m.id === edit.at!.measureId);
-    if (measure < 0) throw new CorrectionError(edit.id, `The score has no measure "${edit.at.measureId}" for the name "${edit.after}".`);
-    const at = score.measures[measure].start + ticks(edit.at.offset, score.ticksPerQuarter);
-    const stop = at + ticks(edit.duration ?? "0", score.ticksPerQuarter);
+    if (!edit.at || !holds(edit)) continue;
+    const { measure, start: at, stop } = placeOf(edit, score);
     const overlaps = held.filter((h) => h.edit.field === edit.field && (Math.abs(h.at - at) < near || (h.at < stop - near && at < h.stop - near)));
     if (edit.by?.kind === "ai" && overlaps.some((h) => h.edit.by?.kind !== "ai")) continue;
     held.push({ edit, at, stop, measure });

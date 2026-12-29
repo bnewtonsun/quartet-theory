@@ -31,6 +31,9 @@ export class Pages {
 
   get count(): number { return this.pdf.numPages; }
 
+  /** Gives the memory back. Nothing can be drawn afterwards. */
+  close(): void { void this.pdf.loadingTask.destroy(); }
+
   page(number: number, width: number): Promise<HTMLCanvasElement> {
     const key = `${number}/${width}`;
     let found = this.drawn.get(key);

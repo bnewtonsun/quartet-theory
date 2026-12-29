@@ -1,0 +1,21 @@
+{
+  "contractVersion": "0.25",
+  "pageCount": 12,
+  "songs": [
+    {
+      "title": "Sample Song",
+      "first": 2,
+      "last": 4
+    },
+    {
+      "title": "Sample Tag",
+      "first": 5,
+      "last": 5
+    },
+    {
+      "title": "Another Sample Song",
+      "first": 6,
+      "last": 11
+    }
+  ]
+}

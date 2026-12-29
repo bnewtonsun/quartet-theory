@@ -2,11 +2,12 @@
 import { balance, explainBalance } from "./balance.ts";
 import { type Edit, readCorrections, spreadKeys } from "./corrections.ts";
 import { explain, explainNothing, whyOther } from "./explain.ts";
-import { findRole, spellRoot } from "./function.ts";
+import { findRole, spellRoot, writable } from "./function.ts";
 import { type Given, readHarmony } from "./harmony.ts";
+import { findMelody, type MelodyLine, type MelodyTurn } from "./melody.ts";
 import { findRegions, usualFifths } from "./keys.ts";
 import { BARBERSHOP_VOICES, quarters, readScore, type VoiceName } from "./musicxml.ts";
-import { fifthsName, midi, mod12, pitchName, respell } from "./pitch.ts";
+import { fifthsName, fifthsToPc, midi, mod12, parsePitch, pitchFifths, pitchName, respell } from "./pitch.ts";
 import { type Block, findProgressions } from "./progressions.ts";
 import { cutSlices, type NonChordKind } from "./slices.ts";
 import { findMismatches } from "./repeats.ts";
@@ -64,13 +65,15 @@ export interface ChordEntry {
 }
 
 export interface Analysis {
-  contractVersion: "0.6";
+  contractVersion: "0.29";
   scoreSha256: string;
   analyzer: { name: string; version: string };
   keys: KeyEntry[];
   chords: ChordEntry[];
   progressions: { id: string; kind: string; name: string; chordIds: string[]; confidence: number; explanation: string }[];
   suspectNotes: { noteId: string; reason: string; suggestedPitch?: string }[];
+  /** Who has the melody. Each turn holds until the next. */
+  melody?: MelodyTurn[];
 }
 
 const round = (x: number): number => Math.round(x * 100) / 100;
@@ -84,8 +87,11 @@ export type NoteReadings = Record<string, { confidence: { pitch: number } }>;
  * `edits` come from corrections.json. The chords and keys they name are used as given. Changes to notes must already be
  * in `xml`. Throws a CorrectionError when a name is not one the analyzer knows.
  * `read` is `notes` in reading.json. With it, only notes that the reader doubts are compared with a likelier chord.
+ * `roots` says how to spell the root of each chord, in order, for a song that was moved to another key: its names move with its
+ * notes. One that would need a double sharp or flat, or that names another sound, is left to the analyzer.
+ * `lines` is `melodyLines` in reading.json.
  */
-export async function analyze(xml: string, voices: VoiceName[] = BARBERSHOP_VOICES, edits: Edit[] = [], read: NoteReadings = {}): Promise<Analysis> {
+export async function analyze(xml: string, voices: VoiceName[] = BARBERSHOP_VOICES, edits: Edit[] = [], read: NoteReadings = {}, roots: (string | null)[] = [], lines: MelodyLine[] = []): Promise<Analysis> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(xml));
   const scoreSha256 = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
   const score = readScore(xml, voices);
@@ -110,6 +116,7 @@ export async function analyze(xml: string, voices: VoiceName[] = BARBERSHOP_VOIC
       .map((r, i) => ({ ...r, keyConfidence: heard[i].keyConfidence }));
     regions = findRegions(readings, slices, score, spread);
   }
+  const melody = findMelody(score, voices, lines, edits);
   const regionOf = slices.map((_, i) => regions.findIndex((r) => i <= r.last));
 
   /** The next chord with another root, or null at the end. */
@@ -127,6 +134,10 @@ export async function analyze(xml: string, voices: VoiceName[] = BARBERSHOP_VOIC
     fifths.fill(given?.label ? given.fifths : fifths[fullest], i, end + 1);
     i = end + 1;
   }
+  readings.forEach(({ label }, i) => {
+    const wanted = label && roots.length === slices.length && roots[i] ? pitchFifths(parsePitch(`${roots[i]}4`)) : null;
+    if (label && wanted !== null && fifthsToPc(wanted) === label.root && writable(wanted, label)) fifths[i] = wanted;
+  });
   named.forEach((n, i) => { if (n?.label) fifths[i] = n.fifths; });
   const nameOf = (label: Label, root: number): string => fifthsName(root) + label.quality.suffix;
 
@@ -146,12 +157,13 @@ export async function analyze(xml: string, voices: VoiceName[] = BARBERSHOP_VOIC
     });
     const sung = notes.map((m, k) => ({ voice: voiceName(m.voice), degree: m.degree, midi: midi(ordered[k].note.pitch) }));
     const quality = label?.quality.id ?? "none";
-    const levels = balance(sung, quality);
+    const singer = voiceName(melody.at(s.start) ?? "");
+    const levels = balance(sung, quality, singer);
     const members = notes.map((m, k): Member => ({ ...m, level: levels[k] }));
     const bass = members.find((m) => m.noteId === s.bass.note.id)!.spelled.slice(0, -1);
     const entry = {
       id: `c${i + 1}`, ...position(s.measure, s.start), duration: quarters(s.end - s.start, score.ticksPerQuarter),
-      bass, confidence: round(confidence), members, balance: explainBalance(sung, quality), keyIndex: regionOf[i],
+      bass, confidence: round(confidence), members, balance: explainBalance(sung, quality, singer), keyIndex: regionOf[i],
       ...(named[i] ? { fromCorrection: named[i].editId } : {}),
     };
     const others = alternatives.filter((a) => a.confidence >= 0.05).slice(0, 3).map((a) => ({
@@ -207,7 +219,7 @@ export async function analyze(xml: string, voices: VoiceName[] = BARBERSHOP_VOIC
   ];
 
   return {
-    contractVersion: "0.6", scoreSha256, analyzer: ANALYZER,
+    contractVersion: "0.29", scoreSha256, analyzer: ANALYZER,
     keys: regions.map((r) => ({
       ...(r.named ? position(r.named.measure, r.named.start) : position(slices[r.first].measure, slices[r.first].start)), tonic: fifthsName(r.fifths), mode: r.mode,
       confidence: round(r.confidence), matchesPrinted: r.matchesPrinted, fifthsFromC: r.fifths,
@@ -216,5 +228,6 @@ export async function analyze(xml: string, voices: VoiceName[] = BARBERSHOP_VOIC
     chords,
     progressions: findProgressions(blocks).map((p, i) => ({ id: `p${i + 1}`, ...p })),
     suspectNotes,
+    ...(melody.turns.length ? { melody: melody.turns } : {}),
   };
 }

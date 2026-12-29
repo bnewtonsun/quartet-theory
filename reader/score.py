@@ -99,6 +99,7 @@ class Score:
     bars: list
     texts: list = field(default_factory=list)
     issues: list = field(default_factory=list)  # (kind, [Note], message, Bar or None)
+    melody: list = field(default_factory=list)  # (Note, Note, [(page, x0, y0, x1, y1)]): a dashed line shows that the melody goes from the one to the other
 
 
 def finish(score):
@@ -313,4 +314,8 @@ def write(score, folder, file_name, kind, pages, reader, version):
         text=[dict(role=t.role, text=t.text, confidence=round(t.confidence, 3), page=t.page, **({"box": box(t.box)} if t.box else {})) for t in score.texts],
         notes=notes,
         issues=[dict(kind=k, noteIds=[n.id for n in ns if n.pitch], message=msg, **({"measureId": bar.id} if bar else {})) for k, ns, msg, bar in score.issues])
+    here = {id(n) for bar in score.bars for n in bar.notes}
+    piece = lambda page, *ends: {"page": page, "from": box(ends[:2]), "to": box(ends[2:])}
+    lines = [{"from": a.id, "to": b.id, "printed": [piece(*p) for p in pieces]} for a, b, pieces in score.melody if id(a) in here and id(b) in here]
+    if lines: report |= dict(contractVersion="0.30", melodyLines=lines)
     (folder / "reading.json").write_text(json.dumps(report, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")

@@ -324,17 +324,18 @@ export function carryDoubts(reading: Reading, was: Score, now: Score, settled: S
     return noteIds.length ? [{ ...i, noteIds, message: noteIds.every(same) ? i.message : "This note was doubtful in the song that this version was made from." }] : [];
   });
   const words = reading.text.some((t) => t.role === "title") ? reading.text.map((t) => (t.role === "title" ? { ...t, text: title } : t)) : [{ role: "title", text: title, confidence: 1 }, ...reading.text];
-  return { ...reading, scoreSha256, text: words.map(({ page: _, box: __, ...t }) => t), notes, issues };
+  const { melodyLines, ...others } = reading, lines = melodyLines?.filter((l) => here.has(l.from) && here.has(l.to)).map(({ from, to }) => ({ from, to })) ?? [];
+  return { ...others, ...(lines.length ? { melodyLines: lines } : {}), scoreSha256, text: words.map(({ page: _, box: __, ...t }) => t), notes, issues };
 }
 
-/** Names of chords and keys that a person gave and that the new version doesn't touch. All other corrections are in its score already. */
+/** Names of chords and keys that a person gave and that the new version doesn't touch, and who has the melody where its measures are still there. All other corrections are in its score already. */
 export function carryNames(edits: Edit[], was: Score, now: Score, touched: Set<string>): Edit[] {
   return edits.filter((e) => {
-    if (!isApplied(e) || e.field !== "chord-name" && e.field !== "key" || !e.at) return false;
+    if (!isApplied(e) || !["chord-name", "key", "melody"].includes(e.field ?? "") || !e.at) return false;
     const from = was.measures.findIndex((m) => m.id === e.at!.measureId);
     if (from < 0) return false;
     const end = was.measures[from].start + (quarters(e.at.offset) + quarters(e.duration ?? "0")) * was.ticksPerQuarter;
-    return was.measures.slice(from).filter((m) => m === was.measures[from] || m.start < end - NEAR).every((m) => !touched.has(m.id) && now.measures.some((x) => x.id === m.id));
+    return was.measures.slice(from).filter((m) => m === was.measures[from] || m.start < end - NEAR).every((m) => (e.field === "melody" || !touched.has(m.id)) && now.measures.some((x) => x.id === m.id));
   });
 }
 

@@ -56,7 +56,7 @@ test("the tracks are a fourth sound that keeps its own clock", async () => {
   assert.deepEqual(await page.locator("#instrument option").allTextContents(), ["Voices", "Piano", "Organ", "Sung tracks"]);
   assert.equal(await page.locator("#instrument").inputValue(), "voices");
   await page.selectOption("#instrument", "tracks");
-  await page.waitForFunction(() => (document.getElementById("tempo") as HTMLInputElement).disabled);
+  await page.waitForFunction(() => (document.getElementById("tempo") as HTMLInputElement).max !== "240");
   assert.match(await page.locator(".where").innerText(), /0:12/);
   await starts(page);
   await page.click(".play");
@@ -80,7 +80,7 @@ test("the tracks are a fourth sound that keeps its own clock", async () => {
 test("a click plays one syllable, and the other sounds are as before", async () => {
   const page = await opened(project);
   await page.selectOption("#instrument", "tracks");
-  await page.waitForFunction(() => (document.getElementById("tempo") as HTMLInputElement).disabled);
+  await page.waitForFunction(() => (document.getElementById("tempo") as HTMLInputElement).max !== "240");
   await starts(page);
   await page.locator('[id="n2T"] .notehead').click({ force: true });
   await page.waitForTimeout(300);
@@ -92,7 +92,7 @@ test("a click plays one syllable, and the other sounds are as before", async () 
   assert.equal((await starts(page)).length, 4);
 
   await page.selectOption("#instrument", "piano");
-  assert.equal(await page.locator("#tempo").isDisabled(), false);
+  assert.equal(await page.getAttribute("#tempo", "max"), "240");
   await page.locator('[id="n2T"] .notehead').click({ force: true });
   await page.waitForTimeout(500);
   assert.equal((await starts(page)).length, 4);
