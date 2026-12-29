@@ -23,6 +23,8 @@ export interface Tracks {
   /** The word that was sung on each note, by note id. A word of two syllables stands at both, and different verses have a slash between them. */
   words: Record<string, string>;
   perform(score: Score): Performance;
+  /** How many half steps the singing is above the score. A transposed song keeps the singing that it had. */
+  above(score: Score): number;
   /** What a click on a note plays: the time through nearest to `position`, or null for a note that was not sung. */
   syllable(noteId: string, position: number): Clip | null;
 }
@@ -59,6 +61,13 @@ export async function openTracks(files: Record<string, Uint8Array>): Promise<Tra
   for (const n of song.parts.flatMap((p) => p.notes)) if (n.word && !n.extends && n.noteIds.length) words.set(n.noteIds[0], (words.get(n.noteIds[0]) ?? new Set()).add(n.word));
   return {
     tracks, scoreSha256: song.scoreSha256, words: Object.fromEntries([...words].map(([id, all]) => [id, [...all].join("/")])),
+
+    above(score) {
+      const now = new Map(score.notes.map((n) => [n.id, n.pitch])), found = new Map<number, number>();
+      // A corrected note differs too, so the most common difference counts.
+      for (const n of song.parts.flatMap((p) => p.notes)) { const p = now.get(n.noteIds[0]); if (p) { const by = midiOf(parsePitch(n.pitch)) - midiOf(p); found.set(by, (found.get(by) ?? 0) + 1); } }
+      return [...found].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0;
+    },
 
     perform(score) {
       const known = new Set(score.notes.map((n) => n.id)), starts: number[] = [], spans: Span[] = [];

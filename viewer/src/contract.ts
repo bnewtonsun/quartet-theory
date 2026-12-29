@@ -97,10 +97,11 @@ export interface Edit {
   reason?: string;
 }
 
-export interface Corrections { contractVersion: string; scoreSha256: string; edits: Edit[] }
+/** `transpose` is how many half steps the song is moved from the key of the page. Everything else in the file is in the key of the page. */
+export interface Corrections { contractVersion: string; scoreSha256: string; transpose?: number; edits: Edit[] }
 
-/** A project without edits through an assistant stays readable for programs that only know the version before. */
-export const correctionsVersion = (edits: Edit[]): string => (edits.some((e) => e.by?.through !== undefined) ? "0.22" : "0.12");
+/** A project that uses nothing new stays readable for programs that only know the version before. */
+export const correctionsVersion = (edits: Edit[], transpose = 0): string => (transpose ? "0.24" : edits.some((e) => e.by?.through !== undefined) ? "0.22" : "0.12");
 
 export async function sha256(data: string | Uint8Array): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", typeof data === "string" ? new TextEncoder().encode(data) : data.slice());

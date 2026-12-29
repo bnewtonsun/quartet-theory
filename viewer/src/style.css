@@ -90,6 +90,7 @@
 .moment { position: absolute; border-radius: 6px; background: #c4dcf7; mix-blend-mode: multiply; }
 .sheet .sung { fill: var(--red); color: var(--red); stroke: var(--red); stroke-width: 7; }
 .spot { position: absolute; border: 2px solid var(--red); border-radius: 50%; }
+.page-key { margin: 0; padding: 8px 16px; background: var(--amber-soft); }
 .pager { padding: 8px 16px; justify-content: space-between; }
 
 .panel { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; min-width: 0; background: var(--porcelain); }
@@ -209,6 +210,10 @@ a.plain { text-decoration: none; }
 .parts button:first-child { border-radius: 6px 0 0 6px; }
 .parts button:last-child { border-radius: 0 6px 6px 0; }
 .parts button[aria-pressed="true"] { background: #fff; color: var(--leather); text-decoration: none; }
+.transpose .parts button { color: #fff; text-decoration: none; font-size: 1.15rem; }
+.transpose .parts button:disabled { color: #e5bcc3; }
+.transpose output { display: grid; align-content: center; justify-items: center; min-width: 6.2em; min-height: 40px; box-sizing: border-box; padding: 0 8px; border-block: 1px solid #ffffff70; line-height: 1.15; }
+.transpose output small { font-size: .8rem; }
 
 .viewer dialog { border: 0; border-radius: 10px; padding: 24px; max-width: 420px; box-shadow: 0 20px 60px #0006; }
 .viewer dialog progress { width: 100%; height: 10px; margin-top: 12px; accent-color: var(--red); }

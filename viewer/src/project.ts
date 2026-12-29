@@ -12,6 +12,8 @@ export interface Project {
   reading: Reading | null;
   voices: VoiceName[];
   edits: Edit[];
+  /** How many half steps the song is shown and played above the key of the page, or below it. Left out, it is in that key. */
+  transpose?: number;
   /** The file the person opened: a PDF, or a picture of a page. */
   original: Uint8Array | null;
   /** What other programs keep in the project file. It is saved again as it was. */
@@ -68,10 +70,11 @@ export async function openFiles(files: { name: string; bytes: Uint8Array }[]): P
   if (reading && reading.scoreSha256 !== hash) { reading = null; notes.push("This file and its list of doubtful notes do not belong together, so no doubtful notes are marked. You can still fix any note: click it and choose Fix."); }
   if (corrections && corrections.scoreSha256 !== hash) notes.push("The saved corrections were made for another version of this music, so they were left out.");
   const edits = corrections?.scoreSha256 === hash ? corrections.edits : [];
+  const moved = corrections?.scoreSha256 === hash ? corrections.transpose : undefined, transpose = moved && Number.isInteger(moved) && Math.abs(moved) <= 12 ? moved : undefined;
   const { xml, voices } = reading ? { xml: original, voices: reading.voices } : adopt(original);
   const main = files.find((f) => !/\.json$/i.test(f.name)) ?? files[0];
   const name = (/^score\.(musicxml|xml)$/i.test(main.name) && reading ? reading.source.fileName : main.name).replace(/\.\w+$/, "");
-  return { name, xml, reading, voices, edits, original: pages?.bytes ?? null, extras, notes };
+  return { name, xml, reading, voices, edits, ...(transpose ? { transpose } : {}), original: pages?.bytes ?? null, extras, notes };
 }
 
 /** MusicXML may be UTF-16, which some notation programs still write. */
@@ -81,9 +84,10 @@ function decode(bytes: Uint8Array): string {
   return new TextDecoder().decode(bytes);
 }
 
-/** The corrected score and its analysis are stored beside the original, for programs that only want the result. */
+/** `p` is the song in the key of the page. `correctedXml` and `analysis` are in the key that the person chose.
+ *  The corrected score and its analysis are stored beside the original, for programs that only want the result. */
 export async function saveProject(p: Project, correctedXml: string, analysis: Analysis): Promise<Uint8Array<ArrayBuffer>> {
-  const corrections: Corrections = { contractVersion: correctionsVersion(p.edits), scoreSha256: await sha256(p.xml), edits: p.edits };
+  const corrections: Corrections = { contractVersion: correctionsVersion(p.edits, p.transpose), scoreSha256: await sha256(p.xml), ...(p.transpose ? { transpose: p.transpose } : {}), edits: p.edits };
   const pack = (value: unknown): Uint8Array => strToU8(`${JSON.stringify(value, null, 1)}\n`);
   return zipSync({
     // Compressing sound again takes long and saves nothing.

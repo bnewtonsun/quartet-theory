@@ -8,7 +8,7 @@ OUT = pathlib.Path(__file__).parent / "sample"
 PROJECT = pathlib.Path(__file__).parent / "sample-project"
 SONG = pathlib.Path(__file__).parent / "sample-song.json"
 VERSION = "0.8"
-CORRECTIONS = "0.22"  # the version of corrections.json, which changed after the others
+CORRECTIONS = "0.24"  # the version of corrections.json, which changed after the others
 # name, start (measure, beat offset in quarters), length in quarters, lyric, {voice: printed pitch}
 CHORDS = [
     ("F",   1, 0, 2, "Ring",  dict(T="C4", L="A3",  R="F3",  B="F2")),

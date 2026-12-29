@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.26",
+    "date": null,
+    "title": "Transpose a song",
+    "changes": [
+      "Transpose, at the bottom of the window, moves the whole song up or down by half steps, up to an octave. The music is written anew in the new key, with the right key signature and spelling, and the chord names move with it. “Original key” takes you back.",
+      "Playing, the pitch pipe, new singing, new learning tracks, and the clean copy, MusicXML and MIDI files follow the new key.",
+      "The original page, and the PDF that writes the chords on it, stay in the song's original key, and the app says so.",
+      "When singing or learning tracks are in another key than the music, the app names their key. Learning tracks in a new key get a folder of their own.",
+      "PDFs load faster. The notes and words that are read stay the same."
+    ]
+  },
+  {
     "version": "0.25",
     "date": "2026-12-27",
     "title": "A new icon, and simpler steps for Connect Claude",

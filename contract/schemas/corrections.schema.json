@@ -16,13 +16,23 @@
         "0.8",
         "0.10",
         "0.12",
-        "0.22"
+        "0.22",
+        "0.24"
       ]
     },
     "scoreSha256": {
       "type": "string",
       "pattern": "^[0-9a-f]{64}$",
       "description": "Hash of the exact score.musicxml this file describes."
+    },
+    "transpose": {
+      "type": "integer",
+      "minimum": -12,
+      "maximum": 12,
+      "not": {
+        "const": 0
+      },
+      "description": "How many half steps the song is moved from the key of the page. Left out when it stays there. The edits and all other files describe the song in the key of the page."
     },
     "edits": {
       "type": "array",

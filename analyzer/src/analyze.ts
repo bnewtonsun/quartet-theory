@@ -2,11 +2,11 @@
 import { balance, explainBalance } from "./balance.ts";
 import { type Edit, readCorrections, spreadKeys } from "./corrections.ts";
 import { explain, explainNothing, whyOther } from "./explain.ts";
-import { findRole, spellRoot } from "./function.ts";
+import { findRole, spellRoot, writable } from "./function.ts";
 import { type Given, readHarmony } from "./harmony.ts";
 import { findRegions, usualFifths } from "./keys.ts";
 import { BARBERSHOP_VOICES, quarters, readScore, type VoiceName } from "./musicxml.ts";
-import { fifthsName, midi, mod12, pitchName, respell } from "./pitch.ts";
+import { fifthsName, fifthsToPc, midi, mod12, parsePitch, pitchFifths, pitchName, respell } from "./pitch.ts";
 import { type Block, findProgressions } from "./progressions.ts";
 import { cutSlices, type NonChordKind } from "./slices.ts";
 import { findMismatches } from "./repeats.ts";
@@ -84,8 +84,10 @@ export type NoteReadings = Record<string, { confidence: { pitch: number } }>;
  * `edits` come from corrections.json. The chords and keys they name are used as given. Changes to notes must already be
  * in `xml`. Throws a CorrectionError when a name is not one the analyzer knows.
  * `read` is `notes` in reading.json. With it, only notes that the reader doubts are compared with a likelier chord.
+ * `roots` says how to spell the root of each chord, in order, for a song that was moved to another key: its names move with its
+ * notes. One that would need a double sharp or flat, or that names another sound, is left to the analyzer.
  */
-export async function analyze(xml: string, voices: VoiceName[] = BARBERSHOP_VOICES, edits: Edit[] = [], read: NoteReadings = {}): Promise<Analysis> {
+export async function analyze(xml: string, voices: VoiceName[] = BARBERSHOP_VOICES, edits: Edit[] = [], read: NoteReadings = {}, roots: (string | null)[] = []): Promise<Analysis> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(xml));
   const scoreSha256 = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
   const score = readScore(xml, voices);
@@ -127,6 +129,10 @@ export async function analyze(xml: string, voices: VoiceName[] = BARBERSHOP_VOIC
     fifths.fill(given?.label ? given.fifths : fifths[fullest], i, end + 1);
     i = end + 1;
   }
+  readings.forEach(({ label }, i) => {
+    const wanted = label && roots.length === slices.length && roots[i] ? pitchFifths(parsePitch(`${roots[i]}4`)) : null;
+    if (label && wanted !== null && fifthsToPc(wanted) === label.root && writable(wanted, label)) fifths[i] = wanted;
+  });
   named.forEach((n, i) => { if (n?.label) fifths[i] = n.fifths; });
   const nameOf = (label: Label, root: number): string => fifthsName(root) + label.quality.suffix;
 

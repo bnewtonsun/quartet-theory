@@ -51,6 +51,8 @@ In minor keys the key note is "la". It reads only the finished analysis, so noth
 
 ## Names given by a person
 
+For a song that was moved to another key, a fifth argument gives the root of each chord, so that the names move with the notes.
+
 `analyze(xml, voices, edits)` takes the edits from `corrections.json`. It uses the chords and keys they name as given, with
 a confidence of 1, and works out the rest around them. `xml` must already contain any changes to notes.
 

@@ -214,6 +214,21 @@ test("the chord and the words light up while a track plays, in the music and on 
   await page.click("text=Original page");
 });
 
+test("tracks in another key than the music are named, and those of the same key come first", async () => {
+  await page.click("[aria-label='Up a half step']");
+  await page.waitForSelector("#track-key >> text=these tracks are in the original key, B♭ major. The music is in B major now.");
+  const moved = join(library, "Aura Lee (B major)");
+  mkdirSync(moved);
+  for (const f of readdirSync(join(made, "tracks"))) copyFileSync(join(made, "tracks", f), join(moved, f.replace("Aura Lee", "Aura Lee (B major)")));
+  await page.evaluate(() => { window.dispatchEvent(new Event("focus")); });
+  await page.waitForFunction(() => document.querySelector<HTMLSelectElement>("#track-set")?.selectedOptions[0].textContent?.startsWith("Aura Lee (B major)"));
+  assert.equal(await page.locator("#track-key").count(), 0);
+  assert.equal(await page.locator(".grid .cell").count(), 16);
+  await page.click("#original-key");
+  await page.waitForFunction(() => !document.querySelector<HTMLSelectElement>("#track-set")?.selectedOptions[0].textContent?.includes("major"));
+  assert.equal(await page.locator("#track-key").count(), 0);
+});
+
 test("all five tabs fit in the narrowest panel", async () => {
   await page.click("#menu-button");
   await page.click("#menu >> text=Settings");

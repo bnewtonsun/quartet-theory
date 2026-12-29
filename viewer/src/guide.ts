@@ -69,9 +69,18 @@ export const GUIDE: Topic[] = [
     { title: "The controls at the bottom", body: [
       ["**Play** starts and stops the song. Drag the slider to go to another place. While it plays, the chord and the words being sung light up.",
         "**Tenor, Lead, Baritone, Bass** turn a part off and on. Double-click a part to hear it alone.",
+        "**Transpose** moves the whole song up or down. See “Transpose a song”.",
         "**Tempo** sets the speed in beats a minute.",
         "**Sound** chooses voices, piano or organ. **Sung tracks** is there too when Synthesizer V has sung the song.",
         "**Marks** follows printed signs such as rit., a tempo and mf. Turn it off for a steady tempo and loudness. It is there only when the song has such marks."]] },
+    { title: "Transpose a song", body: [
+      "Under **Transpose** at the bottom, **−** and **+** move the whole song by a half step, up to an octave. The key that you get stands between them, and **Original key** takes you back. The song sounds the same, only higher or lower, as if you had started from another note on the pitch pipe.",
+      ["The music is written anew with the right key signature. Every note moves by the same number of letters and of half steps, so B up a whole step is C♯ and never D♭, and chords keep their shape on the page.",
+        "Playing, the pitch pipe, new singing, and the clean copy, MusicXML and MIDI files all follow the new key.",
+        "**Original page** and “Original pages with chords (PDF)” stay in the song's original key, because they show the printed page. The app says so there.",
+        "Singing and learning tracks that you already have keep their key, and the app names it. Sing the song again to hear it in the new key. New learning tracks get a folder of their own, with the key in its name.",
+        "Notes are easiest to compare with the printed page in the original key. Your corrections count in every key.",
+        "Saving the project keeps the key you chose."]] },
     { title: "Order of singing", body: [
       "Repeats, endings, D.S., D.C., Coda and Fine are followed, and each verse gets its own words. If the song goes to the wrong place, correct it under “Repeats, tempo and loudness” (see “Checking and correcting”)."] },
   ] },

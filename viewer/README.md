@@ -23,8 +23,8 @@ npm run typecheck
 | --- | --- |
 | Project | `score.musicxml` as the reader wrote it, `reading.json`, `corrections.json`, `original.pdf` (or `.png`, `.jpg`), and the corrected score with its analysis in `corrected/`. Entries from other programs are kept |
 | Original pages with chords | The original PDF with names and numbers written on it. Nothing printed is moved, covered or removed |
-| Clean new copy | The music drawn again, with the title, credits, copyright and notes |
-| MusicXML and MIDI | The corrected score. MIDI has one track for each part, with the words |
+| Clean new copy | The music drawn again, with the title, credits, copyright and notes, in the key that the song is transposed to |
+| MusicXML and MIDI | The corrected score, transposed in the same way. MIDI has one track for each part, with the words |
 
 `corrections.json` and `reading.json` describe the original score, and `corrected/analysis.json` describes the corrected one.
 Each file names its score by hash.
@@ -37,6 +37,7 @@ Each file names its score by hash.
 | `score.ts`, `performance.ts` | Read the score and time the notes |
 | `signs.ts` | Repeats, segno and coda, tempo and loudness: what is printed and what it does. Follows `contract/performance.json` |
 | `edits.ts`, `relay.ts` | Apply corrections. `relay.ts` lays a measure out again when a note is added or changes singer |
+| `transpose.ts` | Moves the song to the key that a person chose, and corrections back to the key of the page. `ui.ts` holds the song in both keys, and everything on the screen uses the chosen one |
 | `review.ts` | Lists what is worth checking, and records decisions |
 | `engrave.ts`, `circle.ts` | Draw the score and the circle of fifths |
 | `check.ts` | The dialogs of the optional AI check, shown when the host passes in `checkPages` |

@@ -3,7 +3,7 @@
 Turns a barbershop PDF or page image into the four singers' notes, lyrics and page text, and says what it doubts.
 
 1. `read.py` draws each page 1,700 pixels wide.
-2. `homr_page.py` runs [homr](https://github.com/liebharc/homr) (AGPL-3.0) and keeps how sure it was of each symbol. Each page is read twice, once slightly blurred, because some scans leave specks in solid noteheads.
+2. `homr_page.py` runs [homr](https://github.com/liebharc/homr) (AGPL-3.0) and keeps how sure it was of each symbol. Each page is read twice, once slightly blurred, because some scans leave specks in solid noteheads. To save time, both readings, their staves and the next page are read at once, with one processor core for each piece of work.
 3. `scan.py` gives each note to a singer, and `locate.py` finds its exact notehead on the page.
 4. `timing.py` corrects the lengths in a line that does not fill its measure, from where its notes stand compared with the lines that do.
 5. `agree.py` compares the two readings. A line that fills its measure beats one that does not. Anything still disputed is reported.
@@ -45,6 +45,8 @@ For a Windows PC, `python reader/windows/package.py app/dist <folder>` packs the
 A page takes about 36 seconds and 2 GB of memory on a 4-core 2.1 GHz server without a graphics card, or about 105 seconds of processor time.
 
 ## Measuring
+
+A change that should only save time must give the same files as before, to the letter. `python -m kit.same <old reader folder> . <files>`, run in `reader/`, checks that with any sheet music, without an answer key.
 
 `kit/` makes barbershop pages with known answers and counts the reader's errors. It needs LilyPond and MuseScore 3.
 

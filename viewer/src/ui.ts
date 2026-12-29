@@ -25,6 +25,7 @@ import { EXTENSION, NeedsReader, openFiles, type Project, saveProject } from "./
 import { accept, addNote, aiChanges, alike, type Candidate, CHORD_DOUBT, chordSpan, confirmAll, decide, decideMark, decideSigns, describe, findItems, giveTo, inQuarters, type Item, lengthOf, lineIn, misfit, type Missing, nextId, orderInWords, reopen, type Task, tasks, turnDown, undo } from "./review.ts";
 import { excerpt, readScore, type Score } from "./score.ts";
 import { openTracks, type Clip, type Tracks } from "./tracks.ts";
+import { chordThere, editsBack, FURTHEST, howFar, keyThere, type Shift, shiftOf, transposeProject } from "./transpose.ts";
 import { Singer, type SingSongs } from "./sing.ts";
 import { explanationOf, fromBelow, speakable, spokenChord, spokenMember, spokenRole, wakeVoices } from "./speech.ts";
 import { hush, prepareVoice, say } from "./voice.ts";
@@ -46,8 +47,9 @@ export interface Services {
    * Names the chords of a corrected score. The app connects this to the analyzer, so that the viewer does not depend on it.
    * `edits` holds chord and key names from a person. An error with an `editId` means that one of those names is unknown.
    * `read` is what the reader said about each note, so that a chord is not put in doubt when the reader is sure of it.
+   * `roots` says how the root of each chord is spelled in a transposed song, so that the names move with the notes.
    */
-  analyze(xml: string, voices: VoiceName[], edits: Edit[], read?: Reading["notes"]): Promise<Analysis>;
+  analyze(xml: string, voices: VoiceName[], edits: Edit[], read?: Reading["notes"], roots?: (string | null)[]): Promise<Analysis>;
   /** Reads a PDF or a picture of a page. Left out, the app only opens music that has been read already. */
   readPages?: PageReader;
   /** Compares the notes with the original pages with the help of an AI. Left out, the viewer does not mention it. */
@@ -110,6 +112,8 @@ interface Music {
   /** The performance with a level for every note. */
   balanced: Balanced[];
 }
+/** A song as it is shown, and as it is on the page. They are the same unless the song is transposed. */
+interface InKey { source: Project; view: Project; shift: Shift | null }
 
 type Mode = "chord" | "arpeggio" | "explain";
 const MODES: [Mode, string][] = [["chord", "Chord"], ["arpeggio", "One by one"], ["explain", "Explain aloud"]];
@@ -127,8 +131,11 @@ const PANEL_LEAST = 320;
 
 export function mountViewer(root: HTMLElement, services: Services): Viewer {
   const player = new Player();
+  /** The song in the key that is shown. Everything on the screen, and every sound, comes from this one. */
   let project: Project | null = null;
   let music: Music | null = null;
+  /** The same song in the key of the page, which is what gets saved, and how the shown one differs. */
+  let source: Project | null = null, ownMusic: Music | null = null, shift: Shift | null = null;
   let pages: Pages | null = null;
   let chord: Chord | null = null;
   let noteId: string | null = null;
@@ -190,8 +197,9 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   let pageZoom = 1;
   const leaf = h("div", { class: "leaf" }), pageView = h("div", { class: "page-view" }, leaf), pager = h("div", { class: "row" });
   const pageSize = h("button", { class: "small", title: "Fit the page to the width", "aria-label": "Fit the original page to the width", onclick: () => zoomPage(1) }, "100%");
+  const pageKey = h("p", { class: "page-key", role: "note", hidden: true });
   const facsimile = h("div", { class: "facsimile", hidden: true },
-    h("div", { class: "row pager" }, pager, h("div", { class: "row", role: "group", "aria-label": "Size of the original page" },
+    pageKey, h("div", { class: "row pager" }, pager, h("div", { class: "row", role: "group", "aria-label": "Size of the original page" },
       h("button", { class: "small", "aria-label": "Smaller original page", onclick: () => zoomPage(pageZoom / 1.25) }, "−"), pageSize, h("button", { class: "small", "aria-label": "Larger original page", onclick: () => zoomPage(pageZoom * 1.25) }, "+"))), pageView);
   const stage = h("div", { class: "stage" }, sheet, facsimile);
   const panel = h("aside", { class: "panel", "aria-label": "Chord and notes to check" });
@@ -227,13 +235,15 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
 
   /** An entry of the menu. The menu closes when it is chosen. */
   const entry = (name: string, act: () => void, about = ""): HTMLButtonElement => h("button", { onclick: () => { menu.hidePopover(); act(); } }, h("strong", {}, name), about && h("span", {}, about));
-  const saveOriginals = entry("Original pages with chords (PDF)", () => void attempt(saveOriginal), "Keeps all that is printed on them");
+  const ORIGINALS = "Keeps all that is printed on them", CLEAN = "Redrawn, with the title and credits";
+  const saveOriginals = entry("Original pages with chords (PDF)", () => void attempt(saveOriginal), ORIGINALS);
+  const cleanEntry = entry("Clean new copy (PDF)", () => void attempt(saveClean), CLEAN);
   const saveMenu = h("details", { id: "save-menu" }, h("summary", {}, h("strong", {}, "Save"), icon("down")),
     entry("Project", () => void attempt(saveWhole), "Everything, with your corrections"),
     saveOriginals,
-    entry("Clean new copy (PDF)", () => void attempt(saveClean), "Redrawn, with the title and credits"),
-    entry("MusicXML", () => void attempt(async () => { await put(`${project!.name}.musicxml`, music!.xml, "application/vnd.recordare.musicxml+xml"); }), "For notation programs"),
-    entry("MIDI", () => void attempt(async () => { await put(`${project!.name}.mid`, writeMidi(printedTune(), music!.score.voices), "audio/midi"); }), "One track for each part"));
+    cleanEntry,
+    entry("MusicXML", () => void attempt(async () => { await put(`${nameInKey()}.musicxml`, music!.xml, "application/vnd.recordare.musicxml+xml"); }), "For notation programs"),
+    entry("MIDI", () => void attempt(async () => { await put(`${nameInKey()}.mid`, writeMidi(printedTune(), music!.score.voices), "audio/midi"); }), "One track for each part"));
   const settingsEntry = entry("Settings", () => singer?.settings()), connectEntry = entry("Connect Claude", () => help?.connect?.open(), "Ask for changes in your own words");
   settingsEntry.hidden = connectEntry.hidden = true;
   void help?.connect?.available().then((can) => { connectEntry.hidden = !can; });
@@ -248,6 +258,8 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     menu.style.maxHeight = `${innerHeight - at.bottom - 16}px`;
     saveMenu.hidden = !project;
     saveMenu.open = false;
+    saveOriginals.lastElementChild!.textContent = shift ? `These stay in the song's original key, ${keyIn(0)}` : ORIGINALS;
+    cleanEntry.lastElementChild!.textContent = shift ? `Redrawn in ${keyIn()}, with the title and credits` : CLEAN;
     saveOriginals.hidden = !(project?.original && project.reading && Object.values(project.reading.notes).some((n) => n.box));
   });
   root.append(menu);
@@ -301,8 +313,10 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
       try { tracks = await openTracks(next.extras); } catch (e) { console.error(e); next.notes.push("The sung tracks in this project cannot be used. Everything else works."); }
       await player.loadTracks([]);
       paintSounds();
-      const built = await build(next);
-      [project, music, chord, noteId, run, itemKey, adding, position, unsaved, tab, zoom, showPages] = [next, built, null, null, null, null, null, 0, loose, "chord", 1, false];
+      const keyed = inKey(next), built = await build(keyed, true);
+      hold(keyed);
+      [music, ownMusic] = [built.music, built.own];
+      [chord, noteId, run, itemKey, adding, position, unsaved, tab, zoom, showPages] = [null, null, null, null, null, 0, loose, "chord", 1, false];
       [moment, onPage] = [null, null];
       seen.clear();
       muted.clear();
@@ -349,11 +363,23 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     });
   }
 
-  async function build(p: Project): Promise<Music> {
+  const inKey = (p: Project): InKey => ({ source: p, view: p, shift: null, ...transposeProject(p) });
+  function hold(k: InKey): void { ({ source, view: project, shift } = k); }
+
+  /** Works out everything about a song, in the key it is transposed to and in the key of the page. `fresh` says that it was opened just now. */
+  async function build({ source: p, view, shift: by }: InKey, fresh = false): Promise<{ music: Music; own: Music }> {
+    if (!by) { const only = await read(p, fresh); return { music: only, own: only }; }
+    // The names are found in the key of the page and move along, as the notes do. What is wrong is told once, for the shown key.
+    const own = await read({ ...p, notes: [] }, fresh);
+    const roots = own.analysis.chords.map((c) => c.root && /^[A-G][#b]*/.exec(chordThere(by, c.measureId, c.name))![0]);
+    return { own, music: await read(view, fresh, roots) };
+  }
+
+  async function read(p: Project, fresh: boolean, roots?: (string | null)[]): Promise<Music> {
     const { xml, skipped } = applyEdits(p.xml, p.edits, p.voices);
     if (skipped.length) p.notes.push(`${skipped.length} ${skipped.length === 1 ? "correction" : "corrections"} could not be applied: ${skipped[0].why}`);
     const score = readScore(xml, p.voices);
-    const analysis = await nameChords(xml, p);
+    const analysis = await nameChords(xml, p, roots);
     const items = findItems(score, p.reading, analysis, p.edits);
     const doubtful = new Set(items.filter((i) => !i.settled).flatMap((i) => i.noteIds));
     const starts = new Map(score.measures.map((m) => [m.id, m.start]));
@@ -367,7 +393,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     const reworded = new Set(p.edits.filter((e) => e.field === "lyric" && e.op === "set" && (e.status ?? "applied") === "applied" && e.noteId).map((e) => e.noteId!));
     const corrected = new Set(p.edits.filter((e) => e.field !== "lyric" && (e.op === "set" || e.op === "insert") && (e.status ?? "applied") === "applied" && e.noteId).map((e) => e.noteId!));
     const main = Math.round(printedTempo(score));
-    if (!bpm || p !== project || bpm === printedBpm) bpm = main;
+    if (!bpm || fresh || bpm === printedBpm) bpm = main;
     printedBpm = main;
     return { xml, score, analysis, items, marks: { labels, degrees, doubtful, corrected, reworded }, chordTicks, chordOf, ...timed(score, analysis) };
   }
@@ -387,10 +413,10 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   const drawn = (): Marks => ({ ...music!.marks, levels: showLevels ? levelsOf(music!.analysis.chords) : undefined });
 
   /** A name the analyzer does not know, such as one from a newer version, must not keep a song from opening. */
-  async function nameChords(xml: string, p: Project): Promise<Analysis> {
+  async function nameChords(xml: string, p: Project, roots?: (string | null)[]): Promise<Analysis> {
     const left = p.edits.filter((e) => e.field === "chord-name" || e.field === "key");
     for (;;) {
-      try { return await services.analyze(xml, p.voices, left, p.reading?.notes); } catch (error) {
+      try { return await services.analyze(xml, p.voices, left, p.reading?.notes, roots); } catch (error) {
         const at = left.findIndex((e) => e.id === (error as { editId?: string }).editId);
         if (at < 0) throw error;
         left.splice(at, 1);
@@ -402,20 +428,25 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   /** Settles when the last change is through, so that an assistant never works on a song that is half up to date. */
   let changing: Promise<unknown> = Promise.resolve();
   function change(edits: Project["edits"]): Promise<void> {
-    const work = bringUpToDate(edits);
+    return inTurn(bringUpToDate(() => ({ edits: shift ? editsBack(source!, project!, shift, edits) : edits })));
+  }
+  function inTurn(work: Promise<void>): Promise<void> {
     changing = work.catch(() => {});
     return work;
   }
 
-  /** Applies new corrections and brings everything up to date. The chords are analyzed again. */
-  async function bringUpToDate(edits: Project["edits"]): Promise<void> {
-    if (!project || !music) return;
+  /** Applies new corrections, or another key, and brings everything up to date. The chords are analyzed again. */
+  async function bringUpToDate(what: () => Pick<Project, "edits"> | Pick<Project, "transpose">): Promise<void> {
+    if (!source || !music) return;
     stopSound();
-    const next = { ...project, edits, notes: [] };
+    const next: Project = { ...source, ...what(), notes: [] };
     const tick = chord ? music.chordTicks[music.analysis.chords.indexOf(chord)] : 0;
-    const before = project;
-    project = next;
-    try { music = await build(next); } catch (e) { project = before; throw e; }
+    const before: InKey = { source, view: project!, shift }, keyed = inKey(next);
+    hold(keyed);
+    let built;
+    try { built = await build(keyed); } catch (e) { if (source === next) hold(before); throw e; }
+    if (source !== next) return; // another change came meanwhile, and it holds this one too
+    [music, ownMusic] = [built.music, built.own];
     onPage = null;
     unsaved = true;
     adding = null;
@@ -427,6 +458,60 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     void singer?.corrected();
     paint();
     await drawScore();
+  }
+
+  // ---- Transposing
+
+  let shifts = { xml: "", by: new Map<number, Shift>() };
+  /** A key of the song's beginning: the one that is shown, or the one this many half steps from the page. */
+  function keyIn(semitones = source?.transpose ?? 0): string {
+    const key = ownMusic?.analysis.keys[0];
+    if (!key) return semitones ? `the key ${howFar(semitones)}` : "its original key";
+    const name = `${key.tonic} ${key.mode}`, xml = source!.xml;
+    if (!semitones) return pretty(name);
+    if (shifts.xml !== xml) shifts = { xml, by: new Map() };
+    if (!shifts.by.has(semitones)) shifts.by.set(semitones, shiftOf(xml, semitones));
+    return pretty(keyThere(shifts.by.get(semitones)!, key.measureId, name));
+  }
+  /** The name for a file that holds the shown key, in letters that every computer allows. */
+  const nameInKey = (): string => (shift ? `${project!.name} in ${keyIn().replaceAll("♭", "b").replaceAll("♯", "#")}` : project!.name);
+  /** The title for what is sung or made in the shown key. The original key has none, so that both can stand side by side. */
+  const titleInKey = (): string => { const name = title.textContent || project!.name; return shift ? `${name} (${keyIn().replaceAll("♭", "b").replaceAll("♯", "#")})` : name; };
+
+  let goal: number | null = null;
+  /** Moves the whole song. Presses that come while it is being worked out are done together afterwards. */
+  async function transposeTo(semitones: number): Promise<void> {
+    if (!source) return;
+    const working = goal !== null;
+    goal = Math.min(FURTHEST, Math.max(-FURTHEST, semitones));
+    paintKey();
+    if (working) return;
+    const on = playing;
+    try {
+      while (goal !== (source.transpose ?? 0)) {
+        const to: number = goal, was: number = source.transpose ?? 0;
+        await changing;
+        await inTurn(bringUpToDate(() => ({ transpose: to || undefined })));
+        firstPitch?.moved(to - was);
+      }
+    } finally { goal = null; paintKey(); }
+    // The singing cannot move along, so another sound takes over until the song is sung again.
+    const elsewhere = sungIn();
+    paintSounds();
+    if (singing && elsewhere) {
+      await choose(player.instrument);
+      paintSounds();
+      tell(`The song is in ${keyIn()} now. The sung tracks were sung in ${elsewhere}, so you hear ${instrument.selectedOptions[0]?.textContent?.toLowerCase() ?? "another sound"} instead. Sing the song again to hear it sung in ${keyIn()}.`);
+    }
+    learning?.moved();
+    live.textContent = `The song is in ${keyIn()}.`;
+    if (on && !playing) void togglePlay();
+  }
+
+  /** The key of the sung tracks, when it is not the one that is shown. */
+  function sungIn(): string | null {
+    const above = tracks && music ? tracks.above(music.score) : 0;
+    return above ? keyIn((source!.transpose ?? 0) + above) : null;
   }
 
   function chordAt(tick: number): number {
@@ -759,7 +844,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   const instrument = h("select", { id: "instrument", onchange: () => void attempt(() => choose(instrument.value)) });
   /** The sung tracks are offered only for a project that has them. */
   function paintSounds(): void {
-    const sounds: [string, string][] = [...INSTRUMENTS.map(([id, name]): [string, string] => [id, name]), ...(tracks ? [["tracks", "Sung tracks"] as [string, string]] : [])];
+    const sounds: [string, string][] = [...INSTRUMENTS.map(([id, name]): [string, string] => [id, name]), ...(tracks ? [["tracks", sungIn() ? `Sung tracks (${sungIn()})` : "Sung tracks"] as [string, string]] : [])];
     instrument.replaceChildren(...sounds.map(([id, name]) => h("option", { value: id }, name)));
     instrument.value = singing ? "tracks" : player.instrument;
   }
@@ -767,6 +852,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
 
   /** Corrected notes keep their old sound in the tracks until the song is sung again. */
   async function tellIfOld(): Promise<void> {
+    if (singing && sungIn()) { tell(`These tracks were sung in ${sungIn()}, and the music is in ${keyIn()}. Sing the song again to hear it sung in ${keyIn()}.`); return; }
     if (singing && tracks!.scoreSha256 !== (await sha256(music!.xml))) tell("These tracks were sung before the last corrections, so some notes may sound different from the page.");
   }
 
@@ -837,10 +923,23 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     if (pageView.contains(over)) zoomPage(pageZoom * factor, event.clientX, event.clientY);
     else if (sheet.contains(over)) void zoomMusic(factor, { x: event.clientX, y: event.clientY });
   }, { passive: false, capture: true });
+  const lower = h("button", { "aria-label": "Down a half step", title: "Down a half step", onclick: () => void attempt(() => transposeTo((goal ?? source?.transpose ?? 0) - 1)) }, "−");
+  const higher = h("button", { "aria-label": "Up a half step", title: "Up a half step", onclick: () => void attempt(() => transposeTo((goal ?? source?.transpose ?? 0) + 1)) }, "+");
+  const keyShown = h("output", { id: "transposed" }), keyBackButton = h("button", { id: "original-key", onclick: () => void attempt(() => transposeTo(0)) }, "Original key");
+  const transposing = h("div", { class: "field transpose", role: "group", "aria-label": "Transpose" }, h("span", {}, "Transpose"), h("div", { class: "parts" }, lower, keyShown, higher), keyBackButton);
+  function paintKey(): void {
+    if (!source) return;
+    const by = goal ?? source.transpose ?? 0;
+    keyShown.replaceChildren(h("b", {}, keyIn(by)), by ? h("small", {}, `${by > 0 ? "up" : "down"} ${Math.abs(by)}`) : "");
+    keyShown.title = by ? `${howFar(by).replace(/^./, (x) => x.toUpperCase())} from the original key, ${keyIn(0)}` : "The song's original key";
+    lower.disabled = by <= -FURTHEST;
+    higher.disabled = by >= FURTHEST;
+    keyBackButton.hidden = !by;
+  }
   transport.append(
     h("div", { class: "keys" }, h("button", { "aria-label": "Back to the start", onclick: () => { stopSound(); position = 0; follow(0); sheet.scrollTo({ top: 0 }); } }, icon("start")), playButton),
     h("div", { class: "where" }, clock, slider, total),
-    h("div", { class: "mixer" }, parts, levels, marksField,
+    h("div", { class: "mixer" }, parts, transposing, levels, marksField,
     h("label", { class: "field", for: "tempo" }, "Tempo", tempo, tempoValue),
     h("label", { class: "field", for: "instrument" }, "Sound", instrument),
     h("div", { class: "zoom", role: "group", "aria-label": "Size of the music" }, h("button", { "aria-label": "Smaller music", onclick: zoomBy(1 / 1.15) }, "−"), h("button", { "aria-label": "Larger music", onclick: zoomBy(1.15) }, "+"))),
@@ -861,6 +960,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     tempo.title = singing ? "The sung tracks have a fixed tempo" : "";
     tempoValue.textContent = `${speed}`;
     paintLevels();
+    paintKey();
     parts.replaceChildren(...music.score.voices.map((v) => h("button", {
       "aria-pressed": String(!muted.has(v.id)), title: `Turn ${v.name} on or off. Double-click to hear it alone.`,
       onclick: () => { if (muted.has(v.id)) muted.delete(v.id); else muted.add(v.id); mix(); },
@@ -882,7 +982,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     title.textContent = heading;
     document.title = `${heading} · Quartet Theory`;
     const key = music.analysis.keys[0];
-    subtitle.textContent = [text("arranger"), key ? `${pretty(key.tonic)} ${key.mode}${key.matchesPrinted ? "" : " (not what the key signature says)"}` : ""].filter(Boolean).join(", ");
+    subtitle.textContent = [text("arranger"), key ? `${pretty(key.tonic)} ${key.mode}${key.matchesPrinted ? "" : " (not what the key signature says)"}` : "", shift ? `transposed ${howFar(shift.semitones)} from ${keyIn(0)}` : ""].filter(Boolean).join(", ");
     pagesButton.hidden = !pages;
     paintTransport();
     drawPanel();
@@ -1183,7 +1283,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     const inMeasure = measure === null ? [] : music!.score.notes.filter((n) => n.measure === measure).map((n) => reading?.notes[n.id]);
     const page = spots[0]?.page ?? inMeasure.find((n) => n?.page)?.page;
     if (!pages || !page) return null;
-    const holder = h("figure", { class: "printed" }, h("figcaption", {}, "On the page"));
+    const holder = h("figure", { class: "printed" }, h("figcaption", {}, shift ? `On the page, in the original key, ${keyIn(0)}` : "On the page"));
     const boxes = inMeasure.filter((n) => n?.page === page && n.box).map((n) => n!.box as Box);
     if (boxes.length) void pages.crop(page, around(boxes), spots.map((n) => n!.box as Box)).then((canvas) => {
       if (mine !== checkTurn) return;
@@ -1244,7 +1344,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     const word = h("input", { id: "new-word", type: "text", value: n.word, autocomplete: "off", oninput: () => { n.word = word.value.trim(); } });
     return [
       h("button", { class: "small", onclick: () => { adding = null; stopSound(); drawPanel(); } }, "Back"),
-      h("h2", {}, `Add a note to measure ${score.measures[n.measure].number}`),
+      ...inOriginal(), h("h2", {}, `Add a note to measure ${score.measures[n.measure].number}`),
       ...[printed(n.measure, [])].filter((x) => x !== null),
       h("article", { class: "card" }, h("h3", {}, `${pretty(pitchName(n.pitch))}, ${lengthName(n.length)}`), problem ? h("p", { class: "sum", role: "status" }, problem) : picture,
         h("div", { class: "row" }, h("button", { class: "plain", disabled: problem !== "", onclick: () => void hearMeasure(edits, n.measure) }, icon("play"), "Hear it"),
@@ -1288,7 +1388,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
       return el;
     };
 
-    const out: Node[] = [h("h2", { class: "tally" }, open.length ? `${open.length} ${open.length === 1 ? "question" : "questions"} for you` : "Nothing needs your answer")];
+    const out: Node[] = [...inOriginal(), h("h2", { class: "tally" }, open.length ? `${open.length} ${open.length === 1 ? "question" : "questions"} for you` : "Nothing needs your answer")];
     if (open.length) out.push(h("p", { class: "hint" }, "These notes have an orange ring in the music. Open a question to compare the notes with the printed page. You can leave any for later."));
     else out.push(h("p", { class: "hint" }, project!.reading ? "Every doubtful note is settled. That does not prove that every note is right." : "There is no list of doubtful notes for this file."));
     const answers = report()?.answers ?? [];
@@ -1331,13 +1431,17 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     return out;
   }
 
+  /** Says on the Check tab that the page and the notes beside it are in different keys. */
+  const inOriginal = (): Node[] => (shift && project!.reading ? [h("div", { class: "doubt", id: "other-key" }, h("p", {}, `The original page is in ${keyIn(0)}, and the notes here are in ${keyIn()}. What the reader or Claude wrote about a note can name it as it is on the page. Comparing is easier in the original key.`),
+    h("button", { class: "small", onclick: () => void attempt(() => transposeTo(0)) }, `Go back to ${keyIn(0)}`))] : []);
+
   /** Several notes of one singer that the reader doubts: one look at the page can settle them all. */
   function severalView(t: Task): Node[] {
     const { score } = music!, mine = ++checkTurn, ids = t.items.map((i) => i.key), measure = t.items[0].measure!;
     const picture = h("div", { class: "snippet" }), place = printed(measure, ids), edits = project!.edits;
     void snippet(edits, measure, ids).then((svg) => { if (mine === checkTurn) picture.replaceChildren(svg); }, console.error);
     const notes = ids.map((id) => score.notes.find((n) => n.id === id)!).sort((a, b) => a.start - b.start);
-    return [steps(t.key), h("h2", {}, where({ ...t.items[0], noteIds: ids })),
+    return [steps(t.key), ...inOriginal(), h("h2", {}, where({ ...t.items[0], noteIds: ids })),
       h("p", { class: "reason" }, `The reader is unsure of these ${ids.length} notes. Do they look the same as on the page?`),
       place ?? h("p", { class: "hint" }, "Open the original PDF together with this song to see the printed measure here."),
       h("article", { class: "card" }, h("h3", {}, "As it is now"), picture, h("div", { class: "row" }, h("button", { class: "plain", onclick: () => void hearMeasure(edits, measure) }, icon("play"), "Hear it"),
@@ -1384,10 +1488,10 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
 
   /** `only` is the number of a measure to suggest. */
   async function checkWithAi(only?: string): Promise<void> {
-    const service = services.checkPages!, p = project!, shown = pages!;
+    const service = services.checkPages!, p = source!, shown = pages!;
     stopSound();
     const song = { xml: p.xml, reading: p.reading!, edits: p.edits, ...(tracks ? { sung: tracks.words } : {}), page: (n: number, width: number) => shown.page(n, width) };
-    const choice = await askToCheck(root, service, song, music!.score.measures.filter((m) => !m.pickup), only);
+    const choice = await askToCheck(root, service, song, music!.score.measures.filter((m) => !m.pickup), only, shift ? `The original page is in ${keyIn(0)}. If your hint names a note, name it as it is printed there.` : "");
     if (!choice) return;
     let found;
     try { found = await runCheck(root, service, song, choice); } catch (error) {
@@ -1396,10 +1500,10 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
       throw new ReaderProblem((error as Error).message);
     }
     const { edits, report: r } = found;
-    p.extras = { ...p.extras, [REPORT]: new TextEncoder().encode(`${JSON.stringify(r, null, 1)}\n`) };
+    keepExtras({ ...source!.extras, [REPORT]: new TextEncoder().encode(`${JSON.stringify(r, null, 1)}\n`) });
     [itemKey, fromChord, chord, noteId] = [null, false, null, null];
     if (r.answers?.length) unfolded.add("recent"); else unfolded.delete("recent"); // a hint is about something, so what came of it is in plain sight
-    await change([...p.edits, ...edits]);
+    await inTurn(bringUpToDate(() => ({ edits: [...source!.edits, ...edits] }))); // the check goes by the page, and so do its edits
     unsaved = true;
     tab = "check";
     drawPanel();
@@ -1413,7 +1517,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     const { score } = music!;
     const mine = ++checkTurn;
     const done = (edits: Project["edits"]): void => settle(item.key, edits);
-    const out: Node[] = [steps(item.key), h("h2", {}, where(item)), ...item.reasons.map((r) => h("p", { class: "reason" }, pretty2(r)))];
+    const out: Node[] = [steps(item.key), ...inOriginal(), h("h2", {}, where(item)), ...item.reasons.map((r) => h("p", { class: "reason" }, pretty2(r)))];
 
     const place = printed(item.measure, item.noteIds);
     if (place) out.push(place);
@@ -1559,6 +1663,8 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     pagesButton.setAttribute("aria-pressed", String(showPages && pages !== null));
     const visible = showPages && pages !== null;
     if (facsimile.hidden === visible) { facsimile.hidden = !visible; shownPage = 0; void drawScore(true); }
+    pageKey.hidden = !shift;
+    if (shift) pageKey.textContent = `This page is in the song's original key, ${keyIn(0)}. The transposed music is in ${keyIn()}.`;
     if (!visible || !music || !pages) return;
     const boxes = (chord?.members ?? []).map((m) => project!.reading?.notes[m.noteId]).filter((n) => n?.box && n.page);
     onPage ??= project!.reading ? placesOnPages(music.score, project!.reading) : () => null;
@@ -1668,6 +1774,9 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     return { contractVersion: "0.12" };
   }
 
+  /** What other parts keep in the song file is the same in every key. */
+  function keepExtras(extras: Project["extras"]): void { project!.extras = source!.extras = extras; }
+
   /** Keeps the chosen speed in the project. Everything that the marks change keeps its proportion to it. */
   function singAt(speed: number): void {
     const { tempo, speed: _, followMarks: __, ...rest } = vocalSettings(), main = Math.min(400, Math.max(10, speed));
@@ -1675,7 +1784,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     const by = tempo && tempo.length > 1 ? { tempo: tempo.map((m) => ({ ...m, bpm: Math.min(400, Math.max(10, Math.round((m.bpm * main * 100) / tempo[0].bpm) / 100)) })) } : { speed: main };
     const next = new TextEncoder().encode(`${JSON.stringify({ ...rest, contractVersion: "0.12", ...by, ...(followMarks ? {} : { followMarks: false }) }, null, 1)}\n`), old = project!.extras[SETTINGS];
     if (old && same(old, next)) return;
-    project!.extras = { ...project!.extras, [SETTINGS]: next };
+    keepExtras({ ...project!.extras, [SETTINGS]: next });
     unsaved = true;
   }
 
@@ -1683,14 +1792,14 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     const sung = await openTracks(files), on = playing;
     if (!sung) throw new Error("The tracks are not complete.");
     if (singing) await choose(player.instrument); // lets go of the older singing
-    project!.extras = { ...Object.fromEntries(Object.entries(project!.extras).filter(([name]) => !name.startsWith(SUNG))), ...files };
+    keepExtras({ ...Object.fromEntries(Object.entries(project!.extras).filter(([name]) => !name.startsWith(SUNG))), ...files });
     tracks = sung;
     const last = report();
     if (last?.singAgain) project!.extras[REPORT] = new TextEncoder().encode(`${JSON.stringify({ ...last, singAgain: undefined }, null, 1)}\n`); // done now
     unsaved = true;
     paintSounds();
     if (!on) { await choose("tracks"); paintSounds(); }
-    tell("The singing is in. Press play to hear it, and save the project to keep it.", false, h("button", { onclick: () => singer?.openTracks() }, "Make the learning tracks"));
+    if (!sungIn()) tell("The singing is in. Press play to hear it, and save the project to keep it.", false, h("button", { onclick: () => singer?.openTracks() }, "Make the learning tracks"));
   }
 
   const same = (a: Uint8Array | undefined, b: Uint8Array): boolean => a !== undefined && a.length === b.length && a.every((x, i) => x === b[i]);
@@ -1698,20 +1807,21 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   const singer: Singer | null = services.singSongs ? new Singer(services.singSongs, {
     root, attempt, nameOf,
     singers: () => project!.voices.map((v) => v.id),
-    song: async () => (project && music ? { title: title.textContent || project.name, id: await sha256(project.xml), bpm: vocalSettings().tempo?.[0].bpm ?? vocalSettings().speed ?? bpm, doubtful: openTasks().length, scoreSha256: await sha256(music.xml) } : null),
+    song: async () => (project && music ? { title: titleInKey(), id: await sha256(source!.xml), bpm: vocalSettings().tempo?.[0].bpm ?? vocalSettings().speed ?? bpm, doubtful: openTasks().length, scoreSha256: await sha256(music.xml) } : null),
     async pack(speed) {
       singAt(speed);
       const extras = Object.fromEntries(Object.entries(project!.extras).filter(([name]) => name === SETTINGS));
-      return new Blob([await saveProject({ ...project!, original: null, extras }, music!.xml, music!.analysis)]);
+      return new Blob([await saveProject({ ...source!, original: null, extras }, music!.xml, music!.analysis)]);
     },
     has: (files) => Object.entries(files).every(([name, bytes]) => same(project?.extras[name], bytes)),
     add: addSinging,
     hasSinging: () => tracks !== null,
+    otherKey: () => { const sung = sungIn(); return sung ? { sung, shown: keyIn() } : null; },
     wrongLengths: () => [...Map.groupBy(wrongLengths(), (i) => i.measure!)].map(([measure, items]) => ({ number: music!.score.measures[measure].number, singers: items.map((i) => nameOf(music!.score.notes.find((n) => n.id === i.noteIds[0])?.voice ?? "")), show: () => checkMeasure(measure), ask: claudeCanCheck(measure) ? () => askClaude(measure) : undefined })),
     keyNote: () => (project && firstPitch?.keyNote()?.name) || null,
     async packSung() {
       const note = firstPitch?.keyNote(), pipe: Record<string, Uint8Array> = note ? { [PIPE]: new Uint8Array(await (await fetch(note.sound)).arrayBuffer()) } : {};
-      return new Blob([await saveProject({ ...project!, original: null, extras: { ...project!.extras, ...pipe } }, music!.xml, music!.analysis)]);
+      return new Blob([await saveProject({ ...source!, original: null, extras: { ...source!.extras, ...pipe } }, music!.xml, music!.analysis)]);
     },
     announce: (words, button, act) => tell(words, false, h("button", { onclick: act }, button)),
     show() { tab = "sing"; drawPanel(); },
@@ -1746,7 +1856,8 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
 
   const learning: LearningTab | null = services.learningTracks ? new LearningTab(services.learningTracks, {
     root, attempt,
-    song: async () => (project ? { title: title.textContent || project.name, song: await sha256(project.xml) } : null),
+    song: async () => (source ? { title: title.textContent || source.name, song: await sha256(source.xml) } : null),
+    key: () => ({ shown: keyIn(), original: keyIn(0), sung: sungIn() ?? keyIn() }),
     singing: () => tracks?.tracks ?? null,
     course() {
       if (!music) return null;
@@ -1770,7 +1881,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     const p = project, hash = await sha256(p.xml);
     if (p !== project) return openSong();
     return { code: hash.slice(0, 10), title: title.textContent || p.name, xml: p.xml, voices: p.voices, edits: p.edits, reading: p.reading, score: music.score, analysis: music.analysis, items: music.items, tasks: openTasks(),
-      credits: credits(), hasPages: Boolean(pages && p.reading), selected: chord ? { chord, noteId } : null, version: versionOf(p) };
+      credits: credits(), hasPages: Boolean(pages && p.reading), selected: chord ? { chord, noteId } : null, version: versionOf(p), transposed: shift ? { how: howFar(shift.semitones), from: keyIn(0) } : undefined };
   }
 
   const VERSION = "assistant/version.json";
@@ -1836,12 +1947,12 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   }
 
   async function saveFor(args: Arguments): Promise<AssistantAnswer> {
-    const song = await openSong(), folder = wanted(args, "folder") ?? place?.folder, saving = project!, at = place;
+    const song = await openSong(), folder = wanted(args, "folder") ?? place?.folder, saving = source!, at = place;
     free();
     if (!folder) throw new AssistantProblem("Nothing was saved. The person opened this song in the app, which doesn't know its folder. Ask in which folder the song file should go, or ask the person to press Save.");
     const same = at?.name && at.sha256 && folder === at.folder ? at : null, data = await saveProject(saving, music!.xml, music!.analysis);
     const saved = await files().write(folder, same?.name ?? saving.name + EXTENSION, data, same?.sha256);
-    if (project === saving) { unsaved = false; place = { folder: saved.folder, name: saved.name, sha256: saved.sha256 }; }
+    if (source === saving) { unsaved = false; place = { folder: saved.folder, name: saved.name, sha256: saved.sha256 }; }
     return { text: `Saved as ${saved.path}${same && saved.name !== same.name ? ". The file it was opened from has changed since then, so it was left alone" : ""}.\nStill open in this song: ${listDoubts(song)}` };
   }
 
@@ -1881,7 +1992,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     const kept: Project["extras"] = settings && plan.score.measures.length === song.score.measures.length ? { [SETTINGS]: settings } : {};
     const next: Project = { name: song.version ? old.name : `${old.name} (${plan.version.name})`, xml: plan.xml, reading: plan.reading, voices: old.voices, edits: plan.edits, original: null, notes: [],
       extras: { ...kept, [VERSION]: new TextEncoder().encode(`${JSON.stringify(plan.version, null, 1)}\n`) } };
-    const before = { project: old, place, unsaved, made: next };
+    const before = { project: source!, place, unsaved, made: next };
     await show(next, true);
     past.push(before);
     if (!song.version) place = place && { folder: place.folder };
@@ -1896,8 +2007,8 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   /** Goes back to before the last rewriting. */
   async function stepBack(): Promise<void> {
     const last = past.at(-1);
-    if (!last || !project || project.xml !== last.made.xml) throw new ReaderProblem("There is no rewriting to undo here. The song that this version was made from is still in its own file.");
-    if (JSON.stringify(project.edits) !== JSON.stringify(last.made.edits)) throw new ReaderProblem("Corrections were made after the rewriting. Undo those first.");
+    if (!last || !source || source.xml !== last.made.xml) throw new ReaderProblem("There is no rewriting to undo here. The song that this version was made from is still in its own file.");
+    if (JSON.stringify(source.edits) !== JSON.stringify(last.made.edits)) throw new ReaderProblem("Corrections were made after the rewriting. Undo those first.");
     const rest = past.slice(0, -1);
     await show(last.project, last.unsaved);
     [past, place] = [rest, last.place];
@@ -2006,17 +2117,18 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     return true;
   }
   async function saveWhole(): Promise<void> {
-    const saving = project;
-    if (await put(project!.name + EXTENSION, await saveProject(project!, music!.xml, music!.analysis), "application/zip") && project === saving) unsaved = false;
+    const saving = source;
+    if (await put(source!.name + EXTENSION, await saveProject(source!, music!.xml, music!.analysis), "application/zip") && source === saving) unsaved = false;
   }
   async function saveOriginal(): Promise<void> {
     const { annotateOriginal } = await import("./pdf.ts");
-    const { labels, degrees, levels } = drawn();
-    await put(`${project!.name} with chords.pdf`, await annotateOriginal(project!.original!, project!.reading as Reading, music!.analysis.chords, labels, degrees, levels, async (n) => { const c = await pages?.page(n, 1700); return c ? c.getContext("2d")!.getImageData(0, 0, c.width, c.height) : null; }), "application/pdf");
+    // The pages cannot be transposed, so what is written on them is in their key too.
+    const { analysis, marks: { labels, degrees } } = ownMusic!, levels = drawn().levels;
+    await put(`${project!.name} with chords${shift ? " (original key)" : ""}.pdf`, await annotateOriginal(project!.original!, project!.reading as Reading, analysis.chords, labels, degrees, levels, async (n) => { const c = await pages?.page(n, 1700); return c ? c.getContext("2d")!.getImageData(0, 0, c.width, c.height) : null; }), "application/pdf");
   }
   async function saveClean(): Promise<void> {
     const { cleanCopy } = await import("./pdf.ts");
-    await put(`${project!.name} clean copy.pdf`, await cleanCopy(music!.xml, title.textContent ?? "", credits(), drawn(), Math.min(1, ...Object.values(project!.reading?.notes ?? {}).filter((n) => n.page === 1 && n.box).map((n) => n.box![1]))), "application/pdf");
+    await put(`${nameInKey()} clean copy.pdf`, await cleanCopy(music!.xml, title.textContent ?? "", credits(), drawn(), Math.min(1, ...Object.values(project!.reading?.notes ?? {}).filter((n) => n.page === 1 && n.box).map((n) => n.box![1])), shift ? `Transposed from ${keyIn(0)} to ${keyIn()}` : ""), "application/pdf");
   }
 
   // ---- The start screen

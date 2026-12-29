@@ -3,6 +3,7 @@ import hashlib, json, pathlib, shutil, zipfile
 
 import pytest
 
+import transpose
 import validate
 
 SAMPLE = pathlib.Path(__file__).parent / "sample"
@@ -306,3 +307,60 @@ def test_notes_on_one_stem_count_once(folder):
     for name in ("reading", "analysis", "corrections"):
         edit(folder, name, lambda d: d.update(scoreSha256=sha))
     assert not any("fills" in p for p in validate.check(folder))
+
+
+CASES = json.loads((SAMPLE.parent / "transpose-cases.json").read_text())
+
+
+def test_the_rules_for_transposing():
+    for c in CASES["shifts"]:
+        assert list(transpose.shifts({i: [k] for i, k in enumerate(c["keys"])}, c["semitones"]).values()) == c["fifths"], c
+    for c in CASES["pitches"]:
+        assert transpose.move_pitch(c["pitch"], c["fifths"], c["semitones"]) == c["becomes"], c
+        assert validate.semis(c["becomes"]) - validate.semis(c["pitch"]) == c["semitones"], c
+    for c in CASES["names"]:
+        assert transpose.move_name(c["field"], c["name"], c["fifths"]) == c["becomes"], c
+
+
+def move_project(project, semitones, keys=0):
+    """Does with the corrected files what the app does. `keys` is a mistake in the key signatures."""
+    path = project / "corrected/score.musicxml"
+    fifths = set(transpose.read_shifts(project / "score.musicxml", semitones).values()).pop()
+    tree = validate.etree.parse(str(path))
+    for p in tree.iter("pitch"):
+        name = p.findtext("step") + {-1: "b", 0: "", 1: "#"}[int(p.findtext("alter") or 0)] + p.findtext("octave")
+        new = transpose.move_pitch(name, fifths, semitones)
+        for el in list(p): p.remove(el)
+        for tag, text in (("step", new[0]), ("alter", str(new.count("#") - new[1:].count("b"))), ("octave", new[-1])):
+            validate.etree.SubElement(p, tag).text = text
+    for k in tree.iter("fifths"): k.text = str(int(k.text) + fifths + keys)
+    tree.write(str(path))
+    def move(d):
+        d["scoreSha256"] = validate.sha256(path)
+        for c in d["chords"]:
+            for m in c["members"]: m.update({f: transpose.move_pitch(m[f], fifths, semitones) for f in ("printed", "spelled")})
+            for x in (c, c.get("standsFor", {})):
+                if x.get("root"): x.update(name=transpose.move_chord(x["name"], fifths), root=transpose.move_chord(x["root"], fifths), fifthsFromC=x["fifthsFromC"] + fifths)
+        for k in d["keys"]: k.update(tonic=transpose.move_chord(k["tonic"], fifths), fifthsFromC=k["fifthsFromC"] + fifths)
+    edit(project, "corrected/analysis", move)
+    edit(project, "corrections", lambda d: d.update(transpose=semitones))
+
+
+@pytest.mark.parametrize("semitones", [2, -2, 5])
+def test_a_transposed_project_passes(project, semitones):
+    shutil.rmtree(project / "vocals")
+    move_project(project, semitones)
+    assert validate.check(project) == []
+    edit(project, "corrections", lambda d: d.update(transpose=semitones + 1))
+    assert any("does not follow from the corrections" in p for p in validate.check(project))
+
+
+def test_key_signatures_move_with_the_notes(project):
+    move_project(project, 2, keys=1)
+    assert any("the key signature in m1 does not follow" in p for p in validate.check(project))
+
+
+@pytest.mark.parametrize("wrong", [0, 13, 1.5])
+def test_only_whole_half_steps_within_an_octave(project, wrong):
+    edit(project, "corrections", lambda d: d.update(transpose=wrong))
+    assert validate.check(project)

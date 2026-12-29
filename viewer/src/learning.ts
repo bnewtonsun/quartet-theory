@@ -1,6 +1,7 @@
 /** The "Learning tracks" tab: the tracks that a service on this computer finds for the open song, a player with a balance, and a mixer for the four voices. */
 import { Deck, type Recording } from "./deck.ts";
 import { h, icon } from "./dom.ts";
+import { pretty } from "./pitch.ts";
 
 export type TrackKind = "mix" | "solo" | "left" | "right" | "predominant" | "missing" | "part" | "other";
 export interface LearningTrack { id: string; name: string; kind: TrackKind; voice?: string }
@@ -37,6 +38,8 @@ export interface LearningTracks {
 export interface LearningHost {
   root: HTMLElement;
   song(): Promise<SongRef | null>;
+  /** The key that the music is shown in, that of the page, and that of the singing in the open project. */
+  key(): { shown: string; original: string; sung: string };
   /** The singing in the open project, for the mixer when there are no solo tracks. */
   singing(): { voice: string; bytes: Uint8Array; songStart: number; pan: number }[] | null;
   /** Null when no music is open. */
@@ -59,6 +62,8 @@ const USUAL: Record<string, number> = { T: 79, L: 100, R: 84, B: 89 };
 const loudness = (slider: number): number => (slider / 100) ** 2;
 const MIX = "mix", KEPT = "barbershop.ownMix";
 const time = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+/** The key that the app writes into the name of a folder with tracks of a transposed song. */
+const keyIn = (folder: string): string | null => { const found = [...folder.matchAll(/\(([A-G][#b]? [a-z]+)\)/g)].at(-1); return found ? pretty(found[1]) : null; };
 const lastOf = (folder: string): string => folder.split(/[\\/]/).filter(Boolean).at(-1) ?? folder;
 
 export class LearningTab {
@@ -115,6 +120,16 @@ export class LearningTab {
     if (this.body.isConnected) void this.look();
   }
 
+  /** The song was transposed. The tracks that fit its key best are shown. */
+  moved(): void {
+    this.chosen = "";
+    if (this.current && this.current !== MIX && !this.tracks().some((t) => t.id === this.current)) { this.deck.clear(); [this.current, this.timing] = ["", null]; }
+    this.paint();
+  }
+
+  /** The key of a set. Tracks that the app did not make for another key are taken to be in that of the page. */
+  private keyOf(set: TrackSet): string { return keyIn(lastOf(set.folder)) ?? this.host.key().original; }
+
   pause(): void { if (this.deck.playing) { this.deck.pause(); this.paint(); } }
 
   /** Looks for the tracks of the open song again. */
@@ -139,7 +154,7 @@ export class LearningTab {
     this.paint();
   }
 
-  private shown(): Library["sets"][number] | undefined { return this.found?.sets.find((s) => s.id === this.chosen) ?? this.found?.sets[0]; }
+  private shown(): Library["sets"][number] | undefined { return this.found?.sets.find((s) => s.id === this.chosen) ?? this.found?.sets.find((s) => this.keyOf(s) === this.host.key().shown) ?? this.found?.sets[0]; }
   private tracks(): LearningTrack[] { return this.shown()?.tracks ?? []; }
 
   private nameOf(t: LearningTrack): string {
@@ -289,7 +304,9 @@ export class LearningTab {
     mix.replaceChildren(icon(own && playing ? "pause" : "play"), own && playing ? "Pause my mix" : "Play my mix");
     mix.setAttribute("aria-pressed", String(own));
     mix.disabled = !mixes || own && this.loading;
-    this.mixer.querySelector<HTMLElement>("#own-mix-hint")!.hidden = mixes;
+    const { shown, sung } = this.host.key(), hint = this.mixer.querySelector<HTMLElement>("#own-mix-hint")!, elsewhere = mixes && !this.solos() && sung !== shown;
+    hint.hidden = mixes && !elsewhere;
+    hint.textContent = elsewhere ? `This singing is in ${sung}. The music is in ${shown} now.` : "This needs each voice by itself: a solo track for all four parts.";
     this.list.replaceChildren(...this.choices());
     this.foot.replaceChildren(...this.extras());
     this.progress();
@@ -311,6 +328,8 @@ export class LearningTab {
       const pick = h("select", { id: "track-set", onchange: () => { this.chosen = pick.value; this.deck.clear(); this.current = ""; this.paint(); } }, ...found.sets.map((s) => h("option", { value: s.id, selected: s === this.shown() }, `${lastOf(s.folder)} (${s.count})`)));
       out.push(h("label", { class: "field", for: "track-set" }, "Folder", pick));
     }
+    const set = this.shown(), { shown, original } = this.host.key();
+    if (set && this.keyOf(set) !== shown) out.push(h("p", { class: "doubt", id: "track-key" }, `${keyIn(lastOf(set.folder)) ? `These tracks are in ${this.keyOf(set)}` : `As far as the app knows, these tracks are in the original key, ${original}`}. The music is in ${shown} now.${this.host.making().possible ? " To practice in that key, have the song sung again and make new tracks. These will stay." : ""}`));
     if (!all.length) { if (this.host.making().count === null) out.push(this.none()); return out; }
     const take = (kind: TrackKind, voice?: string): LearningTrack | undefined => { const t = all.find((x) => left.has(x) && x.kind === kind && x.voice === voice); if (t) left.delete(t); return t; };
     const mix = take("mix"), rows = ROWS.map((row) => [row, VOICES.map((v) => take(row[0], v))] as const).filter(([, cells]) => cells.some(Boolean));

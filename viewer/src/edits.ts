@@ -7,7 +7,7 @@ import { readSigns, signsText, writeMark, writeSigns } from "./signs.ts";
 import { settleTies } from "./ties.ts";
 import { after, child, drop, insertBefore, kids, make, num, parseXml, text, toXml } from "./xml.ts";
 
-const SIGNS: Record<number, string> = { [-2]: "flat-flat", [-1]: "flat", 0: "natural", 1: "sharp", 2: "double-sharp" };
+export const SIGNS: Record<number, string> = { [-2]: "flat-flat", [-1]: "flat", 0: "natural", 1: "sharp", 2: "double-sharp" };
 
 export const isApplied = (e: Edit): boolean => (e.status ?? "applied") === "applied";
 export const isPerson = (e: Edit): boolean => e.by?.kind !== "ai";

@@ -1,0 +1,45 @@
+{
+ "shifts": [
+  {"keys": [0], "semitones": 2, "fifths": [2]},
+  {"keys": [-2], "semitones": 2, "fifths": [2]},
+  {"keys": [1], "semitones": 1, "fifths": [-5]},
+  {"keys": [5], "semitones": 1, "fifths": [-5]},
+  {"keys": [0], "semitones": 6, "fifths": [-6]},
+  {"keys": [0], "semitones": -6, "fifths": [-6]},
+  {"keys": [-3, -3, 4], "semitones": 3, "fifths": [-3, -3, -3]},
+  {"keys": [0, 0, 6], "semitones": 2, "fifths": [2, 2, -10]},
+  {"keys": [2, -1, 5], "semitones": -3, "fifths": [3, 3, -9]},
+  {"keys": [-5], "semitones": -1, "fifths": [5]},
+  {"keys": [4], "semitones": 12, "fifths": [0]},
+  {"keys": [-6, 1, 1], "semitones": 7, "fifths": [1, 1, 1]},
+  {"keys": [3, 3, -4], "semitones": -5, "fifths": [1, 1, 1]}
+ ],
+ "pitches": [
+  {"pitch": "B3", "fifths": 2, "semitones": 2, "becomes": "C#4"},
+  {"pitch": "B3", "fifths": -10, "semitones": 2, "becomes": "Db4"},
+  {"pitch": "C4", "fifths": 5, "semitones": -1, "becomes": "B3"},
+  {"pitch": "C4", "fifths": -7, "semitones": -1, "becomes": "Cb4"},
+  {"pitch": "Cb4", "fifths": 2, "semitones": 2, "becomes": "Db4"},
+  {"pitch": "B#3", "fifths": 2, "semitones": 2, "becomes": "C##4"},
+  {"pitch": "F##4", "fifths": 7, "semitones": 1, "becomes": "G#4"},
+  {"pitch": "E4", "fifths": -4, "semitones": -4, "becomes": "C4"},
+  {"pitch": "Bb2", "fifths": 2, "semitones": 2, "becomes": "C3"},
+  {"pitch": "Gb3", "fifths": -5, "semitones": 1, "becomes": "Abb3"},
+  {"pitch": "Fbb4", "fifths": -7, "semitones": -1, "becomes": "Ebb4"},
+  {"pitch": "A4", "fifths": 0, "semitones": -12, "becomes": "A3"}
+ ],
+ "names": [
+  {"field": "chord-name", "name": "Bb7", "fifths": 2, "becomes": "C7"},
+  {"field": "chord-name", "name": "Edim7", "fifths": -3, "becomes": "Gdim7"},
+  {"field": "chord-name", "name": "Gb7", "fifths": -4, "becomes": "D7"},
+  {"field": "chord-name", "name": "Bdim7", "fifths": -5, "becomes": "Cdim7"},
+  {"field": "chord-name", "name": "Gbdim7", "fifths": -1, "becomes": "Bdim7"},
+  {"field": "chord-name", "name": "Eaug", "fifths": 7, "becomes": "E#aug"},
+  {"field": "chord-name", "name": "F#m7b5", "fifths": 5, "becomes": "E#m7b5"},
+  {"field": "chord-name", "name": "N.C.", "fifths": 3, "becomes": "N.C."},
+  {"field": "key", "name": "Bb major", "fifths": 2, "becomes": "C major"},
+  {"field": "key", "name": "E major", "fifths": 6, "becomes": "Bb major"},
+  {"field": "key", "name": "F# minor", "fifths": 5, "becomes": "F minor"},
+  {"field": "key", "name": "D dorian", "fifths": -5, "becomes": "Eb dorian"}
+ ]
+}

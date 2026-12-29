@@ -1,0 +1,62 @@
+# Temporary: compares the faster reader with the one on main, on real Windows PCs.
+name: Same reading
+on:
+  push:
+    paths: [".github/workflows/same.yml"]
+permissions:
+  contents: read
+jobs:
+  pages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq lilypond musescore3
+          pip install -q numpy opencv-python-headless pypdfium2 pillow lxml scipy
+          cd reader
+          python -m kit.make pages 14 200
+          python - <<'P'
+          import glob, os, shutil
+          import pypdfium2
+          from PIL import Image
+          from kit.degrade import degrade
+          os.mkdir("out")
+          for k, f in enumerate(sorted(glob.glob("pages/*/page.pdf"))):
+              name = f.split("/")[1]
+              if k % 3 == 0:
+                  shutil.copy(f, f"out/{name}.pdf")
+                  continue
+              looks = []
+              for i, page in enumerate(pypdfium2.PdfDocument(f)):
+                  gray = page.render(scale=200 / 72, grayscale=True).to_numpy()
+                  looks.append(Image.fromarray(degrade(gray.reshape(gray.shape[:2]).copy(), 10 * k + i)))
+              looks[0].save(f"out/{name}-scan.pdf", save_all=True, append_images=looks[1:], resolution=200)
+          P
+      - uses: actions/upload-artifact@v4
+        with: { name: pages, path: reader/out, retention-days: 2 }
+  windows:
+    needs: pages
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: { part: [0, 1, 2, 3] }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - uses: actions/download-artifact@v4
+        with: { name: pages, path: pages }
+      - shell: pwsh
+        run: |
+          pip install --quiet -r reader/windows/requirements.lock
+          git worktree add ../before origin/main
+          python reader/homr_page.py
+          cd reader
+          $all = (Get-ChildItem ../pages/*.pdf).FullName
+          $mine = 0..($all.Count - 1) | Where-Object { $_ % 4 -eq ${{ matrix.part }} } | ForEach-Object { $all[$_] }
+          python -m kit.same ../../before/reader . @mine

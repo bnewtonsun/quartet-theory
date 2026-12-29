@@ -91,6 +91,15 @@ export class FirstPitchTab {
   /** Forgets what belonged to the song before. */
   opened(): void { this.stop(); this.key = undefined; this.route = 0; }
 
+  /** The song was transposed, so a key that a person chose moves along. */
+  moved(semitones: number): void {
+    this.stop();
+    this.route = 0;
+    if (!this.key) return;
+    const to = (midi(`${this.key.tonic}4`) + semitones + 24) % 12;
+    this.key = { ...this.key, tonic: KEYS.find((k) => midi(`${k}4`) % 12 === to) ?? this.key.tonic };
+  }
+
   /** Ends a practice run, also in a silent moment. */
   stop(): void {
     if (this.held !== null && this.held === this.host.soundTurn()) this.host.release();

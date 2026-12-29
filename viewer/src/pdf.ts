@@ -133,7 +133,7 @@ const base64 = (bytes: Uint8Array): string => { let s = ""; for (let i = 0; i < 
 const PAPER = { width: 612, height: 792, side: 42, top: 40, bottom: 46 };
 
 /** Draws the music again on new pages, with every text of the original. `musicTop` is how far down its first page the music began. */
-export async function cleanCopy(xml: string, title: string, texts: PageText[], marks: Marks, musicTop: number): Promise<Uint8Array<ArrayBuffer>> {
+export async function cleanCopy(xml: string, title: string, texts: PageText[], marks: Marks, musicTop: number, moved = ""): Promise<Uint8Array<ArrayBuffer>> {
   const [{ jsPDF }, { svg2pdf }] = await Promise.all([import("jspdf"), import("svg2pdf.js")]);
   const pdf = new jsPDF({ unit: "pt", format: "letter", compress: true });
   for (const [url, style] of [[regularUrl, "normal"], [boldUrl, "bold"]]) {
@@ -158,6 +158,7 @@ export async function cleanCopy(xml: string, title: string, texts: PageText[], m
   for (const t of [...of("title").slice(1), ...of("subtitle"), ...notes.filter(above).map((x) => x.text)]) put(t, 11, "normal", "center");
   y += 4;
   for (const t of of("lyricist", "composer", "arranger", "date")) put(t, 9.5, "normal", "right");
+  if (moved) put(moved, 9.5, "normal", "right");
   for (const t of of("tempo")) put(t, 10, "bold", "left");
   y += 8;
   const foot = of("copyright");

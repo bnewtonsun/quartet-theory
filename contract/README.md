@@ -1,4 +1,4 @@
-# The contract, version 0.23
+# The contract, version 0.24
 
 These files are all that the subsystems share. `schemas/` gives the exact fields. This page gives the rules a schema cannot hold.
 
@@ -12,7 +12,7 @@ These files are all that the subsystems share. `schemas/` gives the exact fields
 | Song file | vocals | What each singer sings, in the order it is performed, `song.schema.json` |
 | `vocals/tracks/` | vocals | The exported voices, so that the viewer can play them, `tracks.schema.json` |
 
-Version 0.23 lets the vocals service say where the notes of a song are in a learning track. No file changes. Version 0.22 lets an assistant such as the Claude app work on songs: `through` in corrections, rewritten versions, and the assistant service at the end of this page. Version 0.21 says how far each singer is (`shares`), since the plugin can sing several parts at the same time. Version 0.20 lets the voices be more than the installed ones, since the synthesizer's own list names all that a person has. Version 0.19 let the vocals service say how many voices are installed, and which ones it leaves out. Version 0.18 added the library of learning tracks to the vocals service. Version 0.17 makes `share` an estimate from the time that earlier parts took. Version 0.16 made `share` say how far a whole part is, where it was one pass over it. Version 0.15 lets the synthesizer's plugin sing without its window. Version 0.14 let the app write the synthesizer's project itself, with the voices. Version 0.13 made the learning tracks a step of their own in the vocals service. Version 0.12 added signs and marks to corrections, so `corrections.json` says 0.12, and the slides and the main speed to the song file and the vocal settings. Version 0.11 lets the vocals service say which synthesizer it found, or why the app cannot work with it. Version 0.10 added `verse` to corrections. Version 0.9 added the vocals service at the end of this page. The other files have not changed since and say 0.8 or less.
+Version 0.24 added `transpose` to corrections. Version 0.23 let the vocals service say where the notes of a song are in a learning track. No file changes. Version 0.22 lets an assistant such as the Claude app work on songs: `through` in corrections, rewritten versions, and the assistant service at the end of this page. Version 0.21 says how far each singer is (`shares`), since the plugin can sing several parts at the same time. Version 0.20 lets the voices be more than the installed ones, since the synthesizer's own list names all that a person has. Version 0.19 let the vocals service say how many voices are installed, and which ones it leaves out. Version 0.18 added the library of learning tracks to the vocals service. Version 0.17 makes `share` an estimate from the time that earlier parts took. Version 0.16 made `share` say how far a whole part is, where it was one pass over it. Version 0.15 lets the synthesizer's plugin sing without its window. Version 0.14 let the app write the synthesizer's project itself, with the voices. Version 0.13 made the learning tracks a step of their own in the vocals service. Version 0.12 added signs and marks to corrections, so `corrections.json` says 0.12, and the slides and the main speed to the song file and the vocal settings. Version 0.11 lets the vocals service say which synthesizer it found, or why the app cannot work with it. Version 0.10 added `verse` to corrections. Version 0.9 added the vocals service at the end of this page. The other files have not changed since and say 0.8 or less.
 
 Each JSON file except the vocal settings names the score it describes by its SHA-256.
 
@@ -77,6 +77,18 @@ What the page prints about these stays in `score.musicxml` in MusicXML's own way
 ### Edits through an assistant
 
 A person can ask an assistant, such as Claude, to change the open song. Such an edit is the person's decision and not a proposal of an AI, so it counts like any other edit by the person, and a later check can't override it. It says `"by": {"kind": "person", "through": "Claude"}`, `reason` says what the person asked for, and all edits of one request share a `group`, so that they are undone together. An assistant that looks for mistakes by itself, as the check does, is an AI and never uses `through`. The app writes the version 0.22 only when a project holds such an edit, and 0.12 otherwise.
+
+### Transposing
+
+`transpose` in `corrections.json` moves the whole song by that many half steps, up to 12 up or down. `score.musicxml`, `reading.json` and every edit stay in the key of the page. The files in `corrected/` are in the new key, so everything that is made from them, such as the song file, follows by itself. The app writes the version 0.24 only when a song is transposed.
+
+- Every note moves by the same interval, counted in letters as well as in half steps. B3 up a whole step is C#4 and never Db4. Key signatures, chord names and keys move by the same interval.
+- Half steps leave two such intervals to choose from, as in C sharp and D flat. The one is taken with fewer measures whose signature has more than six sharps or flats, then the one with fewer sharps and flats in the signatures, and otherwise the flat one. An octave changes no name.
+- Where a signature would still have more than six, that whole section takes the other interval. It never happens to a single note.
+- No note gets three sharps or flats. A chord root gets no more than one, and a named key no signature with more than seven. Such a name takes its other spelling.
+- The sung tracks in a project keep the key they were sung in. The app compares the pitches in `song.json` with the score, and says so when they differ.
+
+`transpose.py` follows these rules, the viewer has its own copy, and `transpose-cases.json` keeps the two alike.
 
 ### Proposals, answers and groups
 

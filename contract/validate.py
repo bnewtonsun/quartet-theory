@@ -10,6 +10,7 @@ from lxml import etree
 from edits import apply_edits, apply_marks, named_places, read_voices, semis
 from performance import read_marks
 from song import check_song
+from transpose import move_name, move_pitch, read_shifts, signatures
 
 DEGREE = {"1": 0, "2": 2, "3": 4, "4": 5, "5": 7, "6": 9, "7": 11, "9": 14, "11": 17, "13": 21}
 
@@ -154,6 +155,12 @@ def check_marks(wanted, found):
     bad = [f"corrected score: the signs in {m} should be {' '.join(s) or 'none'}" for m, s in wanted[0].items() if s != found[0].get(m)]
     return bad + [f"corrected score: the marks in {m} do not follow from the corrections" for m, w in wanted[1].items() if plain(w) != plain(found[1].get(m, []))]
 
+def check_signatures(original, corrected, moved):
+    """In a transposed song, each key signature moves as far as the notes under it."""
+    parts = lambda path: [signatures(p) for p in etree.parse(str(path)).getroot().iter("part")]
+    return [f"corrected score: the key signature in {m} does not follow from transposing" for old, new in zip(parts(original), parts(corrected))
+            for m, held in old.items() if m in moved and new.get(m) != [k + moved[m] for k in held]]
+
 def check_tracks(folder):
     """The exported voices, with the song file they were sung from. That one may be older than the score."""
     missing = [n for n in ("tracks.json", "song.json") if not (folder / n).exists()]
@@ -197,6 +204,11 @@ def check_project(folder, song=None):
     if "reading" in docs: bad += check_reading(docs["reading"], notes, lengths)
     problems, wanted = apply_edits(docs["corrections"]["edits"], notes, lengths, voices)
     have, _ = read_score(fixed / "score.musicxml")
+    semitones = docs["corrections"].get("transpose", 0)
+    moved = read_shifts(folder / "score.musicxml", semitones)
+    for n in wanted.values():
+        if n["pitch"] and n["measure"] in moved: n["pitch"] = move_pitch(n["pitch"], moved[n["measure"]], semitones)
+    if semitones: bad += check_signatures(folder / "score.musicxml", fixed / "score.musicxml", moved)
     ties = () if docs["corrections"]["contractVersion"] in ("0.1", "0.2", "0.3", "0.4") else ("tie",)
     singing = apply_edits([], have, lengths, voices)[1]
     wanted, found = sung(wanted, *ties), sung(singing, *ties)
@@ -206,6 +218,7 @@ def check_project(folder, song=None):
         bad += said + check_marks(marked, read_marks(fixed / "score.musicxml"))
     starts = measure_starts(have, lengths)
     more, held = named_places(docs["corrections"]["edits"], starts)
+    held = [(field, start, stop, {**e, "after": move_name(field, e["after"], moved[e["at"]["measureId"]])}) for field, start, stop, e in held]
     return (bad + problems + more + check_chords(corrected["analysis"], have) + check_names(corrected["analysis"], held, starts)
             + check_vocals(folder, song, singing, lengths))
 

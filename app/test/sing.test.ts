@@ -126,8 +126,35 @@ test("a song goes to Synthesizer V and comes back sung", { timeout: 180000 }, as
   const files = unzipSync(readFileSync(saved));
   assert.equal(JSON.parse(strFromU8(files["vocals/settings.json"])).speed, 120);
   execFileSync(python, [join(root, "contract/validate.py"), saved]);
-  await page.close();
   if (process.env.KEEP) writeFileSync(join(process.env.KEEP, "sung.barbershop"), readFileSync(saved));
+
+  // In another key, the song is sung again, and the tracks of both keys stay side by side.
+  await page.click("[aria-label='Up a half step']");
+  await page.waitForSelector(".notice >> text=The sung tracks were sung in B♭ major");
+  await page.click("#tab-tracks");
+  await page.waitForSelector("#track-key >> text=The music is in B major now");
+  await page.click(".panel >> text=Make them again");
+  await page.waitForSelector("dialog >> text=The singing in this song is in B♭ major, and the music is in B major now.");
+  assert.equal(await page.locator("dialog >> text=/Make the 17|again$/").count(), 0, "no tracks are made from singing in the old key");
+  await page.click("dialog >> text=Close");
+  await page.click("#tab-sing");
+  await page.locator(".panel >> text=Send the song again").first().click();
+  await page.click("text=Send to Synthesizer V");
+  await page.waitForSelector(".steps");
+  assert.match(studio("run"), /4 tracks with \d+ notes/);
+  studio("export", "TLRB");
+  await page.waitForFunction(() => (document.getElementById("instrument") as HTMLSelectElement).value === "tracks", undefined, { timeout: 90000 });
+  assert.equal(await page.locator("#instrument option[value=tracks]").textContent(), "Sung tracks");
+  await page.click("#tab-tracks");
+  await page.click(".panel >> text=Make them again");
+  await page.click("dialog >> text=Make the 17 learning tracks");
+  await page.waitForSelector("dialog progress");
+  await page.click("dialog >> text=Close");
+  await page.waitForSelector(".notice >> text=The learning tracks of this song are ready", { timeout: 90000 });
+  assert.deepEqual(["Aura Lee", "Aura Lee (B major)"].map((f) => readdirSync(join(home, "Barbershop/Learning tracks", f)).length), [17, 17]);
+  await page.waitForFunction(() => document.querySelector<HTMLSelectElement>("#track-set")?.selectedOptions[0].textContent?.startsWith("Aura Lee (B major)"));
+  assert.equal(await page.locator("#track-key").count(), 0);
+  await page.close();
 });
 
 test("closing the app in between loses nothing", { timeout: 180000 }, async () => {
