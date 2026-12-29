@@ -18,7 +18,9 @@ def ask(path, method="GET", data=None, kind="application/json"):
         return json.loads(text) if text else None
 
 
-def workers(): return subprocess.run(["pgrep", "-f", "sing_with_plugin.py"], capture_output=True, text=True).stdout.split()
+def those(pattern): return subprocess.run(["pgrep", "-f", pattern], capture_output=True, text=True).stdout.split()
+def workers(): return those("sing_with_plugin.py")
+def quit_app(): subprocess.run(["osascript", "-e", 'tell application "Quartet Theory" to quit'], capture_output=True)  # it says "canceled" when the app first tidies up and then ends
 
 
 def until(what, seconds, why):
@@ -62,7 +64,8 @@ try:
 
     ask(f"/vocals/handoffs/{sent['id']}/sing", "POST")
     until(workers, 60, "The plugin did not start again.")
-    subprocess.run(["osascript", "-e", 'tell application "Quartet Theory" to quit'], check=True)
+    quit_app()
+    until(lambda: not those("Quartet Theory.app/Contents/MacOS/Quartet Theory"), 20, "The app did not quit.")
     until(lambda: not workers(), 20, "The plugin goes on after the app was closed.")
     print("Closing the app ended the singing.")
 
@@ -74,7 +77,7 @@ try:
     until(lambda: not workers(), 20, "The plugin goes on after the app was ended by force.")
     print("Ending the app by force ended the singing.")
 finally:
-    subprocess.run(["osascript", "-e", 'tell application "Quartet Theory" to quit'], capture_output=True)
+    quit_app()
     log = home / "Library/Application Support/Quartet Theory/desktop-log.txt"
     if log.exists(): print(log.read_text(errors="replace")[-6000:])
     for left in (plugin, program, studio): shutil.rmtree(left, ignore_errors=True)

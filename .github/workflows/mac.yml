@@ -58,14 +58,9 @@ jobs:
           ls -la /tmp/image
           ditto "/tmp/image/Quartet Theory.app" "/Applications/Quartet Theory.app"
           hdiutil detach -quiet /tmp/image
+          ditto -x -k Pretend.zip pretend
           codesign --verify --deep --strict "/Applications/Quartet Theory.app"
           du -sh "/Applications/Quartet Theory.app" "Quartet Theory.dmg"
-      - name: Test the parts that differ on a Mac, also with the app's own audio host
-        run: |
-          ditto -x -k Pretend.zip pretend
-          export SINGING_PLUGIN="$PWD/pretend/Pretend.vst3" SINGING_HOST="/Applications/Quartet Theory.app/Contents/Resources/files/vocals/host/libsinging_host.dylib"
-          python -m pytest -q vocals
-          python -m pytest -q assistant
       - name: Use the app
         if: ${{ !cancelled() }}
         working-directory: app
@@ -81,7 +76,14 @@ jobs:
           unzip -p app/test/aura-lee.barbershop original.pdf > a.pdf
           time PYTHONDONTWRITEBYTECODE=1 "$files/python/bin/python3" "$files/reader/read.py" a.pdf read
           shasum -a 256 read/score.musicxml
+      - name: Test the parts that differ on a Mac, also with the app's own audio host
+        if: ${{ !cancelled() }}
+        run: |
+          export SINGING_PLUGIN="$PWD/pretend/Pretend.vst3" SINGING_HOST="/Applications/Quartet Theory.app/Contents/Resources/files/vocals/host/libsinging_host.dylib"
+          python -m pytest -q vocals
+          python -m pytest -q assistant
       - name: Nothing was changed inside the app
+        if: ${{ !cancelled() }}
         run: codesign --verify --deep --strict "/Applications/Quartet Theory.app"
       - name: The app's own log
         if: always()

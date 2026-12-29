@@ -9,7 +9,7 @@ const { DATA, Server, StartProblem } = require("./server.cjs");
 const NAME = "Quartet Theory", PLACE = path.join(DATA, "desktop-window.json"), STARTING = path.join(__dirname, "starting.html");
 const KINDS = { ".barbershop": "Quartet Theory project", ".pdf": "PDF", ".mid": "MIDI", ".musicxml": "MusicXML", ".zip": "ZIP file", ".mp3": "MP3" };
 const server = new Server();
-let window = null, waiting = null, ready = false, busy = false, done = false, stopped = false;
+let window = null, waiting = null, ready = false, busy = false, done = false, stopped = false, asking = 0, probing = false;
 
 app.setName(NAME);
 app.setPath("userData", path.join(DATA, "desktop"));
@@ -23,7 +23,8 @@ else {
 
 function ask(message, buttons, more = {}) {
   const what = { type: "warning", message, buttons, defaultId: 0, cancelId: buttons.length - 1, ...more };
-  return window ? dialog.showMessageBoxSync(window, what) : dialog.showMessageBoxSync(what);
+  asking++;
+  try { return window ? dialog.showMessageBoxSync(window, what) : dialog.showMessageBoxSync(what); } finally { asking--; }
 }
 
 // ---- Starting
@@ -46,7 +47,7 @@ function begin() {
   window.on("page-title-updated", (event) => event.preventDefault());
   window.on("close", remember);
   window.on("closed", () => { done = true; window = null; app.quit(); });
-  window.on("unresponsive", () => { if (ask("The app does not answer.", ["Wait", "Close"], { detail: "Changes that were not saved are lost when you close it.", cancelId: 0 }) === 1) window?.destroy(); });
+  window.on("unresponsive", () => void hangs());
   web.on("will-prevent-unload", (event) => {
     if (ask("This song has changes that are not saved. Close without saving them?", ["Close Without Saving", "Cancel"], { defaultId: 1 }) === 0) event.preventDefault();
   });
@@ -63,6 +64,19 @@ function begin() {
       { detail: "The open song still works. Save it, then close this window and start the app again." });
   };
   void web.loadFile(STARTING);
+}
+
+/** Electron also says "unresponsive" when closing takes over 5 seconds, for example while a person thinks about a question. So the page is tried first. */
+async function hangs() {
+  if (asking || probing || !window) return;
+  probing = true;
+  const web = window.webContents;
+  let timer;
+  const answers = await Promise.race([web.executeJavaScript("true").catch(() => true), new Promise((resolve) => { timer = setTimeout(resolve, 10000, false); })]);
+  clearTimeout(timer);
+  probing = false;
+  if (answers || asking || !window || web.isDestroyed()) return;
+  if (ask("The app does not answer.", ["Wait", "Close"], { detail: "Changes that were not saved are lost when you close it.", cancelId: 0 }) === 1) window?.destroy();
 }
 
 function tell(words, details = "", failed = false) { post({ type: "starting", words, details, failed }); }
