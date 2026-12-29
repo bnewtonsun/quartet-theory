@@ -255,9 +255,9 @@ test("the bands of the map can be sized by mouse and keyboard, and go back to th
   const bands = async (): Promise<number[]> => { await plot(); return [await height(".map-plot"), await height(".map-melody"), await height(".map-words")].map(Math.round); };
   const drag = async (name: string, by: number): Promise<void> => {
     const at = (await page.locator(`.map-handle[aria-label="${name}"]`).boundingBox())!;
-    await page.mouse.move(at.x + 200, at.y + at.height / 2);
+    await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
     await page.mouse.down();
-    await page.mouse.move(at.x + 200, at.y + at.height / 2 + by, { steps: 5 });
+    await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2 + by, { steps: 5 });
     await page.mouse.up();
   };
   const [line0, melody0, words0] = await bands();
@@ -282,7 +282,7 @@ test("the bands of the map can be sized by mouse and keyboard, and go back to th
   await page.focus('.map-handle[aria-label="Space for the line"]');
   await page.keyboard.press("ArrowDown");
   assert.equal((await bands())[2], words0 - 16);
-  await page.locator('.map-handle[aria-label="Space for the line"]').dblclick({ position: { x: 200, y: 5 } });
+  await page.locator('.map-handle[aria-label="Space for the line"]').dblclick({ position: { x: 16, y: 7 } });
   assert.equal((await bands())[2], words0);
   await page.click("#map-usual");
 });
