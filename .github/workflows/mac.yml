@@ -61,21 +61,28 @@ jobs:
           ditto -x -k Pretend.zip pretend
           codesign --verify --deep --strict "/Applications/Quartet Theory.app"
           du -sh "/Applications/Quartet Theory.app" "Quartet Theory.dmg"
-      - name: Use the app
-        if: ${{ !cancelled() }}
-        working-directory: app
-        run: node ../desktop/test/window.mjs "/Applications/Quartet Theory.app" ../results
-      - name: Sing with a stand-in for the Synthesizer V plugin
-        if: ${{ !cancelled() }}
-        run: |
-          python desktop/test/plugin_mac.py "/Applications/Quartet Theory.app" pretend/Pretend.vst3
       - name: Read a song with the app's own reader, to compare with other systems
-        if: ${{ !cancelled() }}
+        timeout-minutes: 15
         run: |
           files="/Applications/Quartet Theory.app/Contents/Resources/files"
           unzip -p app/test/aura-lee.barbershop original.pdf > a.pdf
           time PYTHONDONTWRITEBYTECODE=1 "$files/python/bin/python3" "$files/reader/read.py" a.pdf read
           shasum -a 256 read/score.musicxml
+      - name: Use the app
+        if: ${{ !cancelled() }}
+        timeout-minutes: 20
+        working-directory: app
+        run: node ../desktop/test/window.mjs "/Applications/Quartet Theory.app" ../results
+      - name: What the Mac was busy with
+        if: failure()
+        run: |
+          top -l 2 -n 12 -o cpu -stats pid,command,cpu,time,threads,mem | tail -22
+          for p in $(pgrep -f "read.py"); do sample $p 3 2>/dev/null | head -80 || true; done
+      - name: Sing with a stand-in for the Synthesizer V plugin
+        if: ${{ !cancelled() }}
+        timeout-minutes: 20
+        run: |
+          python desktop/test/plugin_mac.py "/Applications/Quartet Theory.app" pretend/Pretend.vst3
       - name: Test the parts that differ on a Mac, also with the app's own audio host
         if: ${{ !cancelled() }}
         run: |
