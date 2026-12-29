@@ -1,4 +1,4 @@
-"""Builds the desktop version for the Mac. Needs a Mac with an Apple chip, Xcode's command line tools, CMake, Python 3.13 and the internet.
+"""Builds the desktop version for the Mac. It is for Macs with the same kind of chip, Apple or Intel, as the one it runs on. Needs Xcode's command line tools, CMake, Python 3.13 and the internet.
 
 Usage: python desktop/mac/build.py <folder with the built web pages> <output.dmg, or a folder>
 
@@ -8,7 +8,7 @@ Without more, the app is signed for nobody in particular: a Mac runs it only aft
 name of a "Developer ID Application" certificate in the keychain, it is signed with that. With MAC_NOTARY as well, the name of a profile that
 `xcrun notarytool store-credentials` made, Apple checks it, and it opens like any other app.
 """
-import json, os, pathlib, plistlib, re, shutil, subprocess, sys, tempfile, time
+import json, os, pathlib, platform, plistlib, re, shutil, subprocess, sys, tempfile, time
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
@@ -16,8 +16,10 @@ sys.path[:0] = [str(ROOT / "reader/windows"), str(HERE.parent)]
 import package, runtime  # noqa: E402
 
 NAME, IDENTITY = "Quartet Theory", "io.github.bnewtonsun.quartet-theory"  # macOS knows the app and its settings by this, so it never changes
-OLDEST = "15.0"  # the reading libraries need it
-ELECTRON = ("https://github.com/electron/electron/releases/download/v45.8.2/electron-v45.8.2-darwin-arm64.zip", "4b70082b29acbb746d1a0d4f20290ca7f988f2c07a29a2082b2b3b88bac79b1e")
+CHIP = platform.machine()  # arm64 is Apple's own, x86_64 is Intel's
+OLDEST = "14.0"  # the reading libraries need it
+FOR_MACS = "https://github.com/electron/electron/releases/download/v45.8.2/electron-v45.8.2-darwin-{}.zip"
+ELECTRON = {"arm64": (FOR_MACS.format("arm64"), "4b70082b29acbb746d1a0d4f20290ca7f988f2c07a29a2082b2b3b88bac79b1e"), "x86_64": (FOR_MACS.format("x64"), "5f24b6b10fdc4c40ca1ff4927cc4f7f29a3743f63230a4970d10c282f5b8ab2f")}
 JUCE = ("https://github.com/juce-framework/JUCE.git", "7.0.12")
 FUSES = b"dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX"  # Electron's own mark before its switches: https://www.electronjs.org/docs/latest/tutorial/fuses
 OFF = (0, 2, 3)  # running as plain Node, NODE_OPTIONS, and --inspect: nobody should use the app's signature to run other programs
@@ -43,7 +45,7 @@ def juce_modules(work):
 def singing_host(work):
     """The audio host for the Synthesizer V plugin."""
     made = work / "host"
-    run("cmake", "-S", ROOT / "vocals/host/mac", "-B", made, f"-DJUCE_MODULES={juce_modules(work)}", "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_OSX_ARCHITECTURES=arm64", "-DCMAKE_OSX_DEPLOYMENT_TARGET=13.0", stdout=subprocess.DEVNULL)
+    run("cmake", "-S", ROOT / "vocals/host/mac", "-B", made, f"-DJUCE_MODULES={juce_modules(work)}", "-DCMAKE_BUILD_TYPE=Release", f"-DCMAKE_OSX_ARCHITECTURES={CHIP}", "-DCMAKE_OSX_DEPLOYMENT_TARGET=13.0", stdout=subprocess.DEVNULL)
     run("cmake", "--build", made, "--parallel", stdout=subprocess.DEVNULL)
     return made / "libsinging_host.dylib"
 
@@ -58,7 +60,7 @@ def window(app, number, build):
     """Electron under the app's own name, with the pages' window in it."""
     with tempfile.TemporaryDirectory() as work:
         archive = pathlib.Path(work) / "electron.zip"
-        archive.write_bytes(runtime.fetch(*ELECTRON))
+        archive.write_bytes(runtime.fetch(*ELECTRON[CHIP]))
         run("ditto", "-x", "-k", archive, work)  # keeps the links inside, which Python's own unpacking does not
         shutil.copytree(pathlib.Path(work) / "Electron.app", app, symlinks=True)
         licenses = app / "Contents/Resources/licenses"
@@ -145,10 +147,12 @@ def assemble(pages, work):
     for name, source in contents.items():
         (files / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, files / name)
-    shutil.copyfile(singing_host(work), files / "vocals/host/libsinging_host.dylib")
+    host = files / "vocals/host/libsinging_host.dylib"
+    host.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(singing_host(work), host)
     more = {f"desktop/mac/{f.name}": f for f in HERE.iterdir() if f.is_file()} | {"desktop/runtime.py": HERE.parent / "runtime.py", "vocals/host/mac/CMakeLists.txt": ROOT / "vocals/host/mac/CMakeLists.txt", "vocals/host/Host.cpp": ROOT / "vocals/host/Host.cpp"}
     (files / "app/build.txt").write_text(package.build_name(contents | more) + "\n", encoding="utf-8")
-    runtime.build(files / "python", "mac")
+    runtime.build(files / "python", CHIP)
     sign(app)
     return app
 
@@ -179,7 +183,7 @@ def build(pages, target):
 def release(pages, folder):
     new = package.version()
     if not new["date"]: raise SystemExit(f"Version {new['version']} has no date in app/changes.json yet. Add it, build the pages again and merge that first.")
-    target = pathlib.Path(folder) / f"{NAME} {new['version']} for Mac.dmg"
+    target = pathlib.Path(folder) / f"{NAME} {new['version']} for Mac{'' if CHIP == 'arm64' else ' with Intel chip'}.dmg"
     if target.exists(): raise SystemExit(f"{target} exists already. Add a new version to app/changes.json instead of replacing it.")
     build(pages, target)
 

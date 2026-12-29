@@ -1,7 +1,8 @@
 """Puts together the Python that comes inside the desktop version, with everything the app needs: nothing is downloaded or installed
 on the computer of the person who uses it. Works on Linux, Windows and macOS, with Python 3.13 and pip.
 
-Usage: python desktop/runtime.py <new folder> [windows | mac]
+Usage: python desktop/runtime.py <new folder> [windows | arm64 | x86_64]
+The last two are Macs, with an Apple chip and with an Intel one.
 
 Python for Windows is the official build, signed by the Python Software Foundation, from its package on nuget.org. The one for the Mac is
 from the python-build-standalone project, because the official one works only from its own place on the disk. The libraries are those
@@ -13,8 +14,14 @@ import compileall, hashlib, io, os, pathlib, re, shutil, subprocess, sys, tarfil
 HERE = pathlib.Path(__file__).resolve().parent
 LOCK = HERE.parent / "reader/windows/requirements.lock"
 PYTHON = ("https://api.nuget.org/v3-flatcontainer/python/3.13.14/python.3.13.14.nupkg", "9ac15cfa6cab1115c83d48f2af55c554efa4d1bb044bbc4ab1c9d17ad426e16c")
-PYTHON_FOR_MAC = ("https://github.com/astral-sh/python-build-standalone/releases/download/20260718/cpython-3.13.14%2B20260718-aarch64-apple-darwin-install_only_stripped.tar.gz", "06469835e1b0f73bcdb6c498a1d60ce579cc43a980754490a6f1e30062f43850")
-FITS = {"windows": "win_amd64", "mac": "macosx_15_0_arm64"}  # Macs with an Apple chip and macOS 15 or later. pip also takes what is made for earlier ones
+FOR_MACS = "https://github.com/astral-sh/python-build-standalone/releases/download/20260718/cpython-3.13.14%2B20260718-{}-apple-darwin-install_only_stripped.tar.gz"
+PYTHON_FOR_MAC = {"arm64": (FOR_MACS.format("aarch64"), "06469835e1b0f73bcdb6c498a1d60ce579cc43a980754490a6f1e30062f43850"), "x86_64": (FOR_MACS.format("x86_64"), "93ec3863e3265ed87382a9216d2e973b47ab7ef330b496c0249bfc2bfc164cee")}
+FITS = {"windows": "win_amd64", "arm64": "macosx_14_0_arm64", "x86_64": "macosx_14_0_x86_64"}  # macOS 14 or later. pip also takes what is made for earlier ones
+# The versions in the lock file are not made for every Mac. These are the last ones that are: name, version and hash. Both read the same as the newer ones.
+OPENCV = "opencv-python-headless"  # from 5.1 on for macOS 15 only
+INSTEAD = {"arm64": {OPENCV: ("5.0.0.93", "030ca5e0837a2963ab36ef896baa9767eb8d2b83353fb28af5a521e40dd8756f")},
+           "x86_64": {OPENCV: ("5.0.0.93", "1e55af3abfb462eeeabe5c775f12bdb36216d8a93a3583d69e6bd6e1d6ba7d00"),
+                      "onnxruntime": ("1.23.2", "162f4ca894ec3de1a6fd53589e511e06ecdc3ff646849b62a9da7489dee9ce95")}}
 MODELS = "https://github.com/liebharc/homr/releases/download/onnx_checkpoints/"
 # As homr's download_weights fetches them for a PC without a graphics card: file, its folder in homr, hash.
 NEEDED = (
@@ -58,7 +65,9 @@ def needed_libraries(system="windows"):
     keep = []
     for entry in re.split(r"\n(?=[a-z0-9])", LOCK.read_text(encoding="utf-8")):
         condition = re.search(r" ; (.+?) \\\n", entry)
-        if entry.split("==")[0] in LEFT_OUT: continue
+        name = entry.split("==")[0]
+        if name in LEFT_OUT: continue
+        if other := INSTEAD.get(system, {}).get(name): entry = f"{name}=={other[0]} \\\n    --hash=sha256:{other[1]}"
         if condition:
             if condition[1] not in ONLY_WINDOWS: raise SystemExit(f"Is this for Windows? {condition[1]}. Add it to ONLY_WINDOWS or LEFT_OUT.")
             if system != "windows": continue
@@ -70,9 +79,10 @@ def needed_libraries(system="windows"):
 def build(target, system="windows"):
     target = pathlib.Path(target)
     if target.exists(): raise SystemExit(f"{target} exists already.")
-    mac = {"windows": False, "mac": True}[system]
+    mac = system in PYTHON_FOR_MAC
+    if not mac and system != "windows": raise SystemExit(f"There is no version for {system}.")
     if mac:
-        with tempfile.TemporaryDirectory() as work, tarfile.open(fileobj=io.BytesIO(fetch(*PYTHON_FOR_MAC))) as t:
+        with tempfile.TemporaryDirectory() as work, tarfile.open(fileobj=io.BytesIO(fetch(*PYTHON_FOR_MAC[system]))) as t:
             t.extractall(work, filter="data")
             shutil.copytree(pathlib.Path(work) / "python", target, symlinks=True)
     else: unpack_for_windows(target)

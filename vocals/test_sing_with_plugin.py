@@ -256,6 +256,7 @@ def test_the_free_memory_of_a_mac():
     assert sing_with_plugin.mac_memory(said) == 4 and sing_with_plugin.mac_memory("") == 0
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows looks elsewhere")
 def test_the_plugin_on_a_mac(tmp_path, monkeypatch):
     monkeypatch.delenv("SINGING_PLUGIN", raising=False)
     monkeypatch.setattr(sing_with_plugin.sys, "platform", "darwin")

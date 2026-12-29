@@ -10,8 +10,11 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    runs-on: macos-15
-    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix: { chip: [Apple, Intel] }
+    runs-on: ${{ matrix.chip == 'Intel' && 'macos-15-intel' || 'macos-15' }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -24,24 +27,25 @@ jobs:
         env: { JUCE_MODULES: "${{ github.workspace }}/../juce/modules" }
       - name: Build the stand-in for the Synthesizer V plugin
         run: |
-          cmake -S vocals/host/mac -B ../standin -DSTANDIN=ON -DJUCE_MODULES="$PWD/../juce/modules" -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 > /dev/null
-          cmake --build ../standin --parallel | tail -3
+          cmake -S vocals/host/mac -B ../standin -DSTANDIN=ON -DJUCE_MODULES="$PWD/../juce/modules" -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 > /dev/null
+          cmake --build ../standin --parallel | tail -40
           mkdir standin && ditto ../standin/Pretend.vst3 standin/Pretend.vst3
           codesign --force --sign - standin/Pretend.vst3
           ditto -c -k --keepParent standin/Pretend.vst3 Pretend.zip
       - uses: actions/upload-artifact@v4
-        with: { name: mac, path: "Quartet Theory.dmg\nPretend.zip", retention-days: 1 }  # only for the next jobs, not for people
+        with: { name: "mac-${{ matrix.chip }}", path: "Quartet Theory.dmg\nPretend.zip", retention-days: 1 }  # only for the next jobs, not for people
   use:
     needs: build
+    if: ${{ !cancelled() }}  # one kind of Mac is tried even if the other could not be built
     strategy:
       fail-fast: false
-      matrix: { system: [macos-15, macos-26] }
+      matrix: { system: [macos-15, macos-26, macos-15-intel] }
     runs-on: ${{ matrix.system }}
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { name: mac }
+        with: { name: "mac-${{ contains(matrix.system, 'intel') && 'Intel' || 'Apple' }}" }
       - uses: actions/setup-python@v5
         with: { python-version: "3.13" }
       - run: npm ci --ignore-scripts
