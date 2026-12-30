@@ -7,8 +7,11 @@ import { child, drop, kids, make, num, text } from "./xml.ts";
 export interface Mark { at: number; part: string | null; text: string }
 /** Speeds and levels from a place on, in quarter notes. */
 export type Steps = [at: number, value: number][];
-/** A measure as it is sung. `held` are the ends of fermatas and `onsets` the starts of notes. */
-export interface Bar { at: number; size: number; cut: boolean; marks: Mark[]; held: number[]; onsets: number[] }
+/** A measure as it is sung. `held` are the ends of fermatas and `onsets` the starts of notes. In a `compound` measure, such as 6/8, eighth notes are counted. */
+export interface Bar { at: number; size: number; cut: boolean; compound?: boolean; marks: Mark[]; held: number[]; onsets: number[] }
+
+/** Such as 4 and 4, or 6 and 8. */
+export type Meter = [beats: number, unit: number];
 
 interface Rule { pattern: string; kind?: string; times?: number; bpm?: number; add?: number; swing?: boolean }
 const WEDGES: Record<string, string> = { crescendo: "crescendo hairpin", diminuendo: "diminuendo hairpin", stop: "hairpin ends" };
@@ -142,7 +145,7 @@ export function writeMark(doc: Document, parts: Element[], index: number, at: nu
   const measures = kids(part, "measure");
   for (const m of measures.slice(0, index + 1)) for (const a of kids(m, "attributes")) { divisions = num(child(a, "divisions")) || divisions; if (child(a, "time")) half = num(child(a, "time", "beat-type")) === 2; }
   const el = make(doc, "direction", "", { placement: "above" }), type = make(doc, "direction-type");
-  const speed = /^([\w .,'-]*?) ?= (\d{2,3})$/.exec(after);
+  const speed = /^([\w .,'%-]*?) ?= (\d{2,3})$/.exec(after);
   const wedge = Object.keys(WEDGES).find((k) => WEDGES[k] === after);
   if (wedge) type.appendChild(make(doc, "wedge", "", { type: wedge }));
   else if (LOUDNESS_SIGNS.includes(after)) { const d = make(doc, "dynamics"); d.appendChild(make(doc, after)); type.appendChild(d); } else if (speed?.[1]) type.appendChild(make(doc, "words", speed[1]));
@@ -203,12 +206,24 @@ export function namedSpeed(words: string, cut: boolean): number | undefined {
   const rule = meaning(words, "pace");
   return rule?.kind === "number" || rule?.kind === "steady" ? speedOf(rule, words, cut) : undefined;
 }
-/** Whether a mark asks for swing or for straight eighths, or nothing when it is about something else. */
-export const swingOf = (words: string): boolean | undefined => meaning(words, "feel")?.swing;
+/** The share of the beat that a mark gives to the first of two eighths: 0.5 for straight ones, more for swing. Nothing when it is about something else. */
+export function swingOf(words: string): number | undefined {
+  const feel = meaning(words, "feel"), percent = /(\d{2}(?:\.\d+)?) ?%/.exec(words);
+  if (!feel) return undefined;
+  return !feel.swing ? STRAIGHT : percent ? Math.min(RULES.swingMost, Math.max(STRAIGHT, Number(percent[1]) / 100)) : RULES.swingFirst;
+}
+/** Whether eighth notes are counted. They already come in threes there or stand alone, so nothing swings. */
+export const isCompound = ([, unit]: Meter): boolean => unit >= 8;
+export const STRAIGHT = 0.5, SWING = RULES.swingFirst;
 /** The same mark with another speed. Its words stay. */
-export const withSpeed = (words: string, bpm: number): string => `${words.replace(/\S*\s*= ?\d{2,3}\b/, "").trim()} = ${bpm}`.trim();
-/** The same mark with another feel. What it says about the speed stays. */
-export const withSwing = (words: string, swing: boolean): string => `${swing ? "Swing" : "Straight"} ${words.replace(/\b(straight|swing|shuffle)\w*( eighths)?|\beven eighths/gi, "").replace(/\s+/g, " ").replace(/^[\s,]+|[\s,]+$/g, "")}`.trim();
+export const withSpeed = (words: string, bpm: number): string => `${words.replace(/[^\sA-Za-z%]*\s*= ?\d{2,3}\b/, "").trim()} = ${bpm}`.trim();
+/** How a mark names an amount of swing, such as "Swing 60%". */
+export const swingWords = (share: number): string => (share <= STRAIGHT ? "Straight" : Math.abs(share - SWING) < 0.001 ? "Swing" : `Swing ${Number((share * 100).toFixed(1))}%`);
+/** The same mark with another feel, or without any. What it says about the speed stays. */
+export function withSwing(words: string, share: number | null): string {
+  const rest = words.replace(/\b(straight|swing|shuffle)\w*( eighths)?|\beven eighths|\d{2}(\.\d+)? ?%/gi, "").replace(/\s+/g, " ").replace(/^[\s,]+|[\s,]+$/g, "");
+  return share === null ? (isKnown(rest) ? rest : "") : `${swingWords(share)} ${rest}`.trim();
+}
 export const isKnown = (words: string): boolean => Boolean(meaning(words, "pace") ?? meaning(words, "feel") ?? meaning(words, "loudness")) || words.split(" ").some((w) => LOUDNESS_SIGNS.includes(w));
 const speedOf = (rule: Rule, words: string, cut: boolean): number => (rule.kind === "number" ? Number(/= ?(\d{2,3})/.exec(words)![1]) : rule.bpm! * (cut ? RULES.cutTime : 1));
 
@@ -267,16 +282,16 @@ export function paces(bars: Bar[], usual: number): Steps {
     if (rule.kind === "number" || rule.kind === "steady") steady = speedOf(rule, words, cut);
     course.set(at, now = steady * (rule.times ?? 1));
   });
-  let swing = false;
+  let share = STRAIGHT;
   for (const b of bars) for (let beat = 0; beat < Math.floor(b.size + NEAR); beat++) {
-    for (const m of b.marks) { const feel = m.at >= beat - NEAR && m.at < beat + 1 - NEAR ? meaning(m.text, "feel") : undefined; if (feel) swing = feel.swing!; }
+    for (const m of b.marks) { if (m.at >= beat - NEAR && m.at < beat + 1 - NEAR) share = swingOf(m.text) ?? share; }
     const inside = b.onsets.map((x) => x - beat).filter((x) => x > NEAR && x < 1 - NEAR);
-    if (!swing || !inside.length || inside.some((x) => Math.abs(x - 0.5) > NEAR)) continue;
-    // The first of two eighths lasts two thirds of the beat, and the beat keeps its length.
+    if (share === STRAIGHT || b.compound || !inside.length || inside.some((x) => Math.abs(x - 0.5) > NEAR)) continue;
+    // The first of two eighths lasts longer, and the beat keeps its length.
     const here = b.at + beat, base = course.get(here), after = course.get(here + 1);
     if (!course.has(here + 1)) course.set(here + 1, after);
-    course.set(here, (base * 0.5) / RULES.swingFirst);
-    course.set(here + 0.5, (base * 0.5) / (1 - RULES.swingFirst));
+    course.set(here, (base * 0.5) / share);
+    course.set(here + 0.5, (base * 0.5) / (1 - share));
   }
   return course.done((x) => Math.round(Math.min(400, Math.max(10, x)) * 1000) / 1000).filter(([at]) => at < finish - NEAR);
 }

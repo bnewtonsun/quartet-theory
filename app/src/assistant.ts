@@ -39,6 +39,14 @@ export const songFiles: SongFiles = {
   write: async (folder, name, data, replaces) => (await ask(`file?${new URLSearchParams({ folder, name, ...(replaces ? { replaces } : {}) })}`, { method: "POST", body: data, headers: { "Content-Type": "application/zip" } })).json(),
 };
 
+/** Hands over an answer. Without it Claude waits in vain for a change that is already made, so a connection that breaks or hangs gets another try. A second copy does no harm. */
+async function reply(id: string, body: string): Promise<void> {
+  for (let left = 3; ; left--) {
+    try { await fetch(`/api/assistant/requests/${id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body, signal: AbortSignal.timeout(10000) }); return; }
+    catch (e) { if (!left) throw e; console.warn(e); }
+  }
+}
+
 /** Waits for requests and answers one at a time, as long as the page is open. */
 export async function answerClaude(viewer: Viewer): Promise<void> {
   if (!(await connectClaude.available())) return;
@@ -52,7 +60,7 @@ export async function answerClaude(viewer: Viewer): Promise<void> {
       const request = await asked.json() as Request;
       last = new Date();
       const answer = await viewer.assist(request.tool, request.arguments, "Claude");
-      await fetch(`/api/assistant/requests/${request.id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(answer) });
+      await reply(request.id, JSON.stringify(answer));
     } catch (e) {
       console.warn(e); // the app's program is starting again, or ending
       await new Promise<void>((r) => { after(3000, r); });

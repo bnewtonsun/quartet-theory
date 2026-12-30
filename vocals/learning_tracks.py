@@ -15,6 +15,7 @@ PARTS = ("Tenor", "Lead", "Baritone", "Bass")
 RATE = 44100
 
 # Pan runs from -1 (left) through 0 (center) to 1 (right).
+# The levels only count where the balance of the chords does not say how loud each part is.
 FULL_MIX = {
     "Tenor": {"db": -4.0, "pan": 1.0},
     "Lead": {"db": 0.0, "pan": 0.0},
@@ -33,12 +34,13 @@ GUIDE = 1e-4  # Synthesizer V exports a plain tone for a track without a voice, 
 NO_SINGER = "has no singer in it. Pick a voice for that track in Synthesizer V and export it again."
 
 
-def recipes():
-    """Name of each track, and the level and position of every part heard in it."""
-    result = {"Full-Mix": FULL_MIX}
+def recipes(levels=None):
+    """Name of each track, and the level and position of every part heard in it. `levels` has the decibels that the balance of the chords gives each part."""
+    full_mix = {part: {**place, "db": levels[part]} if levels else place for part, place in FULL_MIX.items()}
+    result = {"Full-Mix": full_mix}
     for part in PARTS:
         short = SHORT.get(part, part)
-        others = {name: FULL_MIX[name] for name in PARTS if name != part}
+        others = {name: full_mix[name] for name in PARTS if name != part}
         full = {"db": 0.0, "pan": 0.0}
         result[f"{short}-Solo"] = {part: full}
         result[f"No-{short}"] = others
@@ -110,13 +112,14 @@ def file_name(title):
     return re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", title).strip(" .")[:80] or "Song"
 
 
-def make_tracks(title, files, folder, artist="", collection="", need_voices=True, starts=None, mixed=False, pipe=None, tell=lambda count: None, song=""):
+def make_tracks(title, files, folder, artist="", collection="", need_voices=True, starts=None, mixed=False, pipe=None, tell=lambda count: None, song="", levels=None):
     """`files` maps each part name to its audio file. Returns the paths written.
 
     Each kind of track gets an album of its own, such as "Bari Solo - <collection>", so that a player keeps it together.
     `starts` says at which second the song begins in each file. Without it, the files have to begin together and be about equally long.
     `mixed` files come from a project, where every voice has its loudness already.
     `pipe` is a recording of the key note on a pitch pipe. Every track then begins with it, before the singers take their breath. `tell` hears how many are done.
+    `levels` says how loud each part is in the balance of the chords, in decibels. Without it, the usual levels of `FULL_MIX` count.
     `song` goes into the tags, so that the app finds the tracks of a song again."""
     stems = {part: load_stem(files[part], "anull" if mixed else COMPRESSOR) for part in PARTS}
     for part, sound in stems.items():
@@ -136,7 +139,7 @@ def make_tracks(title, files, folder, artist="", collection="", need_voices=True
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     paths = []
-    for number, (name, recipe) in enumerate(recipes().items(), 1):
+    for number, (name, recipe) in enumerate(recipes(levels).items(), 1):
         kind = f"{name[3:]} Missing" if name.startswith("No-") else name.replace("-", " ")
         tags = dict(title=f"{title} - {name}", album=f"{kind} - {collection or title}", artist=artist, genre="Barbershop", track=f"{number}/17", **{MARK: song})
         path = folder / f"{file_name(title)} - {name}.mp3"

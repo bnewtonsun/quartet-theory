@@ -1,4 +1,4 @@
-# The contract, version 0.35
+# The contract, version 0.37
 
 These files are all that the subsystems share. `schemas/` gives the exact fields. This page gives the rules a schema cannot hold.
 
@@ -9,13 +9,14 @@ These files are all that the subsystems share. `schemas/` gives the exact fields
 | `corrections.json` | viewer, checker | Every change by a person or an AI, in order |
 | `analysis.json` | analyzer | Keys, chords and progressions of one score |
 | `viewer/notes.json` | viewer | What people wrote for each singer, `notes.schema.json` |
+| `viewer/song-notes.md` | viewer | What a person wrote about the whole song |
 | `viewer/plan.json` | viewer | The song map: the line of the story, the sections and the singers' notes on them, `plan.schema.json` |
 | `viewer/balance.json` | viewer | The chords that a person balanced by hand, `balance.schema.json` |
 | `vocals/settings.json` | vocals | What a person chose for the sung tracks, `vocal-settings.schema.json` |
 | Song file | vocals | What each singer sings, in the order it is performed, `song.schema.json` |
 | `vocals/tracks/` | vocals | The exported voices, so that the viewer can play them, `tracks.schema.json` |
 
-Version 0.35 lets a person correct the title, the arranger and a key signature. `corrections.json` says 0.35 only when it holds such an edit. Version 0.34 adds `viewer/balance.json`, `balanceFrom` in the analysis and `balance` in the song file, for a balance that a person chose. The last two files say 0.34 only when they have it. Version 0.33 keeps the earlier learning tracks of a song and which set a person chose (`earlier` and `chosen` in `library.schema.json`). No file in a project changes. Version 0.32 lets the vocals service get learning tracks from the website of a chorus and from the Downloads folder. No file changes. Version 0.31 adds `bends` to the notes of a song file, which says 0.31 only when it has some. Version 0.30 says where the lines for the melody are on the page (`printed` in `melodyLines`). Version 0.29 says who has the melody: `melodyLines` in the reading, `melody` in the analysis and in corrections. Version 0.28 added `viewer/plan.json`. Version 0.27 added `viewer/notes.json`. Version 0.26 lets a job say what it is doing while it looks through a songbook (`search`). Version 0.25 lets the reader service find the songs in a songbook. No file in a project changes. Version 0.24 added `transpose` to corrections. Version 0.23 let the vocals service say where the notes of a song are in a learning track. No file changes. Version 0.22 lets an assistant such as the Claude app work on songs: `through` in corrections, rewritten versions, and the assistant service at the end of this page. Version 0.21 says how far each singer is (`shares`), since the plugin can sing several parts at the same time. Version 0.20 lets the voices be more than the installed ones, since the synthesizer's own list names all that a person has. Version 0.19 let the vocals service say how many voices are installed, and which ones it leaves out. Version 0.18 added the library of learning tracks to the vocals service. Version 0.17 makes `share` an estimate from the time that earlier parts took. Version 0.16 made `share` say how far a whole part is, where it was one pass over it. Version 0.15 lets the synthesizer's plugin sing without its window. Version 0.14 let the app write the synthesizer's project itself, with the voices. Version 0.13 made the learning tracks a step of their own in the vocals service. Version 0.12 added signs and marks to corrections, so `corrections.json` says 0.12, and the slides and the main speed to the song file and the vocal settings. Version 0.11 lets the vocals service say which synthesizer it found, or why the app cannot work with it. Version 0.10 added `verse` to corrections. Version 0.9 added the vocals service at the end of this page. The other files have not changed since and say 0.8 or less.
+Version 0.37 lets the balance of the chords decide how loud each singer is in a mix (`level` of a singer in the song file, which says 0.37 when it has them). Version 0.36 lets a mark give an amount of swing, such as `Swing 60%`, leaves meters such as 6/8 without swing, and adds `viewer/song-notes.md`. No schema changes. An older app plays every amount as `Swing`. Version 0.35 lets a person correct the title, the arranger and a key signature. `corrections.json` says 0.35 only when it holds such an edit. Version 0.34 adds `viewer/balance.json`, `balanceFrom` in the analysis and `balance` in the song file, for a balance that a person chose. The last two files say 0.34 only when they have it. Version 0.33 keeps the earlier learning tracks of a song and which set a person chose (`earlier` and `chosen` in `library.schema.json`). No file in a project changes. Version 0.32 lets the vocals service get learning tracks from the website of a chorus and from the Downloads folder. No file changes. Version 0.31 adds `bends` to the notes of a song file, which says 0.31 only when it has some. Version 0.30 says where the lines for the melody are on the page (`printed` in `melodyLines`). Version 0.29 says who has the melody: `melodyLines` in the reading, `melody` in the analysis and in corrections. Version 0.28 added `viewer/plan.json`. Version 0.27 added `viewer/notes.json`. Version 0.26 lets a job say what it is doing while it looks through a songbook (`search`). Version 0.25 lets the reader service find the songs in a songbook. No file in a project changes. Version 0.24 added `transpose` to corrections. Version 0.23 let the vocals service say where the notes of a song are in a learning track. No file changes. Version 0.22 lets an assistant such as the Claude app work on songs: `through` in corrections, rewritten versions, and the assistant service at the end of this page. Version 0.21 says how far each singer is (`shares`), since the plugin can sing several parts at the same time. Version 0.20 lets the voices be more than the installed ones, since the synthesizer's own list names all that a person has. Version 0.19 let the vocals service say how many voices are installed, and which ones it leaves out. Version 0.18 added the library of learning tracks to the vocals service. Version 0.17 makes `share` an estimate from the time that earlier parts took. Version 0.16 made `share` say how far a whole part is, where it was one pass over it. Version 0.15 lets the synthesizer's plugin sing without its window. Version 0.14 let the app write the synthesizer's project itself, with the voices. Version 0.13 made the learning tracks a step of their own in the vocals service. Version 0.12 added signs and marks to corrections, so `corrections.json` says 0.12, and the slides and the main speed to the song file and the vocal settings. Version 0.11 lets the vocals service say which synthesizer it found, or why the app cannot work with it. Version 0.10 added `verse` to corrections. Version 0.9 added the vocals service at the end of this page. The other files have not changed since and say 0.8 or less.
 
 Each JSON file except the vocal settings, the notes, the balance and the song map names the score it describes by its SHA-256.
 
@@ -63,7 +64,7 @@ A tie holds only while the singer's next note has the same sound and follows wit
 
 A reader seldom knows whether a natural sign is printed before a note that the misread signature did not change. The app therefore says which notes have changed and asks the person to look. `signature.py` follows these rules, the viewer has its own copy, and `signature-cases.json` keeps the two alike.
 
-The tempo and the style, straight or swing, are ordinary marks. A speed that is set by hand is written as `= 96`, in quarter notes a minute.
+The tempo and the swing are ordinary marks. A speed that is set by hand is written as `= 96`, in quarter notes a minute, and an amount of swing as `Straight`, `Swing` or `Swing 60%`.
 
 ### Verses
 
@@ -86,7 +87,7 @@ What the page prints about these stays in `score.musicxml` in MusicXML's own way
 - A mark that is printed at both staves of a measure counts once.
 - A gradual change, such as `rit.`, goes on in steps of one quarter note until the next mark for the speed, the end of a fermata, or `longestGradual` quarter notes. Without a new mark, the speed before it returns.
 - `freely` can only be a little slower. The singers decide the rest.
-- With `swing`, a beat of two eighths gives the first one two thirds of the time. The beat keeps its length, and the notes keep their written lengths.
+- With `swing`, a beat of two eighths gives the first one two thirds of the time, or as much as the mark says: `Swing 60%` gives it 60 percent, from 50 to 80. The beat keeps its length, and the notes keep their written lengths. It holds until the next such mark. Beats with any other rhythm stay as written, and so do measures that count eighth notes, such as 6/8.
 
 **Loudness**
 
@@ -136,7 +137,7 @@ The analyzer can give every note of a chord a `level`: how loud it should be, in
 - The viewer shows and plays the levels, and a person can switch both off. It starts from voices that sound equally loud. A held note can get a new level when the chord changes under it, and the sound then glides there and does not jump.
 - A person can choose the levels. For one chord, they are in `viewer/balance.json` by the chord's place and singer, and the song keeps them. For every chord of a kind, such as all ninth chords, they belong to the computer and not to a song, so no file in a project holds that rule. A single chord comes before its kind.
 - The app puts these levels into the analysis in place of the analyzer's own, says so in `balanceFrom`, and leaves `balance` out. So the colors, the sound, the exports and the singing all follow the same levels. A chord at a place where none begins any more is kept in the file and changes nothing.
-- `vocals/` uses only how far a note is above or below that singer's average over the song. The mix settings decide how loud a whole part is, and would otherwise be counted twice.
+- The levels also decide how loud each singer is as a whole. Every voice is recorded by itself and brought to the same loudness, so the song file splits a level in two: a note's `loudness` is how far it is above or below that singer's average over the song, and the singer's `level` is that average, under the loudest singer. A mix adds the `level`. Fixed levels for the four parts would count the same thing twice, so they only stand in where a song file has no `level`.
 
 ## Song file and vocal settings
 
@@ -179,7 +180,7 @@ The analyzer can give every note of a chord a `level`: how loud it should be, in
 
 **What `vocals/` makes sure of**
 
-- The files have been compressed and brought to the same loudness, as for the learning tracks. `db` and `pan` come from the mix settings, so that applying them gives the full mix. `pan` keeps the power equal, as a browser's `StereoPannerNode` does.
+- The files have been compressed and brought to the same loudness, as for the learning tracks. `db` is the singer's `level` from the song file, plus what the mix settings add, and `pan` comes from the mix settings, so that applying them gives the full mix. `pan` keeps the power equal, as a browser's `StereoPannerNode` does.
 - A place in the song file is heard at `songStart` plus its time in seconds, which follows from `tempo`. `vocals/` measures this in the audio before it adds the files. It refuses files that do not fit, such as an export at another tempo.
 
 **What the viewer does**
@@ -187,7 +188,7 @@ The analyzer can give every note of a chord a `level`: how loud it should be, in
 - It plays all files on one clock and follows `order` and `tempo` in the song file, not its own reading of the repeats. The tempo can't be changed, because that would change the sound.
 - The part buttons and sliders work on top of `db`, also while the tracks play. A singer without a file is silent.
 - A click on a note plays that singer's syllable. It begins with the first sound of the syllable, which can be before the beat, or 0.1 seconds before the beat when that sound has no `start`. It ends where the note's `gap` or the next syllable's first sound begins. A note that `extends` a syllable begins on its beat. Short fades at both ends avoid clicks. When a note is sung more than once, the first time counts, or the time through that is playing now.
-- The balance is already in the singing, as the `loudness` of each note. So the viewer does not apply the analyzer's `level` as well. When a person changed the balance after the singing, the viewer adds the difference to each note. `balance` in the song file says what a note was sung with, and without it that was the analyzer's own level. When a person switches the balance off, it takes each note's `loudness` out again, with the same slow change as for other sounds.
+- The balance is already in the singing, as the `loudness` of each note. So the viewer does not apply the analyzer's `level` as well. When a person changed the balance after the singing, the viewer adds the difference to each note. `balance` in the song file says what a note was sung with, and without it that was the analyzer's own level. When a person switches the balance off, it takes each note's `loudness` and the singer's `level` out again, with the same slow change as for other sounds.
 - When `scoreSha256` in `song.json` is not that of the corrected score, the tracks are older than the last correction. The viewer says so and still plays them. A note that the song file does not name has no singing.
 
 ## Saved projects
@@ -214,6 +215,10 @@ An app keeps entries it does not know when it saves again, so that other subsyst
 ## Changes on purpose
 
 `viewer/changes.txt` holds what a person says about changes they made on purpose, as plain text in UTF-8 with a line for each. The clean copy prints them. It is left out while there are none.
+
+## Notes about the song
+
+`viewer/song-notes.md` holds what a person wrote about the whole song, as Markdown in UTF-8. The app knows headings (`# `), list items (`- `) and `**bold**` words, and each line is a paragraph of its own. A `\` stands before a sign that is meant as it is. The clean copy prints the notes at its end. The file is left out while there are none.
 
 ## The song map
 

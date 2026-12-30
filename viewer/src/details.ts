@@ -7,7 +7,9 @@ import { pretty } from "./pitch.ts";
 import { decideMark, nextId, signatureName } from "./review.ts";
 import { readScore, type Score } from "./score.ts";
 import { correctSignatures, isSignature, type Resigned, signaturesOf } from "./signature.ts";
-import { namedSpeed, swingOf, withSpeed, withSwing } from "./signs.ts";
+import { namedSpeed, STRAIGHT, swingOf, swingWords, withSpeed, withSwing } from "./signs.ts";
+import { notesBox } from "./songnotes.ts";
+import { type Listen, type Place, swingPage, type SwingRow } from "./swing.ts";
 import { child, insertBefore, kids, make, parseXml, toXml } from "./xml.ts";
 
 /** Quarter notes a minute that the app can play. */
@@ -156,25 +158,32 @@ export function decideSpeed(score: Score, edits: Edit[], measure: number, at: nu
 export const keepStart = (score: Score, edits: Edit[], measure: number, bpm: number): Edit[] =>
   measure > opening(score) && !tempos(score).start && !speeds(score).some((s) => s.measure < measure) ? decideMark(score, edits, 0, 0, "", `= ${bpm}`) : edits;
 
-/** Whether the song begins with swing, and what the page says about it later. */
-export function styleOf(score: Score): { swing: boolean; later: { measure: number; words: string }[] } {
-  const marks = score.measures.flatMap((m, measure) => m.marks.filter((x) => swingOf(x.text) !== undefined).map((x) => ({ measure, words: x.text }))), first = opening(score);
-  const start = marks.filter((m) => m.measure <= first).at(-1);
-  return { swing: start ? swingOf(start.words)! : false, later: marks.filter((m) => m.measure > first).filter((m, i, all) => !all.slice(0, i).some((x) => x.measure === m.measure && x.words === m.words)) };
+/** How much the song swings at the start, and the places where that changes. An amount is the share of the beat for the first of two eighths. */
+export function styleOf(score: Score): { swing: number; later: { measure: number; at: number; share: number; words: string }[] } {
+  const first = opening(score), marks = score.measures.flatMap((m, measure) => m.marks.flatMap((x) => { const share = swingOf(x.text); return share === undefined ? [] : [{ measure, at: x.at, share, words: x.text }]; }));
+  return { swing: marks.filter((m) => m.measure <= first).at(-1)?.share ?? STRAIGHT, later: marks.filter((m) => m.measure > first).filter((m, i, all) => !all.slice(i + 1).some((x) => x.measure === m.measure && Math.abs(x.at - m.at) < NEAR)) };
 }
 
-export function decideStyle(score: Score, edits: Edit[], swing: boolean): Edit[] {
-  if (styleOf(score).swing === swing) return edits;
+const alike = (a: number | null, b: number | null): boolean => a === b || a !== null && b !== null && swingWords(a) === swingWords(b);
+/** Sets how much the song swings at its start. */
+export function decideStyle(score: Score, edits: Edit[], share: number): Edit[] {
+  if (alike(styleOf(score).swing, share)) return edits;
   const all = Array.from({ length: opening(score) + 1 }, (_, i) => i), printed = all.some((i) => score.measures[i].marks.some((m) => swingOf(m.text) !== undefined));
-  if (!printed) return decideMark(score, edits, 0, 0, "", swing ? "Swing" : "Straight");
-  return all.reduce((now, i) => remark(score, now, i, null, (w) => (swingOf(w) === undefined ? null : withSwing(w, swing))), edits);
+  if (!printed) return decideMark(score, edits, 0, 0, "", swingWords(share));
+  return all.reduce((now, i) => remark(score, now, i, null, (w) => (swingOf(w) === undefined ? null : withSwing(w, share))), edits);
+}
+
+/** Sets how much the song swings from a place on, or takes that change away with null. */
+export function decideSwing(score: Score, edits: Edit[], { measure, at, share }: SwingRow): Edit[] {
+  if (!score.measures[measure].marks.some((m) => Math.abs(m.at - at) < NEAR && swingOf(m.text) !== undefined)) return share === null ? edits : decideMark(score, edits, measure, at, "", swingWords(share));
+  return remark(score, edits, measure, at, (w) => (swingOf(w) === undefined ? null : withSwing(w, share)));
 }
 
 // ---- Everything at once
 
 export interface Row { measure: number; at: number; bpm: number | null }
 export interface KeyRow { measure: number; fifths: number; /** The name that a person gives it, or nothing to go by what the app hears. */ name: string }
-export interface Details { title: string; arranger: string; keys: KeyRow[]; start: number; changes: Row[]; swing: boolean }
+export interface Details { title: string; arranger: string; keys: KeyRow[]; start: number; changes: Row[]; /** How much the song swings at the start. */ swing: number; swings: SwingRow[] }
 
 /** The song in the key of the page. */
 export interface DetailsOf { xml: string; edits: Edit[]; score: Score; analysis: Analysis; texts: PageText[]; /** The speed that the song begins with now. */ bpm: number }
@@ -182,7 +191,8 @@ export interface DetailsOf { xml: string; edits: Edit[]; score: Score; analysis:
 export function detailsOf(s: DetailsOf): Details {
   const signs = signaturesOf(s.xml, s.edits), text = (role: string): string => s.texts.find((t) => t.role === role)?.text ?? "", { start, later } = tempos(s.score);
   const places = signs.flatMap((fifths, measure) => (!measure || fifths !== signs[measure - 1] || s.edits.some((e) => namesKeyAt(e, s.score.measures[measure].id)) ? [{ measure, fifths, name: s.edits.findLast((e) => namesKeyAt(e, s.score.measures[measure].id))?.after ?? "" }] : []));
-  return { title: text("title"), arranger: text("arranger"), keys: places, start: Math.round(start?.bpm ?? s.bpm), changes: later.map(({ measure, at, bpm }) => ({ measure, at, bpm: Math.round(bpm) })), swing: styleOf(s.score).swing };
+  const style = styleOf(s.score);
+  return { title: text("title"), arranger: text("arranger"), keys: places, start: Math.round(start?.bpm ?? s.bpm), changes: later.map(({ measure, at, bpm }) => ({ measure, at, bpm: Math.round(bpm) })), swing: style.swing, swings: style.later.map(({ measure, at, share }) => ({ measure, at, share })) };
 }
 
 /** The key that the app hears where a measure begins, or soon after it. */
@@ -202,7 +212,9 @@ export function decideDetails(s: DetailsOf, want: Details): { edits: Edit[]; tem
   for (const c of changes) edits = decideSpeed(score, edits, c.measure, c.at, c.bpm);
   const beforeStyle = edits;
   // The style can stand in the same mark as the speed, which may just have changed.
-  edits = decideStyle(readScore(applyEdits(s.xml, edits, score.voices).xml, score.voices), edits, want.swing);
+  const timed = readScore(applyEdits(s.xml, edits, score.voices).xml, score.voices);
+  edits = decideStyle(timed, edits, want.swing);
+  for (const c of want.swings) if (!alike(now.swings.find((x) => x.measure === c.measure && Math.abs(x.at - c.at) < NEAR)?.share ?? null, c.share)) edits = decideSwing(timed, edits, c);
   const old = new Set(s.edits.map((e) => e.id)), fresh = edits.filter((e) => !old.has(e.id)), group = fresh.length > 1 ? { group: `g-${fresh[0].id}` } : {};
   return { edits: edits.map((e) => (old.has(e.id) ? e : { ...e, ...group })), tempo: beforeStyle !== beforeTempo, style: edits !== beforeStyle };
 }
@@ -213,11 +225,11 @@ export function decideDetails(s: DetailsOf, want: Details): { edits: Edit[]; tem
 export interface Spot { measure: number; at: number }
 
 /** Shows the details and lets a person change them. Gives null when they cancel. */
-export function askDetails(root: HTMLElement, s: DetailsOf, more: { spot?: Spot; transposed?: string }): Promise<Details | null> {
-  const now = detailsOf(s), { score } = s, { measures } = score;
+export function askDetails(root: HTMLElement, s: DetailsOf, more: { spot?: Spot; transposed?: string; notes: string; listen: Omit<Listen, "song"> & { song(want: Details, measure: number): Promise<void> } }): Promise<(Details & { notes: string }) | null> {
+  const now = detailsOf(s), { score } = s, { measures } = score, first = opening(score) + 1;
   return new Promise((resolve) => {
     const title = h("input", { type: "text", id: "details-title", value: now.title, autocomplete: "off", maxlength: 200 }), arranger = h("input", { type: "text", id: "details-arranger", value: now.arranger, autocomplete: "off", maxlength: 200, placeholder: "Arranged by" });
-    const measureList = (id: string, chosen: number, label: string): HTMLSelectElement => h("select", { id, "aria-label": label }, ...measures.map((m, i) => (i ? h("option", { value: i, selected: i === chosen }, `Measure ${m.number}`) : null)));
+    const measureList = (id: string, chosen: number, label: string, from = 1): HTMLSelectElement => h("select", { id, "aria-label": label }, ...measures.map((m, i) => (i >= from ? h("option", { value: i, selected: i === chosen }, `Measure ${m.number}`) : null)));
     const remove = (label: string, act: () => void): HTMLElement => h("button", { type: "button", class: "small", "aria-label": label, onclick: act }, "Remove");
 
     // The key: a signature and a name for each stretch of the song.
@@ -254,6 +266,17 @@ export function askDetails(root: HTMLElement, s: DetailsOf, more: { spot?: Spot;
     }
     for (const k of now.keys) addKey(k, false);
 
+    const named = (c: { measure: number; at: number }): string => `measure ${measures[c.measure].number}${c.at ? `, beat ${Number((c.at + 1).toFixed(2))}` : ""}`;
+    /** Where something begins: fields for a new change, or the name of a place that is kept. */
+    function place(kind: "tempo" | "swing", c: { measure: number; at: number }, fresh: boolean): Place {
+      if (!fresh) return { name: `from ${named(c)}`, nodes: [h("strong", {}, `From ${named(c)}`)], of: () => ({ measure: c.measure, at: c.at }) };
+      const n = ++count, where = measureList(`details-${kind}-at-${n}`, c.measure, `Measure where the ${kind} changes`, first), beat = h("select", { id: `details-${kind}-beat-${n}`, "aria-label": `Beat where the ${kind} changes` });
+      const beats = (): void => { const m = measures[Number(where.value)], chosen = beat.value || String(c.at); beat.replaceChildren(...Array.from({ length: Math.max(1, Math.round(m.length / score.ticksPerQuarter)) }, (_, i) => h("option", { value: i, selected: String(i) === chosen }, `beat ${i + 1}`))); };
+      beats();
+      where.addEventListener("change", beats);
+      return { name: "from a measure", nodes: [where, beat], of: () => ({ measure: Number(where.value), at: Number(beat.value) }) };
+    }
+
     // The tempo: how fast the song begins, and the places where that changes.
     const unit = h("select", { id: "details-unit", "aria-label": "What is counted", onchange: () => { for (const f of fields) f.show(); } }, h("option", { value: 1 }, "quarter notes a minute"), h("option", { value: 2, selected: measures[0]?.cut }, "half notes a minute"), h("option", { value: 1.5 }, "dotted quarters a minute"));
     const fields: { show(): void; of(): number }[] = [];
@@ -273,13 +296,10 @@ export function askDetails(root: HTMLElement, s: DetailsOf, more: { spot?: Spot;
     const start = speedField("details-tempo", "Tempo from the start", now.start), tempoRows = h("div", { class: "detail-rows" }, h("div", { class: "detail-row" }, h("strong", {}, "From the start"), start.input, unit));
     let changes: (() => Row)[] = [];
     function addSpeed(c: Row, fresh: boolean): HTMLInputElement {
-      const n = ++count, place = `measure ${measures[c.measure].number}${c.at ? `, beat ${Number((c.at + 1).toFixed(2))}` : ""}`, words = fresh ? "" : tempos(score).later.find((x) => x.measure === c.measure && x.at === c.at)?.words ?? "";
-      const where = fresh ? measureList(`details-tempo-at-${n}`, c.measure, "Measure where the tempo changes") : null, beat = h("select", { id: `details-beat-${n}`, "aria-label": "Beat where the tempo changes" });
-      const beats = (): void => { const m = measures[Number(where!.value)], chosen = beat.value || String(c.at); beat.replaceChildren(...Array.from({ length: Math.max(1, Math.round(m.length / score.ticksPerQuarter)) }, (_, i) => h("option", { value: i, selected: String(i) === chosen }, `beat ${i + 1}`))); };
-      if (where) { beats(); where.addEventListener("change", beats); }
-      const field = speedField(`details-tempo-${n}`, `Tempo from ${fresh ? "there" : place} on`, c.bpm), row = (): Row => ({ measure: where ? Number(where.value) : c.measure, at: where ? Number(beat.value) : c.at, bpm: field.of() });
+      const n = ++count, there = place("tempo", c, fresh), words = fresh ? "" : tempos(score).later.find((x) => x.measure === c.measure && x.at === c.at)?.words ?? "";
+      const field = speedField(`details-tempo-${n}`, `Tempo ${fresh ? "from there" : there.name} on`, c.bpm), row = (): Row => ({ ...there.of(), bpm: field.of() });
       changes.push(row);
-      const line = h("div", { class: "detail-row", role: "group", "aria-label": `Tempo from ${fresh ? "a measure" : place} on` }, ...(where ? [where, beat] : [h("strong", {}, `From ${place}`)]), field.input, words && !/^=/.test(words) && h("small", {}, `“${words}”`), remove(`Remove the tempo change${fresh ? "" : ` at ${place}`}`, () => {
+      const line = h("div", { class: "detail-row", role: "group", "aria-label": `Tempo ${there.name} on` }, ...there.nodes, field.input, words && !/^=/.test(words) && h("small", {}, `“${words}”`), remove(`Remove the tempo change${fresh ? "" : ` ${there.name}`}`, () => {
         changes = changes.filter((x) => x !== row);
         if (!fresh) changes.push(() => ({ ...c, bpm: null }));
         line.remove();
@@ -289,32 +309,82 @@ export function askDetails(root: HTMLElement, s: DetailsOf, more: { spot?: Spot;
     }
     for (const c of now.changes) addSpeed(c, false);
 
-    const { later } = styleOf(score), style = (value: string, name: string, about: string, on: boolean): HTMLElement => h("label", { class: "tick" }, h("input", { type: "radio", name: "details-style", id: `details-${value}`, value, checked: on }), h("span", {}, h("strong", {}, name), h("small", {}, about)));
-    const next = Math.min(measures.length - 1, Math.max(1, more.spot?.measure ?? 1));
-    const form = h("form", { method: "dialog" },
-      h("p", { class: "hint" }, "Correct what the app got wrong, by what is printed on the page."),
-      h("label", { class: "field", for: "details-title" }, "Title", title), h("label", { class: "field", for: "details-arranger" }, "Arranger", arranger),
-      h("fieldset", {}, h("legend", {}, "Key signature and key"), more.transposed && h("p", { class: "hint" }, more.transposed), keyRows, effect,
-        measures.length > 1 && h("button", { type: "button", class: "small", id: "details-add-key", onclick: () => { addKey({ measure: next, fifths: wanted().findLast((k) => k.measure <= next)!.fifths, name: "" }, true).querySelector("select")!.focus(); } }, "Add a key change")),
-      h("fieldset", {}, h("legend", {}, "Tempo"), tempoRows, measures.length > 1 && h("button", { type: "button", class: "small", id: "details-add-tempo", onclick: () => addSpeed({ measure: next, at: 0, bpm: null }, true).focus() }, "Add a tempo change")),
-      h("fieldset", {}, h("legend", {}, "Style"), style("straight", "Straight eighths", "Two eighth notes are equally long", !now.swing), style("swing", "Swing", "The first of two eighth notes lasts twice as long as the second", now.swing),
-        later.length > 0 && h("p", { class: "hint" }, `Later in the song, the page says ${list(later.map((l) => `“${l.words}” in measure ${measures[l.measure].number}`))}. You can change that under “Repeats, tempo and loudness” in the Chord tab.`)),
+    const later = measures.length > first, next = Math.min(measures.length - 1, Math.max(first, more.spot?.measure ?? first));
+    const notes = notesBox(more.notes);
+    const all = (): Details => ({ title: title.value, arranger: arranger.value, keys: wanted(), start: start.of(), changes: changes.map((c) => c()), ...swing.of() });
+    const swing = swingPage({ score, swing: now.swing, swings: now.swings, bpm: () => start.of() || now.start, place: later ? (fixed) => place("swing", fixed ?? { measure: next, at: 0 }, !fixed) : null, listen: { ...more.listen, song: (measure) => more.listen.song(all(), measure) } });
+
+    const pages: { id: string; name: string; nodes: (Node | string | null | false | undefined)[] }[] = [
+      { id: "info", name: "Title and notes", nodes: [
+        h("label", { class: "field", for: "details-title" }, "Title", title), h("label", { class: "field", for: "details-arranger" }, "Arranger", arranger),
+        h("p", { class: "credit-note", id: "details-credit" }, "Please give credit where it is due: name the people who made this music as the page does. Correcting a name here doesn't change who owns the song or the arrangement, and copyright still applies when you copy, share or perform it."),
+        notes.el] },
+      { id: "key", name: "Key signature", nodes: [
+        h("p", { class: "hint" }, "Go by what is printed at the start of each line."), more.transposed && h("p", { class: "hint" }, more.transposed), keyRows, effect,
+        measures.length > 1 && h("div", { class: "row" }, h("button", { type: "button", class: "small", id: "details-add-key", onclick: () => { addKey({ measure: Math.max(1, more.spot?.measure ?? 1), fifths: wanted().findLast((k) => k.measure <= Math.max(1, more.spot?.measure ?? 1))!.fifths, name: "" }, true).querySelector("select")!.focus(); } }, "Add a key change"),
+          ...explained("details-key-help", "What does this do?", [
+            "It tells the app about a new key signature that is printed on the page and that the app missed.",
+            "No note moves on the staff, and none gets a new ♯ or ♭ of its own. From that measure on, the notes follow the new signature: with one flat, for example, every B without a sign of its own sounds as B♭. The chords are then named again.",
+            "To move the music higher or lower, use “Transpose” under Control instead."]))] },
+      { id: "tempo", name: "Tempo", nodes: [h("p", { class: "hint" }, "A new tempo holds until the next one. Playing and new singing both follow it."), tempoRows, later && h("button", { type: "button", class: "small", id: "details-add-tempo", onclick: () => addSpeed({ measure: next, at: 0, bpm: null }, true).focus() }, "Add a tempo change")] },
+      { id: "swing", name: "Swing", nodes: swing.nodes },
+    ];
+    const tabs = pages.map(({ id, name }, i) => h("button", { type: "button", role: "tab", id: `details-tab-${id}`, "aria-controls": `details-page-${id}`, onclick: () => open(i), onkeydown: ((e: KeyboardEvent) => {
+      const to = { ArrowRight: i + 1, ArrowLeft: i + pages.length - 1, Home: 0, End: pages.length - 1 }[e.key];
+      if (to === undefined) return;
+      e.preventDefault();
+      open(to % pages.length);
+      tabs[to % pages.length].focus();
+    }) as EventListener }, name));
+    const panels = pages.map(({ id, nodes }) => h("div", { role: "tabpanel", id: `details-page-${id}`, class: "details-page", "aria-labelledby": `details-tab-${id}` }, ...nodes));
+    function open(at: number): void {
+      tabs.forEach((t, i) => { t.setAttribute("aria-selected", String(i === at)); t.setAttribute("tabindex", i === at ? "0" : "-1"); });
+      panels.forEach((p, i) => { p.hidden = i !== at; });
+    }
+    open(more.spot ? 2 : 0);
+
+    const form = h("form", { method: "dialog" }, h("div", { class: "details-tabs", role: "tablist", "aria-label": "Song details" }, ...tabs), h("div", { class: "details-pages" }, ...panels),
       h("div", { class: "row end" }, h("button", { class: "plain", value: "cancel", formnovalidate: true }, "Cancel"), h("button", { class: "strong", value: "commit" }, "Commit these details")));
     const dialog = h("dialog", { class: "ask details", "aria-labelledby": "details-heading" }, h("h2", { id: "details-heading" }, "Song details"), form);
     // Enter in a field commits, where a browser would press the first button, which cancels.
-    form.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target instanceof HTMLInputElement) { e.preventDefault(); form.requestSubmit(form.querySelector<HTMLButtonElement>("button.strong")); } });
+    form.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target instanceof HTMLInputElement) { e.preventDefault(); form.requestSubmit(form.querySelector<HTMLButtonElement>(".row.end button.strong")); } });
+    // A field that needs an answer may be on another page, where the browser could not show it.
+    form.addEventListener("invalid", (e) => { if (e.target === form.querySelector(":invalid")) open(panels.findIndex((p) => p.contains(e.target as Node))); }, true);
     dialog.addEventListener("close", () => {
-      const swing = form.querySelector<HTMLInputElement>("#details-swing")!.checked;
+      more.listen.stop();
       dialog.remove();
-      resolve(dialog.returnValue === "commit" ? { title: title.value, arranger: arranger.value, keys: wanted(), start: start.of(), changes: changes.map((c) => c()), swing } : null);
+      resolve(dialog.returnValue === "commit" ? { ...all(), notes: notes.of() } : null);
     });
     root.append(dialog);
     dialog.showModal();
+    tabs[more.spot ? 2 : 0].focus();
     if (more.spot) {
-      const known = more.spot.measure <= opening(score);
+      const known = more.spot.measure < first;
       const field = known ? start.input : addSpeed({ measure: more.spot.measure, at: Math.floor(more.spot.at + NEAR), bpm: null }, true);
       field.focus();
       field.scrollIntoView({ block: "center" });
     }
   });
+}
+
+/** A button that explains something in a small window beside it, when one points at it, moves to it or presses it. */
+function explained(id: string, name: string, words: string[]): HTMLElement[] {
+  const tip = h("div", { id, class: "explained", role: "tooltip", popover: "manual" }, ...words.map((w) => h("p", {}, w)));
+  let waiting = 0;
+  const shown = (): boolean => tip.matches(":popover-open");
+  const show = (): void => {
+    clearTimeout(waiting);
+    if (shown()) return;
+    tip.showPopover();
+    const at = button.getBoundingClientRect(), { width, height } = tip.getBoundingClientRect(), above = at.bottom + 8 + height > innerHeight && at.top > height + 8;
+    tip.style.left = `${Math.max(8, Math.min(innerWidth - width - 8, at.left))}px`;
+    tip.style.top = `${above ? at.top - height - 8 : Math.max(8, Math.min(innerHeight - height - 8, at.bottom + 8))}px`;
+  };
+  const hide = (): void => { clearTimeout(waiting); if (shown()) tip.hidePopover(); };
+  // One can move the pointer onto the text without losing it.
+  const soon = (): void => { clearTimeout(waiting); waiting = window.setTimeout(hide, 200); };
+  const button = h("button", { type: "button", class: "link", "aria-describedby": id, onmouseenter: show, onmouseleave: soon, onfocus: show, onblur: hide, onclick: show, onkeydown: ((e: KeyboardEvent) => { if (e.key === "Escape" && shown()) { e.preventDefault(); e.stopPropagation(); hide(); } }) as EventListener }, name);
+  tip.addEventListener("mouseenter", () => clearTimeout(waiting));
+  tip.addEventListener("mouseleave", soon);
+  return [button, tip];
 }

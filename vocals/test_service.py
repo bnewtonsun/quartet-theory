@@ -210,7 +210,7 @@ def test_the_learning_tracks_are_made_when_asked(studio, tmp_path, monkeypatch):
     settle(studio)
     assert "learning" not in ask(studio, "GET", "?title=Aura%20Lee"), "nothing is made without being asked"
 
-    def sung(without=""):
+    def sung(without="", levels=()):
         out = io.BytesIO(EXAMPLE.read_bytes())
         with zipfile.ZipFile(out, "a") as z:
             for name in ask(studio, "GET", f"/handoffs/{sent['id']}/tracks"):
@@ -219,17 +219,21 @@ def test_the_learning_tracks_are_made_when_asked(studio, tmp_path, monkeypatch):
                     said = json.loads(data)
                     del said["parts"][without]
                     data = json.dumps(said).encode()
+                if name == "song.json" and levels:
+                    song = json.loads(data)
+                    for p, level in zip(song["parts"], levels): p["level"] = level
+                    data = json.dumps(song).encode()
                 z.writestr(f"vocals/tracks/{name}", data)
         return out.getvalue()
     with pytest.raises(vocals_service.Problem, match="no singing for Bass"): learn(sung(without="B"))
 
     used, mix = [], vocals_service.make_tracks
-    monkeypatch.setattr(vocals_service, "make_tracks", lambda *a, **k: used.append((k["mixed"], k["pipe"] and k["pipe"].read_bytes()[:3])) or mix(*a, **k))
+    monkeypatch.setattr(vocals_service, "make_tracks", lambda *a, **k: used.append((k["mixed"], k["pipe"] and k["pipe"].read_bytes()[:3], k["levels"])) or mix(*a, **k))
     began = learn(sung())
     assert began["state"] == "making" and not Path(began["folder"]).exists()
     with pytest.raises(vocals_service.Problem, match="still being made"): learn(sung(), "Other")
     done = finished()
-    assert done == dict(state="done", folder=str(studio.learning / "Aura Lee"), count=17) and used == [(False, None)]
+    assert done == dict(state="done", folder=str(studio.learning / "Aura Lee"), count=17) and used == [(False, None, None)]
     assert len(list(Path(done["folder"]).iterdir())) == 17 and validate.schema_problems("vocals-service", ask(studio, "GET", "?title=Aura%20Lee")) == []
 
     # Made again: the ones before are kept
@@ -242,14 +246,14 @@ def test_the_learning_tracks_are_made_when_asked(studio, tmp_path, monkeypatch):
     used.pop()
 
     # A song saved with its singing, on another day: the exports are gone and another song is with the synthesizer.
-    project = sung()
+    project = sung(levels=(-5, 0, -3.5, -9))
     send(studio, "Another")
     for f in studio.exports.iterdir(): f.unlink()
     with_pipe = io.BytesIO(project)
     with zipfile.ZipFile(with_pipe, "a") as z: z.writestr("vocals/pitch-pipe.mp3", learning_tracks.ffmpeg("-f", "lavfi", "-i", "sine=466:duration=5", "-f", "mp3", "-"))
     learn(with_pipe.getvalue(), "Later: song.")
     later = finished("Later%3A%20song.")
-    assert later["state"] == "done" and Path(later["folder"]).name == "Later song" and used == [(False, None), (True, b"ID3")]
+    assert later["state"] == "done" and Path(later["folder"]).name == "Later song" and used == [(False, None, None), (True, b"ID3", dict(Tenor=-5, Lead=0, Baritone=-3.5, Bass=-9))]
     ask(studio, "POST", "/open/learning?title=Aura%20Lee")
     assert studio.opened == [studio.learning / "Aura Lee"]
 

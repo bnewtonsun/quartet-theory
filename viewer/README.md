@@ -40,7 +40,9 @@ Each file names its score by hash.
 | `adjust.ts` | The balance that a person sets, for one chord or for a kind of chord |
 | `signs.ts` | Repeats, segno and coda, tempo and loudness: what is printed and what it does. Follows `contract/performance.json` |
 | `edits.ts`, `relay.ts` | Apply corrections. `relay.ts` lays a measure out again when a note is added or changes singer |
-| `details.ts` | The window for the title, arranger, key, tempo and style, and the edits that it makes |
+| `details.ts` | The window for the title, arranger, key, tempo and swing, and the edits that it makes |
+| `swing.ts` | The swing page of that window: the slider, the picture and the pattern to try |
+| `songnotes.ts` | The box for a person's notes about the song, and the text they are kept as |
 | `signature.ts` | Puts right a misread key signature and the notes under it, by the rules in `contract/README.md` |
 | `transpose.ts` | Moves the song to the key that a person chose, and corrections back to the key of the page. `ui.ts` holds the song in both keys, and everything on the screen uses the chosen one |
 | `review.ts` | Lists what is worth checking, and records decisions |

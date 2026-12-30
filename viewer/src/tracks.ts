@@ -11,7 +11,7 @@ const FOLDER = "vocals/tracks/";
 const ONSET = 0.1;
 
 interface SongNote { noteIds: string[]; at: string; duration: string; pitch: string; word?: string; extends?: true; phonemes?: { symbol: string; start?: number }[]; loudness?: number; balance?: number; gap?: number }
-interface SongFile { scoreSha256: string; order: { measureId: string; at: string }[]; tempo: { at: string; bpm: number }[]; parts: { voice: string; notes: SongNote[] }[] }
+interface SongFile { scoreSha256: string; order: { measureId: string; at: string }[]; tempo: { at: string; bpm: number }[]; parts: { voice: string; level?: number; notes: SongNote[] }[] }
 interface TracksFile { songSha256: string; parts: Record<string, { file: string; songStart: number; db: number; pan: number }> }
 
 export interface Track { voice: string; bytes: Uint8Array; songStart: number; db: number; pan: number; /** What takes the balance out of the singing again. */ even: Course; /** When each sound of each note begins, for singing at another speed. */ notes: HeldNote[] }
@@ -63,9 +63,10 @@ export async function openTracks(files: Record<string, Uint8Array>): Promise<Tra
   for (const [voice, notes] of timed) notes.forEach((n, index) => { for (const id of n.note.noteIds) where.set(id, [...(where.get(id) ?? []), { voice, index }]); });
 
   const held = ({ note, start, end }: Timed): HeldNote => ({ start, end: end - (note.gap ?? 0), sounds: (note.phonemes ?? []).map((p) => ({ symbol: p.symbol, at: start + (p.start ?? 0) })) });
+  const loud = new Map(song.parts.map((p) => [p.voice, p.level ?? 0]));
   const tracks = Object.entries(parts).flatMap(([voice, p]): Track[] => {
     const bytes = files[FOLDER + p.file];
-    return bytes ? [{ voice, bytes, songStart: p.songStart, db: p.db, pan: p.pan, even: (timed.get(voice) ?? []).map((n) => ({ at: n.start, level: -(n.note.loudness ?? 0) })), notes: (timed.get(voice) ?? []).map(held) }] : [];
+    return bytes ? [{ voice, bytes, songStart: p.songStart, db: p.db, pan: p.pan, even: (timed.get(voice) ?? []).map((n) => ({ at: n.start, level: -(n.note.loudness ?? 0) - (loud.get(voice) ?? 0) })), notes: (timed.get(voice) ?? []).map(held) }] : [];
   });
   if (!tracks.length) throw new Error("The audio of the sung tracks is missing.");
   const words = new Map<string, Set<string>>();

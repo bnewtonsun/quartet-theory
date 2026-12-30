@@ -564,6 +564,7 @@ class Vocals:
             if missing: raise Problem(422, "no-singing", f"There is no singing for {' and '.join(missing)} yet. Export that voice from Synthesizer V first.")
             files = {p: sung / Path(parts[v]["file"]).name for p, v in singers.items() if p in PARTS}
             starts = {p: parts[v]["songStart"] for p, v in singers.items() if p in PARTS}
+            levels = {NAMES[p["voice"]]: p["level"] for p in (read_json(sung / "song.json") or {}).get("parts", []) if "level" in p and p["voice"] in NAMES}
             originals = self.originals(sung)
         except (OSError, zipfile.BadZipFile, AttributeError, KeyError, TypeError): given = Problem(422, "no-singing", "The singing in this song could not be read. Export the four voices from Synthesizer V again.")
         except Problem as problem: given = problem
@@ -572,7 +573,7 @@ class Vocals:
             shutil.rmtree(work, ignore_errors=True)
             with self.lock: self.making = None
             raise given
-        threading.Thread(target=self.make, args=(mine, work, originals or files, starts, not originals, artist, collection, work / PIPE if (work / PIPE).is_file() else None, song, key), daemon=True).start()
+        threading.Thread(target=self.make, args=(mine, work, originals or files, starts, not originals, artist, collection, work / PIPE if (work / PIPE).is_file() else None, song, key, levels if len(levels) == len(PARTS) else None), daemon=True).start()
         return self.learned(title, song)
 
     @staticmethod
@@ -593,13 +594,13 @@ class Vocals:
         if [files[v][1] for v in h["voices"] if v in files] != h["tried"]: return None
         return {NAMES.get(v, v): f for v, (f, _) in files.items()}
 
-    def make(self, mine, work, files, starts, mixed, artist, collection, pipe, song, key):
+    def make(self, mine, work, files, starts, mixed, artist, collection, pipe, song, key, levels):
         """All the tracks go into their folder together, so that it never holds only some of them. The ones before are kept."""
         def tell(count):
             with self.lock: mine["count"] = count
         folder, now = Path(mine["folder"]), dict(state="done")
         try:
-            made = make_tracks(mine["title"], files, work / "made", artist, collection, starts=starts, mixed=mixed, pipe=pipe, tell=tell, song=song)
+            made = make_tracks(mine["title"], files, work / "made", artist, collection, starts=starts, mixed=mixed, pipe=pipe, tell=tell, song=song, levels=levels)
             self.library.bring(made, folder, song, key)
         except PermissionError: now = dict(state="failed", problem=f"The new learning tracks could not be put into {folder}. One of the tracks there may be open in a player. Close it and try again. The tracks you had are still there.")
         except Exception as why:

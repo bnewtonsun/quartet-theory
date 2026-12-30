@@ -103,6 +103,14 @@ test("Claude reads the open song, changes it, and the change can be seen, undone
   assert.match(execFileSync(python, [join(root, "contract/validate.py"), saved], { encoding: "utf8" }), /^OK/);
 });
 
+test("an answer whose connection breaks is sent once more", async () => {
+  let broken = 0;
+  await page.route("**/api/assistant/requests/*", (route) => (broken++ ? route.continue() : route.abort("connectionreset")));
+  assert.match(await words("get_song"), /Song code: /);
+  assert.equal(broken, 2);
+  await page.unroute("**/api/assistant/requests/*");
+});
+
 test("a change waits while a window is open in the app, and the help says that Claude is connected", async () => {
   const song = /Song code: (\w+)/.exec(await words("get_song"))![1], changes = [{ do: "mark", measure: "4", now: "rit." }];
   await page.evaluate(() => { const d = document.createElement("dialog"); d.id = "busy"; document.getElementById("app")!.append(d); d.showModal(); });

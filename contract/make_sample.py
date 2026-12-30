@@ -12,6 +12,7 @@ NOTES = "0.27"
 PLAN = "0.28"
 DETAILS = "0.35"  # corrections that also hold the title, the arranger or a key signature
 BALANCE = "0.34"  # a song in which a person balanced a chord by hand
+LOUD = "0.37"  # a song file that says how loud each singer is on average
 HAND = dict(T=-2, L=0, R=-2, B=-1)  # what the person chose for the third chord
 MELODY, LINES = "0.29", "0.30"  # the versions of the files that say who has the melody, and where the lines for it are on the page
 # name, start (measure, beat offset in quarters), length in quarters, lyric, {voice: printed pitch}
@@ -177,7 +178,7 @@ def vocal_settings():
     return dict(contractVersion=VERSION, singers=dict(T="Kevin 2", L="Kevin 2", R="Liam", B="Liam"),
         tempo=[dict(at=dict(measureId=m, offset="0"), bpm=bpm) for m, bpm in TEMPO], fermata=2, breath=.3, followLevels=1,
         adjustments=rules + [dict(where=dict(noteId="n2R", **{"pass": 1}), cents=-10)],
-        mix=dict(parts=dict(T=dict(db=-5, pan=-1), L=dict(db=0, pan=0), R=dict(db=-5, pan=.333), B=dict(db=-2, pan=1)), predominantCut=-6,
+        mix=dict(parts=dict(T=dict(db=0, pan=-1), L=dict(db=0, pan=0), R=dict(db=0, pan=.333), B=dict(db=1, pan=1)), predominantCut=-6,
                  compressor=dict(threshold=-20, ratio=3, attack=10, release=200), peak=-1))
 
 def song():
@@ -202,7 +203,9 @@ def song():
             n.update(phonemes=[dict(symbol=x, start=t) for x, t in zip(sounds.split(), starts)],
                      loudness=round(n.pop("sum") / n["beats"] - total / 16, 1), duration=str(n.pop("beats")))
         notes[-1]["phraseEnd"] = "end"
-        parts.append(dict(voice=v, notes=notes))
+        parts.append(dict(voice=v, level=total / 16, notes=notes))
+    loudest = max(p["level"] for p in parts)
+    for p in parts: p["level"] = round(p["level"] - loudest, 1)
     return dict(order=[dict(measureId=f"m{m}", at=str(4 * m - 4)) for m in range(1, 5)], tempo=[dict(at=str(4 * int(m[1]) - 4), bpm=bpm) for m, bpm in TEMPO], parts=parts)
 
 RATE = 4000  # samples a second, which is enough for these plain tones and keeps the files small
@@ -233,7 +236,7 @@ def tracks(sung):
         with wave.open(str(folder / f"{v}.wav"), "wb") as f:
             f.setparams((1, 1, RATE, 0, "NONE", ""))
             f.writeframes(tone(part["notes"], start))
-        parts[v] = dict(file=f"{v}.wav", songStart=start, **mix[v])
+        parts[v] = dict(file=f"{v}.wav", songStart=start, **{**mix[v], "db": round(mix[v]["db"] + part["level"], 1)})
     data = dict(contractVersion=VERSION, songSha256=hashlib.sha256((folder / "song.json").read_bytes()).hexdigest(), parts=parts)
     (folder / "tracks.json").write_text(json.dumps(data, indent=2) + "\n")
 
@@ -271,7 +274,7 @@ def main():
     (PROJECT / "viewer/plan.json").write_text(json.dumps(plan([dict(id="m1", length=4), dict(id="m2", length=4)]), indent=1) + "\n")
     made_from = dict(scoreSha256="corrected/score.musicxml", analysisSha256="corrected/analysis.json", settingsSha256="vocals/settings.json")
     hashes = {key: hashlib.sha256((PROJECT / name).read_bytes()).hexdigest() for key, name in made_from.items()}
-    sung = dict(contractVersion=BALANCE, **hashes, **song())
+    sung = dict(contractVersion=LOUD, **hashes, **song())
     SONG.write_text(json.dumps(sung, indent=2) + "\n")
     tracks(sung)
 

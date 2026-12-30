@@ -9,6 +9,9 @@ import { perform } from "../src/performance.ts";
 import { type Project } from "../src/project.ts";
 import { readScore } from "../src/score.ts";
 import { correctSignatures, signaturesOf } from "../src/signature.ts";
+import { readBlocks, writeBlocks } from "../src/songnotes.ts";
+import { feelInWords, snapped, swungBeats } from "../src/swing.ts";
+import { swingWords } from "../src/signs.ts";
 import { transposeProject } from "../src/transpose.ts";
 
 interface Case { says: string; score: string; edits: Edit[]; becomes: Record<string, string>; signatures: number[] }
@@ -69,15 +72,42 @@ test("a speed added by a mark keeps the beginning too", () => {
 });
 
 test("swing is written into the song and taken away again", () => {
-  const s = of(tune()), on = want(s, { swing: true }), now = of(s.xml, on.edits);
-  assert.deepEqual([on.style, on.tempo, detailsOf(now).swing], [true, false, true]);
-  assert.equal(detailsOf(of(s.xml, want(now, { swing: false }).edits)).swing, false);
+  const s = of(tune()), on = want(s, { swing: 2 / 3 }), now = of(s.xml, on.edits);
+  assert.deepEqual([on.style, on.tempo, swingWords(detailsOf(now).swing)], [true, false, "Swing"]);
+  assert.equal(detailsOf(of(s.xml, want(now, { swing: 0.5 }).edits)).swing, 0.5);
   assert.notDeepEqual(JSON.stringify(perform(now.score)), JSON.stringify(perform(s.score)));
 });
 
+test("amounts of swing hold from their place on, beside a speed, and can be taken away", () => {
+  const s = of(tune({ 3: "Swing = 80" })), { edits } = want(s, { swing: 0.6, swings: [{ measure: 1, at: 2, share: 0.75 }, { measure: 2, at: 0, share: 5 / 8 }] }), now = of(s.xml, edits), got = detailsOf(now);
+  assert.deepEqual([got.swing, got.swings, got.changes], [0.6, [{ measure: 1, at: 2, share: 0.75 }, { measure: 2, at: 0, share: 0.625 }], [{ measure: 2, at: 0, bpm: 80 }]]);
+  // Of a beat of 0.75 seconds, the first eighth gets 60 percent.
+  const { notes } = perform(now.score, 80), at = (id: string): number => Math.round(1000 * notes.find((n) => n.ids[0] === id)!.start) / 1000;
+  assert.equal(at("n1-1"), 0.45);
+  assert.ok(Math.abs(at("n2-5") - at("n2-4") - 0.5625) < 0.002);
+  const back = detailsOf(of(s.xml, want(now, { swings: got.swings.map((x) => ({ ...x, share: null })) }).edits));
+  assert.deepEqual([back.swing, back.swings, back.changes], [0.6, [], [{ measure: 2, at: 0, bpm: 80 }]]);
+});
+
+test("swing in words, and how many beats it changes", () => {
+  assert.equal(feelInWords(2 / 3), "Triplet · 2:1 · 66.7%");
+  assert.equal(feelInWords(0.55), "Light swing · 1.22:1 · 55%");
+  assert.deepEqual([snapped(0.604), snapped(0.61), snapped(0.571)], [0.6, 0.61, 4 / 7]);
+  const { score } = of(tune());
+  assert.equal(swungBeats(score, { measure: 0, at: 0 }), 16);
+  assert.equal(swungBeats(score, { measure: 1, at: 1 }, { measure: 2, at: 0 }), 3);
+});
+
+test("a person's notes keep their headings, bold words and lists", () => {
+  const text = "# Our plan\nSing it **softly** at first\n\n- 2 \\* 3 beats\n\\- not a list\n";
+  assert.equal(writeBlocks(readBlocks(text)), text);
+  assert.deepEqual(readBlocks(text)[1], { kind: "text", runs: [{ text: "Sing it ", bold: false }, { text: "softly", bold: true }, { text: " at first", bold: false }] });
+  assert.equal(writeBlocks([{ kind: "text", runs: [{ text: " ", bold: false }] }]), "");
+});
+
 test("tempo and swing at once are one decision, also when one mark names both", () => {
-  const s = of(tune({ 1: "Moderate swing" })), { edits } = want(s, { start: 90, swing: false }), now = detailsOf(of(s.xml, edits));
-  assert.deepEqual([now.start, now.swing], [90, false]);
+  const s = of(tune({ 1: "Moderate swing" })), { edits } = want(s, { start: 90, swing: 0.5 }), now = detailsOf(of(s.xml, edits));
+  assert.deepEqual([now.start, now.swing], [90, 0.5]);
 });
 
 test("a corrected signature is one flat, and the transposed view follows it", () => {

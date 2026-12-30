@@ -20,6 +20,8 @@
   {"what": "a rit. that a fermata ends", "bpm": 100, "bars": [{"marks": [[1, "poco rit."]], "held": [3]}, {}], "speeds": [[0, 100], [1, 92.5], [2, 85], [3, 100]]},
   {"what": "freely, then the main speed", "bpm": 132, "bars": [{"marks": [[0, "freely"]]}, {"marks": [[0, "Brightly"]]}, {"marks": [[0, "slower"]]}, {"marks": [[0, "a tempo"]]}], "speeds": [[0, 112.2], [4, 132], [8, 105.6], [12, 132]]},
   {"what": "cut time, and a speed in numbers", "bpm": 150, "bars": [{"cut": true, "marks": [[0, "Moderately"]]}, {"cut": true, "marks": [[0, "Slowly = 80"]]}], "speeds": [[0, 150], [4, 80]]},
+  {"what": "an amount of swing, and another one from a beat on", "bpm": 90, "bars": [{"marks": [[0, "Swing 60%"], [2, "Swing 75 %"]], "onsets": [0, 0.5, 1, 2, 2.5, 3]}], "speeds": [[0, 75], [0.5, 112.5], [1, 90], [2, 60], [2.5, 180], [3, 90]]},
+  {"what": "eighths that are counted don't swing", "bpm": 90, "bars": [{"compound": true, "marks": [[0, "Swing"]], "onsets": [0, 0.5, 1, 1.5, 2, 2.5]}], "speeds": [[0, 90]]},
   {"what": "swing leaves other beats alone", "bpm": 90, "bars": [{"marks": [[0, "Swing"]], "onsets": [0, 0.5, 1, 1.25, 1.5, 2, 3]}, {"marks": [[1, "straight"]], "onsets": [0, 0.5, 1, 1.5]}], "speeds": [[0, 67.5], [0.5, 135], [1, 90], [4, 67.5], [4.5, 135], [5, 90]]},
   {"what": "a rit. without an end lasts four measures at most", "bpm": 100, "bars": [{"marks": [[0, "accel."]]}, {}, {}, {}, {}], "last": [16, 100]}
  ],

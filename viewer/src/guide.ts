@@ -111,7 +111,7 @@ export const GUIDE: Topic[] = [
         "Every chord of a type: press **Adjust** beside **Balance** under **Hear** at the bottom, or choose **Settings** in the menu and then **Balance**. The Chord tab has a link to the same place. All chord types that the app can name are there with the numbers of their notes, in groups such as major and minor chords. Each has a slider for the root, the third, the fifth and so on. **All of these together** changes a whole group. These settings count in every song that you open on this computer, but a chord that you set by hand keeps its own balance."],
       "Each slider goes from full volume down to 12 decibels softer. When you let go, you hear the chord. **Back to automatic** returns to the app's own balance at any time.",
       "In the settings, **Bring out the melody and the lowest note** makes those two a little louder than the sliders say, and notes above the melody a little softer. Take the check mark away if you want all voices to be exactly as loud as the sliders say, for example the same.",
-      "The colors in the music, playing, and PDF and MIDI files follow your balance. Sung tracks follow it at once when you play them under **Hear**. Learning tracks are finished recordings, so they follow only after you have the song sung again and make them again.",
+      "The colors in the music, playing, and PDF and MIDI files follow your balance. Sung tracks follow it at once when you play them under **Hear**. Learning tracks are finished recordings, so they follow only after you have the song sung again and make them again. Then the balance also decides how loud each singer is in the full mix. The tracks have no levels of their own beside it.",
       "This is not the same as “Mix your own” in the Tracks tab, which sets how loud a whole part is in your learning tracks."] },
     { title: "Change the name of a chord", full: true, body: [
       "The same notes can often have more than one name. The app chooses by the bass note, the key and the chords around it. If you know better, open **Change this name** in the Chord tab, and pick one of the other names or set the root and the kind yourself. The chords around it are then worked out again. You can go back to the app's name at any time."] },
@@ -174,13 +174,14 @@ export const GUIDE: Topic[] = [
     { title: "A measure that doesn't add up", body: [
       "If a singer's notes are longer or shorter than the measure, Check asks about it. Choose the lengths until the line below says that they add up. This matters most if you want the song sung, because the four parts would drift apart there."] },
     { title: "Correct the title, arranger, key, tempo or style", body: [
-      "Choose the pencil beside the title at the top, or **Song details** in the menu. Everything about the whole song is there in one place. Change what is wrong and choose **Commit these details**.",
-      ["**Title** and **Arranger** appear at the top of the screen, on the clean copy and in MusicXML files.",
-        "**Key signature** is what is printed at the start of each line. If a flat or a sharp was missed, choose the right signature. The app then corrects every note under it and works out the chords again. Notes with a sign of their own stay as they are. If the signature changes later in the song, use **Add a key change**.",
+      "Choose the pencil beside the title at the top, or **Song details** in the menu. Everything about the whole song is there in one place, on four pages: **Title and notes**, **Key signature**, **Tempo** and **Swing**. Change what is wrong and choose **Commit these details**.",
+      ["**Title** and **Arranger** appear at the top of the screen, on the clean copy and in MusicXML files. Name the people who made the music as the page does. Correcting a name doesn't change who owns the song, and copyright still applies.",
+        "**Your notes** has room for anything you want to write about the song, with bold words, headings and lists. The notes are saved with the song and printed at the end of the clean copy.",
+        "**Key signature** is what is printed at the start of each line. If a flat or a sharp was missed, choose the right signature. The app then corrects every note under it and works out the chords again. Notes with a sign of their own stay as they are. If the signature changes later in the song, use **Add a key change**. It moves no note on the staff: from that measure on, the notes follow the new signature.",
         "The app can't always tell that a ♮ is printed before a note. After you change the signature, it says which measures have new notes, so compare those with the page.",
         "The name of the **key** beside it, such as F major or D minor, is what the app hears. Choose another one if you know better.",
         "**Tempo** is how fast the song begins. You can count quarter notes, half notes or dotted quarters.",
-        "**Style** is straight eighths or swing. With swing, the first of two eighth notes lasts twice as long as the second, as in “doo-ba, doo-ba”. The page still shows even eighths."],
+        "**Swing** is how much longer the first of two eighth notes is than the second. See “Set how much a song swings”."],
       "To move the song to another key, use “Transpose a song” instead. Song details always speak of the key on the page."] },
     { title: "Change the tempo partway through", body: [
       "Click a chord where the new tempo begins, open **Repeats, tempo and loudness** in the Chord tab, and choose **Change the tempo from here on**. Type the new tempo and commit it. You can also use **Add a tempo change** in “Song details”, and choose the measure and the beat there.",
@@ -188,6 +189,14 @@ export const GUIDE: Topic[] = [
         "The **Tempo** slider under **Control** still makes the whole song slower or faster, and the changes keep their proportion.",
         "Tempo changes and swing are heard while **Marks** is on under **Control**. The app turns it on when you change them.",
         "New singing by Synthesizer V follows them too. Tracks that were sung before keep their tempo until you sing the song again."]] },
+    { title: "Set how much a song swings", body: [
+      "Open **Song details** and choose **Swing**. With swing, the first of two eighth notes is longer and the second comes late, as in “doo-ba, doo-ba”. The page still shows even eighths, and the beat stays the same.",
+      ["Move the slider from straight to hard swing. It stops at amounts that have a name, such as **Triplet**, where the first note is twice as long as the second. You can also click a name. With the arrow keys you can set anything in between.",
+        "**Add a swing change** gives the song another amount from a measure and beat on.",
+        "The picture shows one measure in the meter of your song. **Play the pattern** lets you hear it while you move the slider, at any tempo you like. **Straight, to compare** takes the swing out for a moment. **Hear it in the song** plays a few measures with the amount you chose, before you commit it.",
+        "Only beats with two plain eighth notes swing. Triplets, and a dotted eighth with a sixteenth, are sung as written. In 6/8, 9/8 and 12/8 nothing changes, because the eighth notes are counted themselves.",
+        "**How much swing is right?** tells what is known about it. Fast songs usually swing less than slow ones."],
+      "Playing and new singing by Synthesizer V both follow the swing. Tracks that were sung before keep theirs until you sing the song again."] },
     { title: "Undo", body: [
       "Open **Settled** at the end of the Check tab, choose the place, and press **Undo my answer**. Changes by Claude have lists of their own there, each with an **Undo** button. The reading of the page itself is always kept, so nothing is lost."] },
   ] },
@@ -324,7 +333,7 @@ export const GUIDE: Topic[] = [
     { title: "Export for other programs", full: true, body: [
       "**Export**, in the same menu, always makes a new file and leaves the song file alone:",
       ["**Original pages with chords (PDF)**: the pages as they were, with chord names and numbers added. The line through the melody and the colors of the balance are there if they are turned on under **View**. Nothing that is printed is covered or removed.",
-        "**Clean new copy (PDF)**: the music drawn again. The app first asks whether to show chord names, chord positions, balance and the melody line. The copy has everything that is printed around the music: title, credits, copyright, and notes from any page. At the end it says what Quartet Theory added, and lists what you asked Claude to change and a new key. Your own corrections count as what the original says, so they are not listed. If you changed something on purpose, describe it in the box of that question. It is listed too, and kept with the song. Below that, half a page is ruled for your own notes.",
+        "**Clean new copy (PDF)**: the music drawn again. The app first asks whether to show chord names, chord positions, balance and the melody line. The copy has everything that is printed around the music: title, credits, copyright, and notes from any page. At the end it says what Quartet Theory added, and lists what you asked Claude to change and a new key. Your own corrections count as what the original says, so they are not listed. If you changed something on purpose, describe it in the box of that question. It is listed too, and kept with the song. What you wrote under **Your notes** in “Song details” comes after that. Below that, half a page is ruled for your own notes.",
         "**MusicXML**: for notation programs such as MuseScore.",
         "**MIDI**: one track for each part, with the words."],
       "The song map has a PDF of its own, with the button **PDF** above the map. See “Draw the story of the song”."] },

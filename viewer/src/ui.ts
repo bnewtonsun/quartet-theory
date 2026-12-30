@@ -34,6 +34,7 @@ import { type Place as Moment, placeAt, placesOnPages, type Stretch, timeAt, wor
 import { type Performance, perform, printedTempo } from "./performance.ts";
 import { COMMON_LENGTHS, degreeName, lengthName, midiOf, parsePitch, pitchName, pretty, quarters, spokenPitch, stepBy } from "./pitch.ts";
 import { type Instrument, INSTRUMENTS, Player, type Tone } from "./player.ts";
+import { readBlocks, SONG_NOTES } from "./songnotes.ts";
 import { EXTENSION, NeedsReader, openFiles, type Project, saveProject } from "./project.ts";
 import { accept, addNote, aiChanges, alike, type Candidate, CHORD_DOUBT, chordSpan, confirmAll, decide, decideMark, decideSigns, describe, findItems, giveTo, inQuarters, type Item, lengthOf, lineIn, misfit, type Missing, nextId, orderInWords, reopen, type Task, tasks, turnDown, undo } from "./review.ts";
 import { sharedWords, singTogether, togetherIn, writtenTwice } from "./shared.ts";
@@ -650,8 +651,31 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     if (!source || !ownMusic) return;
     const p = source, { score, analysis } = ownMusic, was = p.edits, named = speeds(score).length > 0;
     const about: DetailsOf = { xml: p.xml, edits: was, score, analysis, texts: credits(), bpm: named ? printedTempo(score) : bpm };
-    const want = await askDetails(root, about, { spot, transposed: shift ? `These are the keys of the original page. You see the song in ${keyIn()}, and it stays that far from the page.` : "" });
+    const written = new TextDecoder().decode(p.extras[SONG_NOTES]);
+    let usual: Instrument | null = null;
+    const quiet = (): void => { stopSound(); if (usual) player.instrument = usual; usual = null; };
+    const want = await askDetails(root, about, { spot, notes: written, listen: {
+      stop: quiet,
+      async loop(next, onTime) {
+        quiet();
+        usual = player.instrument;
+        player.instrument = "piano"; // it begins its notes clearly, so the rhythm is easy to hear
+        await attempt(async () => { for (let onward = false; ; onward = true) { const { tones, length } = next(); if (!(await player.play(tones, { until: length, onTime, onward, early: 0.15 }))) return; } });
+      },
+      async song(details, measure) {
+        quiet();
+        await attempt(async () => {
+          const { edits } = decideDetails(about, details), heard = perform(readScore(applyEdits(p.xml, edits, p.voices).xml, p.voices), details.start || about.bpm), from = heard.spans.findIndex((x) => x.measure === measure);
+          await player.play(heard.notes, { from: heard.spans[from].start, until: heard.spans[Math.min(heard.spans.length, from + 4) - 1].end });
+        });
+      },
+    }, transposed: shift ? `These are the keys of the original page. You see the song in ${keyIn()}, and it stays that far from the page.` : "" });
     if (!want || source !== p) return;
+    if (want.notes !== written) {
+      const { [SONG_NOTES]: _, ...others } = p.extras;
+      keepExtras(want.notes ? { ...others, [SONG_NOTES]: new TextEncoder().encode(want.notes) } : others);
+      unsaved = true;
+    }
     const { edits, tempo, style } = decideDetails(about, want);
     if (edits === was || edits.length === was.length && edits.every((e, i) => e === was[i])) return;
     await recordDetails(edits, tempo, style);
@@ -1880,7 +1904,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
       h("h3", {}, "Tempo and loudness"),
       marks.length ? h("ul", { class: "marks" }, ...marks.map((x) => h("li", {}, h("strong", {}, x.text), ` on beat ${Number((x.at + 1).toFixed(2))} `, h("button", { class: "small", "aria-label": `Remove ${x.text}`, onclick: () => record(decideMark(score, project!.edits, measure, x.at, x.text, "")) }, "Remove")))) : h("p", { class: "hint" }, "No marks in this measure."),
       h("button", { class: "small", id: "tempo-from-here", onclick: () => void attempt(() => correctDetails({ measure, at: chord && measureOf(chord.measureId) === measure ? quarters(chord.offset) : 0 })) }, "Change the tempo from here on"),
-      h("datalist", { id: "mark-list" }, ...["rit.", "molto rit.", "accel.", "a tempo", "freely", "slower", "faster", "Slowly", "Moderately", "Brightly", "Swing", "straight", "pp", "p", "mp", "mf", "f", "ff", "sfz", "cresc.", "dim.", "crescendo hairpin", "diminuendo hairpin", "hairpin ends"].map((x) => h("option", { value: x }))),
+      h("datalist", { id: "mark-list" }, ...["rit.", "molto rit.", "accel.", "a tempo", "freely", "slower", "faster", "Slowly", "Moderately", "Brightly", "Swing", "Swing 60%", "straight", "pp", "p", "mp", "mf", "f", "ff", "sfz", "cresc.", "dim.", "crescendo hairpin", "diminuendo hairpin", "hairpin ends"].map((x) => h("option", { value: x }))),
       h("form", { class: "row", onsubmit: ((e: Event) => {
         e.preventDefault();
         const words = kind.value.trim();
@@ -2916,7 +2940,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     const plan = await planRewrite(song, args, services.voicing?.ranges(song.analysis) ?? {}), old = project!, settings = old.extras[SETTINGS];
     // A note stays where it was as long as its measure is still there.
     const written = readNotes(old.extras[NOTES]).filter((n) => !n.measureId || plan.score.measures.some((m) => m.id === n.measureId)), ownNotes: Project["extras"] = written.length ? { [NOTES]: writeNotes(written) } : {};
-    for (const name of [PLAN, OWN_CHANGES]) if (old.extras[name]) ownNotes[name] = old.extras[name];
+    for (const name of [PLAN, OWN_CHANGES, SONG_NOTES]) if (old.extras[name]) ownNotes[name] = old.extras[name];
     // The balance of a chord stays only where its measure has the same notes as before.
     const inMeasure = (score: Score, id: string): string => { const at = score.measures.findIndex((m) => m.id === id); return at < 0 ? "" : JSON.stringify(score.notes.filter((n) => n.measure === at).map((n) => [n.voice, n.start - score.measures[at].start, n.length / score.ticksPerQuarter, n.pitch])); };
     const hand = readByHand(old.extras[BALANCE]).filter((x) => { const was = inMeasure(song.score, x.measureId); return was && was === inMeasure(plan.score, x.measureId); });
@@ -3138,7 +3162,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     });
     const changes = [...asked, ...show.own.split("\n").map((w) => w.trim()).filter(Boolean)];
     const logo = `data:image/svg+xml;base64,${btoa(await (await fetch(logoUrl)).text())}`;
-    await put(`${nameInKey()} clean copy.pdf`, await cleanCopy({ xml: music!.inView, title: name, printed: sortPrinted(credits(), name, spansOf(reading), new Set(words), signs), marks, room: show.names || show.numbers ? all.labels : [], moved: shift ? `Transposed from ${keyIn(0)} to ${keyIn()}` : "", changes, logo,
+    await put(`${nameInKey()} clean copy.pdf`, await cleanCopy({ xml: music!.inView, title: name, printed: sortPrinted(credits(), name, spansOf(reading), new Set(words), signs), marks, notes: readBlocks(new TextDecoder().decode(source!.extras[SONG_NOTES])), room: show.names || show.numbers ? all.labels : [], moved: shift ? `Transposed from ${keyIn(0)} to ${keyIn()}` : "", changes, logo,
       original: sheets && reading ? { picture: (n) => sheets.page(n, 2550), shape: (n) => sheets.shape(n), scanned: reading.source.kind !== "engraved-pdf" } : undefined }), "application/pdf");
   }
 

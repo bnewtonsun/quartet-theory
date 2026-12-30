@@ -1,8 +1,8 @@
 {
-  "contractVersion": "0.34",
+  "contractVersion": "0.37",
   "scoreSha256": "a7fce87db14958bf87964078afd8c9036df722b68e774cf85ca053e3de13e08a",
   "analysisSha256": "9ca5e1f35bb3e410a5685d77d5314c39d857e3c5e7ab4a885a506f58ef0083ac",
-  "settingsSha256": "ad3c2c1c2750f9a5e6d18b9b59627c405489548021b522502e319468405e8893",
+  "settingsSha256": "46459b5e5019e8dd14cbd76be51c223868d71dbb24d9c49b982e296c192e77ff",
   "order": [
     {
       "measureId": "m1",
@@ -34,6 +34,7 @@
   "parts": [
     {
       "voice": "T",
+      "level": -1.9,
       "notes": [
         {
           "id": "n1T.1",
@@ -196,6 +197,7 @@
     },
     {
       "voice": "L",
+      "level": -2.9,
       "notes": [
         {
           "id": "n1L.1",
@@ -373,6 +375,7 @@
     },
     {
       "voice": "R",
+      "level": -1.2,
       "notes": [
         {
           "id": "n1R.1",
@@ -556,6 +559,7 @@
     },
     {
       "voice": "B",
+      "level": 0.0,
       "notes": [
         {
           "id": "n1B.1",

@@ -5,6 +5,7 @@ import { annotate, crowded, draw, type Label, type Marks, MELODY, placeLogo, upr
 import { asPdf } from "./pages.ts";
 import { pretty } from "./pitch.ts";
 import type { Printed, Sorted } from "./printed.ts";
+import type { Block } from "./songnotes.ts";
 import regularUrl from "../assets/BarbershopSans-Regular.ttf?url";
 import boldUrl from "../assets/BarbershopSans-Bold.ttf?url";
 
@@ -197,6 +198,8 @@ export interface CleanCopy {
   moved: string;
   /** What the person asked to have changed in the music, for the section about the app's additions. */
   changes: string[];
+  /** What the person wrote about the whole song. */
+  notes: Block[];
   logo: string;
   /** A page of the original and the height of a page divided by its width. Left out for music that was not read from a page. */
   original?: { picture(page: number): Promise<HTMLCanvasElement>; shape(page: number): Promise<number>; /** Its words were recognized from a picture, which can go wrong, so they are shown as pictures. */ scanned: boolean };
@@ -227,7 +230,7 @@ function cutOut(page: HTMLCanvasElement, [x, y, w, h]: Box): { url: string; box:
 const RULES = 24;
 
 /** Draws the music again on new pages, with everything that is printed around it, what the app added, and room for notes by hand. */
-export async function cleanCopy({ xml, title, printed, marks, room, moved, changes, logo, original }: CleanCopy): Promise<Uint8Array<ArrayBuffer>> {
+export async function cleanCopy({ xml, title, printed, marks, room, moved, changes, notes, logo, original }: CleanCopy): Promise<Uint8Array<ArrayBuffer>> {
   const [{ jsPDF }, { svg2pdf }] = await Promise.all([import("jspdf"), import("svg2pdf.js")]);
   const pdf = new jsPDF({ unit: "pt", format: "letter", compress: true });
   await addFonts(pdf);
@@ -390,6 +393,7 @@ export async function cleanCopy({ xml, title, printed, marks, room, moved, chang
     ...(marks.melody ? ["The yellow line: it follows the melody from singer to singer."] : []),
     "Measure numbers at every measure, the layout of the lines and pages, the page headings and the logo.",
     ...(moved ? [`${moved}.`] : []),
+    ...(notes.length ? ["The text under “Notes” at the end, which the user wrote."] : []),
   ];
   y += 16;
   if (y + 90 > end) fresh();
@@ -405,6 +409,26 @@ export async function cleanCopy({ xml, title, printed, marks, room, moved, chang
     pdf.text("•", PAPER.side + 4, y + 9);
     paragraph(words, 9, 14);
   };
+  /** Words of a person, some of them bold, broken into lines. */
+  const written = ({ kind, runs }: Block): void => {
+    const size = kind === "heading" ? 11 : 10, left = PAPER.side + (kind === "item" ? 14 : 0), right = PAPER.width - PAPER.side;
+    let x = left, first = true;
+    const row = (): void => { y += size * 1.35; x = left; };
+    const room = (): void => { if (y + size * 1.35 > end) fresh(); };
+    if (kind === "heading") { y += 5; if (y + 34 > end) fresh(); } else room();
+    if (kind === "item") { write("normal", size); pdf.text("•", PAPER.side + 4, y + size); }
+    for (const { text, bold } of runs) for (const word of text.split(/(?<= )(?! )/)) {
+      write(bold || kind === "heading" ? "bold" : "normal", size);
+      // A word that is wider than the paper, such as an address, is broken where it has to be.
+      for (const piece of pdf.getTextWidth(word.trimEnd()) > right - left ? pdf.splitTextToSize(word, right - left) as string[] : [word]) {
+        if (!first && x + pdf.getTextWidth(piece.trimEnd()) > right) { row(); room(); write(bold || kind === "heading" ? "bold" : "normal", size); }
+        pdf.text(piece, x, y + size);
+        x += pdf.getTextWidth(piece);
+        first = false;
+      }
+    }
+    row();
+  };
   for (const words of additions) item(words);
   y += 4;
   if (changes.length) {
@@ -412,12 +436,18 @@ export async function cleanCopy({ xml, title, printed, marks, room, moved, chang
     for (const words of changes) item(words);
   } else paragraph("The notes and words are meant to be those of the original, as the app read them and the user corrected them.", 9);
 
-  // ---- Half a page of lines to write on
+  // ---- What the person wrote, and half a page of lines to write on by hand
 
   const area = PAPER.height / 2 - PAPER.bottom;
+  if (notes.length) {
+    y += 14;
+    if (y + 60 > end) fresh();
+    heading("Notes", 12);
+    for (const block of notes) written(block);
+  }
   if (y + 14 + area > end) fresh(); // a page of its own is ruled as a whole
   else y = Math.max(y + 14, end - area);
-  heading("Notes", 12);
+  if (!notes.length) heading("Notes", 12);
   pdf.setDrawColor(170);
   pdf.setLineWidth(0.5);
   for (y += RULES - 6; y <= end; y += RULES) pdf.line(PAPER.side, y, PAPER.width - PAPER.side, y);

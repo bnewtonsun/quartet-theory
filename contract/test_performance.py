@@ -16,7 +16,7 @@ def bars(case):
     out = []
     for i, b in enumerate(case["bars"]):
         marks = [(F(at), "P1", text) for at, text in b.get("marks", [])] + [(F(at), "P2", text) for at, text in b.get("lower", [])]
-        out.append(dict(at=F(4 * i), size=F(4), cut=b.get("cut", False), marks=marks, held=[F(x) for x in b.get("held", [])], onsets=[F(x) for x in b.get("onsets", range(4))]))
+        out.append(dict(at=F(4 * i), size=F(4), cut=b.get("cut", False), compound=b.get("compound", False), marks=marks, held=[F(x) for x in b.get("held", [])], onsets=[F(x) for x in b.get("onsets", range(4))]))
     return out
 
 

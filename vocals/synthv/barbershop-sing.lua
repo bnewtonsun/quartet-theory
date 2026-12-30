@@ -120,7 +120,7 @@ local function readSong()
   local code = 7
   for i = 1, #text do code = (code * 31 + text:byte(i)) % 10007 end
   song.code = code
-  if not ({ ["0.7"] = 1, ["0.8"] = 1, ["0.12"] = 1, ["0.31"] = 1, ["0.34"] = 1 })[song.contractVersion] then error("This script does not know song files of version " .. tostring(song.contractVersion) .. ".", 0) end
+  if not ({ ["0.7"] = 1, ["0.8"] = 1, ["0.12"] = 1, ["0.31"] = 1, ["0.34"] = 1, ["0.37"] = 1 })[song.contractVersion] then error("This script does not know song files of version " .. tostring(song.contractVersion) .. ".", 0) end
   return song
 end
 
