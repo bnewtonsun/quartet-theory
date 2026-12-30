@@ -1,7 +1,7 @@
 [
   {
     "version": "0.27",
-    "date": null,
+    "date": "2026-12-29",
     "title": "A version for the Mac, better singing, Save and Save as, tracks from your chorus's website, and a spell check",
     "changes": [
       "There is a version for the Mac, with everything that the Windows version does. It needs macOS 14 or later. There is one download for Macs with an Apple chip (M1 or later) and one for older Macs with an Intel chip.",

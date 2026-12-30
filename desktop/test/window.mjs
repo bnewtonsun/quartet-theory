@@ -74,7 +74,7 @@ async function save(page, what, target) {
     await page.click(".notice >> text=Close");
   }
   const dialog = screen("dialog", target ? { "-Text": target, "-Button": "1" } : { "-Button": "2" });
-  if (!target) return dialog;
+  if (!target) { await pause(3000); return dialog; }  // the page hears a little later that the window was closed, and saves nothing else before
   for (let i = 0; i < 40 && !(existsSync(target) && statSync(target).size); i++) await pause(250);
   await pause(500);
   if (!existsSync(target)) {
