@@ -8,7 +8,7 @@ function make.Note()
   return strict({ s = s,
     setTimeRange = function(_, a, b) assert(math.type(a) == "integer" and math.type(b) == "integer" and b > 0) s.on, s.dur = a, b end,
     setPitch = function(_, p) s.pitch = p end, setLyrics = function(_, l) s.lyric = l end, setPhonemes = function(_, p) s.ph = p end,
-    setAttributes = function(_, a) s.at = a.phonemes end, setScriptData = function(_, k, v) s.data[k] = v end,
+    setAttributes = function(_, a) s.at, s.x, s.y = a.phonemes or s.at, a.expValueX or s.x, a.expValueY or s.y end, setScriptData = function(_, k, v) s.data[k] = v end,
     getOnset = function() return s.on end, getDuration = function() return s.dur end, getPitch = function() return s.pitch end,
     getLyrics = function() return s.lyric end, getPhonemes = function() return s.ph end, getAttributes = function() return { phonemes = s.at } end,
     getScriptData = function(_, k) return s.data[k] end, getDetune = function() return s.det end,
@@ -32,7 +32,7 @@ function make.NoteGroup(isMain)
     getNumNotes = function() return #s.notes end, getNote = function(_, i) return s.notes[i] end,
     addPitchControl = function(_, c) s.lines[#s.lines + 1] = c end,
     getParameter = function(_, name)
-      assert(({ vibratoEnv = 1, loudness = 1, gender = 1, tension = 1, breathiness = 1 })[name])
+      assert(({ pitchDelta = 1, vibratoEnv = 1, loudness = 1, gender = 1, tension = 1, breathiness = 1 })[name])
       s.params[name] = s.params[name] or {}
       return strict({ add = function(_, at, v) table.insert(s.params[name], { at, v }) end })
     end })

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { sample } from "./setup.ts";
-import { type Arguments, aboutSong, type OpenSong, planConfirm, planRewrite } from "../src/assistant.ts";
+import { type Arguments, aboutSong, askedFor, type OpenSong, planChanges, planConfirm, planRewrite } from "../src/assistant.ts";
 import type { Analysis, Edit, Reading } from "../src/contract.ts";
 import { applyEdits } from "../src/edits.ts";
 import { parsePitch, pitchName } from "../src/pitch.ts";
@@ -80,4 +80,14 @@ test("a doubt is only settled after a look at the page", () => {
   assert.throws(() => planConfirm(song(), ask, "Claude", () => false), /Look at measure 2 with show_page first/);
   assert.throws(() => planConfirm(song([], { hasPages: false }), ask, "Claude", () => true), /only the person can settle/);
   assert.throws(() => planConfirm(song(), { ...ask, notes: ["n1L"] }, "Claude", () => true), /is not doubtful/);
+});
+
+test("a new version still tells what was asked for before it was made", async () => {
+  const swapped = planChanges(song(), { song: "abc", reason: "Swap them.", changes: [{ do: "swap", measure: "2", singer: "lead", with: "bari" }] }, "Claude", () => true).edits;
+  const made = await plan(song(swapped, { transposed: { how: "up 2 half steps", from: "F major" } }), { do: "octave", from: "4", singers: ["bass"], octaves: -1 });
+  const next = song(made.edits, { xml: made.xml, reading: made.reading, version: made.version });
+  assert.deepEqual(askedFor(next).map((c) => c.reason), ["Swap them.", "Transposed up 2 half steps from F major.", "Asked for."]);
+  const again = await plan(next, { do: "octave", from: "4", singers: ["bass"], octaves: 1 });
+  assert.deepEqual([again.version.carried!.length, again.version.changes.length], [2, 2]);
+  assert.equal((await plan(song(), { do: "octave", from: "4", singers: ["bass"], octaves: -1 })).version.carried, undefined);
 });

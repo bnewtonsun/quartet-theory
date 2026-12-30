@@ -2,13 +2,15 @@
 
 Tracks that the app made say in their tags which song they belong to, so they are found again under any name and in any folder.
 Others are found by the title in their name, their tags or their folder. Where that is not certain, the app asks, and the answer is kept.
-Nothing here ever moves, renames or deletes a file."""
+Nothing here ever deletes a file. The only ones that it moves are those whose names the app needs for new tracks: they go into a folder "Earlier"."""
 import hashlib
 import json
 import os
 import re
 import shutil
+import sys
 import threading
+import time
 import unicodedata
 from difflib import SequenceMatcher
 from pathlib import Path
@@ -18,6 +20,7 @@ from learning_tracks import MARK, file_name
 SOUNDS = {".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".aac": "audio/aac", ".wav": "audio/wav", ".flac": "audio/flac", ".ogg": "audio/ogg", ".opus": "audio/ogg"}
 MOST = 20_000  # files that are looked at, in case someone chooses a folder with everything in it
 ONLINE_ONLY = 0x400000  # Windows downloads such a file, for example from OneDrive, as soon as anyone reads from it
+NOT_HERE = 0x40000000  # the same on a Mac, for example from iCloud
 LIKE = 0.82  # how alike two titles have to be before the app asks whether they are the same song
 
 VOICES = {"tenor": "T", "lead": "L", "baritone": "R", "bari": "R", "bass": "B"}
@@ -25,6 +28,7 @@ KINDS = {"missing": "missing", "minus": "missing", "without": "missing", "no": "
          "predominant": "predominant", "predom": "predominant", "dominant": "predominant", "prominent": "predominant", "heavy": "predominant",
          "solo": "solo", "only": "solo", "alone": "solo", "isolated": "solo", "mix": "mix", "full": "mix", "all": "mix", "balanced": "mix"}
 FILLERS = {"part", "parts", "track", "tracks", "learning", "voice", "voices", "vocal", "vocals", "others", "other", "channel", "ear", "side", "in", "on", "the", "stereo", "mono", "mp3"}
+EARLIER, MADE = "Earlier", re.compile(r"Made \d{4}-\d\d-\d\d, ")  # inside the folder of a song: the sets that newer ones took the place of, each in a folder of its own
 ORDER = ("mix", "solo", "left", "right", "predominant", "missing", "part", "other")
 
 
@@ -93,6 +97,49 @@ def read_tags(path):
     return out
 
 
+def cloud_folders(home):
+    """[(name, folder)] of the cloud services that keep a folder in step with this computer: OneDrive, Google Drive, Dropbox, Box and iCloud."""
+    out = []
+    env = lambda name: Path(os.environ[name]) if os.environ.get(name) else None
+    try: out += [(p.name, p) for p in sorted(home.glob("OneDrive*"))]
+    except OSError: pass
+    out += [(p.name, p) for n in ("OneDrive", "OneDriveConsumer", "OneDriveCommercial") if (p := env(n))]
+    for place in (env("APPDATA"), env("LOCALAPPDATA"), home / ".dropbox"):  # Dropbox writes down where people put its folder
+        if not place: continue
+        try: accounts = json.loads((place / ("info.json" if place.name == ".dropbox" else "Dropbox/info.json")).read_text(encoding="utf-8"))
+        except (OSError, ValueError): continue
+        for account in accounts.values() if isinstance(accounts, dict) else ():
+            if isinstance(account, dict) and isinstance(account.get("path"), str): out.append(("Dropbox", Path(account["path"])))
+    out += [(n, home / f) for n, f in (("Dropbox", "Dropbox"), ("Google Drive", "Google Drive"), ("Google Drive", "My Drive"), ("Box", "Box"), ("iCloud Drive", "iCloudDrive"))]
+    out += [("Google Drive", Path(d) / "My Drive") for d in getattr(os, "listdrives", lambda: [])()]
+    if sys.platform == "darwin":
+        out.append(("iCloud Drive", home / "Library/Mobile Documents/com~apple~CloudDocs"))
+        # Their names go on with the account, such as "GoogleDrive-" and an email address
+        try: out += [(p.name.split("-")[0].replace("GoogleDrive", "Google Drive"), p) for p in sorted((home / "Library/CloudStorage").iterdir()) if p.name[0] != "."]
+        except OSError: pass
+    there, seen = [], set()
+    for name, path in out:
+        try:
+            if not path.is_dir() or (real := os.path.normcase(path.resolve())) in seen: continue
+        except OSError: continue
+        seen.add(real)
+        there.append((name, path))
+    return there
+
+
+def move(source, target):
+    """Never replaces a file. Windows refuses a move for a moment while another program reads the file."""
+    if target.exists(): raise FileExistsError(target)
+    for wait in (.1, .3, 1, None):
+        try: return os.rename(source, target)
+        except PermissionError:
+            if wait is None: raise
+            time.sleep(wait)
+
+
+def is_earlier(folder): return folder.parent.name == EARLIER and MADE.match(folder.name) is not None
+
+
 def code(text): return hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()[:20]
 
 
@@ -107,7 +154,7 @@ class Library:
         try: kept = json.loads(self.file.read_text(encoding="utf-8"))
         except (OSError, ValueError): kept = {}
         self.kept = kept if isinstance(kept, dict) else {}
-        for name, kind in (("also", list), ("yes", dict), ("no", dict)):
+        for name, kind in (("also", list), ("yes", dict), ("no", dict), ("chosen", dict)):
             if not isinstance(self.kept.get(name), kind): self.kept[name] = kind()
 
     def keep(self):
@@ -128,7 +175,7 @@ class Library:
 
     def check(self, given, new=False):
         path = Path(str(given).strip().strip('"'))
-        if not path.is_absolute(): raise Refusal("Give the whole path of the folder, such as C:\\Music\\Learning tracks.")
+        if not path.is_absolute(): raise Refusal("Give the whole path of the folder, such as " + ("C:\\Music\\Learning tracks." if os.name == "nt" else f"{Path.home()}/Music/Learning tracks."))
         path = Path(os.path.normpath(path))
         if path == path.parent or path in (Path.home(), *Path.home().parents): raise Refusal(f"{path} holds much more than learning tracks. Choose a folder inside it.")
         try:
@@ -162,10 +209,12 @@ class Library:
         if not path.is_absolute(): raise Refusal("This folder cannot be opened.")
         try: inside = sorted((e.name for e in os.scandir(path) if e.is_dir() and e.name[0] not in ".$" and not getattr(e.stat(follow_symlinks=False), "st_file_attributes", 0) & 2), key=str.casefold)
         except OSError: raise Refusal(f"{path} cannot be opened.")
-        places = [(home.name or "Home", home), *((n, home / n) for n in ("Desktop", "Documents", "Downloads", "Music", "OneDrive"))]
+        places = [(home.name or "Home", home), *((n, home / n) for n in ("Desktop", "Documents", "Downloads", "Music"))]
         places += [(d, Path(d)) for d in getattr(os, "listdrives", lambda: [])()]
+        if sys.platform == "darwin":
+            places += [(p.name, p) for p in sorted(Path("/Volumes").glob("*"))]
         return dict(path=str(path), **({"parent": str(path.parent)} if path != path.parent else {}), folders=[dict(name=n, path=str(path / n)) for n in inside],
-                    places=[dict(name=n, path=str(p)) for n, p in places if p.is_dir()])
+                    places=[dict(name=n, path=str(p)) for n, p in places if p.is_dir()], clouds=[dict(name=n, path=str(p)) for n, p in cloud_folders(home)])
 
     # What is in them
 
@@ -182,7 +231,7 @@ class Library:
         stamp = (facts.st_size, facts.st_mtime_ns)
         if self.tags.get(path, (None,))[0] != stamp:
             tags = {}
-            if path.suffix.lower() == ".mp3" and not getattr(facts, "st_file_attributes", 0) & ONLINE_ONLY:
+            if path.suffix.lower() == ".mp3" and not getattr(facts, "st_file_attributes", 0) & ONLINE_ONLY and not getattr(facts, "st_flags", 0) & NOT_HERE:
                 try: tags = read_tags(path)
                 except (OSError, ValueError): pass
             self.tags[path] = stamp, tags
@@ -228,7 +277,7 @@ class Library:
     @staticmethod
     def public(tracks, ids=None, whole=False):
         first = tracks[0]
-        out = dict(id=",".join(ids or [first["set"]]), title=first["title"], folder=str(first["path"].parent), count=len(tracks))
+        out = dict(id=",".join(ids or [first["set"]]), title=first["title"], folder=str(first["path"].parent), count=len(tracks), **({"earlier": True} if is_earlier(first["path"].parent) else {}))
         if whole:
             place = lambda t: (ORDER.index(t["kind"]), "TLRB".find(t["singer"] or "T"), t["path"].name)
             out["tracks"] = [dict(id=code(str(t["path"])), name=t["path"].stem, kind=t["kind"], **({"voice": t["singer"]} if t["singer"] else {})) for t in sorted(tracks, key=place)]
@@ -242,10 +291,14 @@ class Library:
             for given, tracks in sets.items():
                 fit = self.fits(title, song, tracks) if title else False
                 if fit: mine.setdefault(tracks[0]["path"].parent, []).append(given)
+                elif is_earlier(tracks[0]["path"].parent) and song not in self.kept["no"].get(given, []): continue  # only of use with the song they were made for
                 else: (others if fit is False else maybe).append(self.public(tracks))
             together = [self.public([t for g in ids for t in sets[g]], ids, whole=True) for ids in mine.values()]
+            for s in together:
+                if keys := [k for k, folder in self.kept["chosen"].get(song, {}).items() if folder == s["folder"]]: s["chosen"] = keys
+            newest = {str(folder): max(self.tags[t["path"]][0][1] for g in ids for t in sets[g] if t["path"] in self.tags) for folder, ids in mine.items()} if any(map(is_earlier, mine)) else {}
             return dict(folder=str(self.folder), usual=self.folder == self.usual, also=[dict(path=str(p), found=p.is_dir()) for p in self.also], complete=everything,
-                        sets=sorted(together, key=lambda s: (not Path(s["folder"]).is_relative_to(self.folder), -s["count"])), maybe=maybe, others=sorted(others, key=lambda s: (bare(s["title"]), s["folder"])))
+                        sets=sorted(together, key=lambda s: (s.get("earlier", False), not Path(s["folder"]).is_relative_to(self.folder), -newest.get(s["folder"], 0) if s.get("earlier") else -s["count"])), maybe=maybe, others=sorted(others, key=lambda s: (bare(s["title"]), s["folder"])))
 
     def answer(self, ids, song, belongs):
         """Keeps what a person said about a set of tracks and a song."""
@@ -256,6 +309,13 @@ class Library:
                     songs = [s for s in self.kept[name].get(given, []) if s != song] + [song] * on
                     if songs: self.kept[name][given] = songs
                     else: self.kept[name].pop(given, None)
+            self.keep()
+
+    def choose(self, song, key, folder):
+        """Keeps which set a person listens to when the song is in this key. By its folder, since the id changes when a track is added."""
+        if not song: raise Refusal("Open the song first.")
+        with self.lock:
+            self.kept["chosen"].setdefault(song, {})[key] = str(folder)
             self.keep()
 
     def path(self, given):
@@ -284,6 +344,49 @@ class Library:
                 tracks = [self.track(p, self.folder) for p in files]
                 if not song or all(t["song"] in (None, song) or song in self.kept["yes"].get(t["set"], []) for t in tracks): return folder
             return folder
+
+    def bring(self, made, folder, song="", key=""):
+        """Puts newly made tracks into the folder of a song, all or none. Those that have their names now move to "Earlier". Others stay.
+        The new ones are what a person wants to hear next, so they are chosen."""
+        folder = Path(folder)
+        wait, moved, aside = folder / f".new-{os.getpid()}-{time.monotonic_ns()}", [], None
+        with self.lock:
+            try:
+                wait.mkdir(parents=True)
+                for path in made: shutil.copyfile(path, wait / path.name)  # the folder can be on another drive
+                old = [folder / p.name for p in made if (folder / p.name).exists()]
+                if old:
+                    belongs = any(song in self.kept["yes"].get(self.track(p, self.folder)["set"], []) for p in old)
+                    aside = self.aside(folder, max(p.stat().st_mtime for p in old))
+                    for path in old:
+                        move(path, aside / path.name)
+                        moved.append((path, aside / path.name))
+                    if belongs:
+                        for given in {self.track(p, self.folder)["set"] for _, p in moved}: self.answer(given, song, True)
+                for path in made:
+                    move(wait / path.name, folder / path.name)
+                    moved.append((wait / path.name, folder / path.name))
+            except OSError:
+                for source, target in reversed(moved): move(target, source)
+                if aside:
+                    try: aside.rmdir(), aside.parent.rmdir()
+                    except OSError: pass  # it holds other sets
+                raise
+            finally: shutil.rmtree(wait, ignore_errors=True)
+            if song and self.kept["chosen"].get(song):
+                try: self.choose(song, key, folder)
+                except OSError: pass  # the tracks are there all the same
+
+    @staticmethod
+    def aside(folder, made):
+        """A new folder for a set of tracks, named after the time they were made."""
+        at = time.localtime(made)
+        name = f"Made {time.strftime('%Y-%m-%d', at)}, {at.tm_hour % 12 or 12}.{at.tm_min:02} {'PM' if at.tm_hour >= 12 else 'AM'}"
+        for n in range(1, 1000):
+            path = folder / EARLIER / (name + (f" ({n})" if n > 1 else ""))
+            if not path.exists(): break
+        path.mkdir(parents=True)
+        return path
 
     def add(self, upload, name, title, song):
         """Copies a track that a person has into the folder of a song. It never replaces another file."""

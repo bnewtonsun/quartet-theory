@@ -1,24 +1,30 @@
 /** The one place where the subsystems meet. They do not know about each other. */
-import { analyze, checkVoicing, CHORD_TYPES, firstPitch, isChordName, rangesOf } from "@barbershop-chords/analyzer";
+import { analyze, checkVoicing, CHORD_TYPES, firstPitch, isChordName, partNotes, rangesOf, songForm } from "@barbershop-chords/analyzer";
 import { mountViewer } from "@barbershop-chords/viewer";
 import versions from "../changes.json";
-import { answerClaude, connectClaude, songFiles } from "./assistant.ts";
+import { answerClaude, connectClaude, songFiles as filesForClaude } from "./assistant.ts";
 import { checkPages } from "./checker.ts";
 import { desktop } from "./desktop.ts";
-import { readPages } from "./reader.ts";
+import { findSongs, readPages } from "./reader.ts";
+import { songFiles } from "./songfile.ts";
 import { learningTracks, singSongs } from "./vocals.ts";
+import { wordList } from "./words.ts";
 
 const viewer = mountViewer(document.getElementById("app")!, {
   analyze,
   firstPitch: (analysis, voices, key) => firstPitch(analysis as Parameters<typeof firstPitch>[0], voices, key),
+  partNotes: (analysis, voices, held, doubtful) => partNotes(analysis as Parameters<typeof partNotes>[0], voices, held, doubtful),
+  songForm,
   readPages,
+  findSongs,
   checkPages,
+  wordList,
   singSongs,
   learningTracks,
   connectClaude,
-  songFiles,
+  songFiles: filesForClaude,
   voicing: { check: (analysis, voices, usual) => checkVoicing(analysis as Parameters<typeof checkVoicing>[0], voices, new Map(Object.entries(usual))), ranges: (analysis) => Object.fromEntries(rangesOf(analysis as Parameters<typeof rangesOf>[0])) },
-  ...(desktop ? { save: desktop.save } : {}),
+  ...(desktop ? { save: desktop.save, ...(songFiles ? { songFileWindows: songFiles } : {}) } : {}),
   chordNames: { types: CHORD_TYPES, known: isChordName },
   pdfAssets: new URL("pdfjs/", document.baseURI).href,
   versions,
@@ -37,5 +43,5 @@ const viewer = mountViewer(document.getElementById("app")!, {
   },
 });
 
-desktop?.onOpen((files) => void viewer.open(files));
+desktop?.onOpen(({ files, song }) => void viewer.open(files, song));
 void answerClaude(viewer);

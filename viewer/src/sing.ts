@@ -25,7 +25,7 @@ export interface SingSongs {
   setUp(): Promise<SingAbout>;
   send(project: Blob, options: { title: string }): Promise<Handoff>;
   /** Starts making the learning tracks from the singing in the project. */
-  learn(project: Blob, options: { title: string; artist: string; collection: string }): Promise<Learning>;
+  learn(project: Blob, options: { title: string; artist: string; collection: string; key: string }): Promise<Learning>;
   /** Chooses the voice of some singers, by its name. */
   chooseVoices(wanted: Record<string, string>): Promise<SingAbout>;
   /** Learns the voices from a saved Synthesizer V project. */
@@ -41,7 +41,7 @@ export interface SingSongs {
 }
 
 /** `id` stays the same when notes are corrected, and `scoreSha256` does not. */
-export interface Song { title: string; id: string; bpm: number; doubtful: number; scoreSha256: string }
+export interface Song { title: string; /** The key that the music is shown in. */ key: string; id: string; bpm: number; doubtful: number; scoreSha256: string }
 export interface Host {
   root: HTMLElement;
   song(): Promise<Song | null>;
@@ -55,6 +55,8 @@ export interface Host {
   add(files: Record<string, Uint8Array>): Promise<void>;
   /** Whether the open project has singing in it, and the project with it as a file. */
   hasSinging(): boolean;
+  /** The keys of the singing and of the music, when the song was transposed since it was sung. */
+  otherKey(): { sung: string; shown: string } | null;
   packSung(): Promise<Blob>;
   /** Measures where the notes of a singer don't add up to the length of the measure, with a way to go there and, where that is possible, to ask Claude. */
   wrongLengths(): { number: string; singers: string[]; show: () => void; ask?: () => void }[];
@@ -176,9 +178,12 @@ export class Singer {
     const make = (words: string, kind: string): HTMLElement => h("button", { class: kind, type: "button", onclick: () => void this.host.attempt(() => this.learn()) }, words);
     const note = this.host.hasSinging() ? this.host.keyNote() : null, pipe = note ? [h("p", { class: "hint" }, `${made?.state === "done" ? "Made again, each" : "Each"} track begins with the key note, ${note}, on a pitch pipe. If that is not the right note, choose the key in the First pitch tab first.`)] : [];
     if (made?.state === "making") return [say(`Making the ${TRACKS} tracks. ${made.count} are finished.`), h("progress", { max: TRACKS, value: made.count, "aria-label": "Finished learning tracks" })];
-    if (made?.state === "done") return [say(this.older ? "The singing is newer than these tracks. Make them again to hear it in them." : `All ${made.count} are ready in this folder:`, this.older ? "doubt" : ""), this.path(made.folder), ...pipe, h("div", { class: "row" },
+    if (made?.state === "done") return [say(this.older ? "The singing is newer than these tracks. Make them again to hear it in them." : `All ${made.count} are ready in this folder:`, this.older ? "doubt" : ""), this.path(made.folder), ...pipe,
+      ...(this.host.hasSinging() ? [h("p", { class: "hint", id: "tracks-kept" }, "Making them again keeps these. They move to the folder “Earlier” inside this one, and you can still play them in the Tracks tab. Other tracks in the folder stay where they are.")] : []), h("div", { class: "row" },
       h("button", { class: "strong", type: "button", onclick: () => { this.dialog?.close(); this.host.showTracks(); } }, "Listen to them"), h("button", { class: "plain", type: "button", onclick: () => this.openLearning() }, "Open their folder"), this.host.hasSinging() ? make("Make them again", this.older ? "strong" : "plain") : "")];
     if (!this.host.hasSinging()) return [say(this.about?.synthesizer.plugin && this.byPlugin ? "They are made from the singing, so let the plugin sing the song first." : "They are made from the singing. Export the four voices from Synthesizer V first.")];
+    const other = this.host.otherKey();
+    if (other) return [say(`The singing in this song is in ${other.sung}, and the music is in ${other.shown} now. ${this.shown ? `Sing the song again to make tracks in ${other.shown}, or` : "To make tracks from it,"} go back to ${other.sung} first.`, "doubt")];
     return [...pipe, ...(made ? [say(made.problem ?? "They could not be made.", "doubt")] : []), make(made ? "Try again" : `Make the ${TRACKS} learning tracks`, "strong")];
   }
 
@@ -201,9 +206,11 @@ export class Singer {
   private openLearning(): void { void this.host.attempt(() => this.service.open("learning", this.song ?? undefined)); }
 
   private async learn(): Promise<void> {
-    const turn = this.turn, project = await this.host.packSung(), title = this.song?.title ?? "Song";
+    const turn = this.turn, project = await this.host.packSung();
+    this.song = await this.host.song();
+    const title = this.song?.title ?? "Song";
     let made: Learning;
-    try { made = await this.service.learn(project, { title, artist: read("artist"), collection: read("collection") }); }
+    try { made = await this.service.learn(project, { title, artist: read("artist"), collection: read("collection"), key: this.song?.key ?? "" }); }
     catch (error) {  // the message at the top would be behind the window
       if ((error as Error).name !== "SingProblem" || !this.dialog) throw error;
       made = { state: "failed", folder: "", count: 0, problem: (error as Error).message };
@@ -268,9 +275,19 @@ export class Singer {
 
   /** Notes were changed, so what was sent may be out of date. */
   async corrected(): Promise<void> {
-    if (!this.shown) return;
-    const mine = this.turn, song = await this.host.song();
+    if (!this.about) return;
+    const mine = this.turn, before = this.song?.title, song = await this.host.song();
     if (mine !== this.turn) return;
+    if (before !== undefined && song && song.title !== before && this.made?.state !== "making") {
+      // A transposed song has learning tracks of its own.
+      this.song = song;
+      const about = await this.service.about(song).catch(() => null);
+      if (mine !== this.turn || this.song !== song) return;
+      [this.made, this.older] = [about?.learning ?? null, false];
+      if (this.made?.state === "making") this.follow();
+      this.host.changed();
+    }
+    if (!this.shown) return;
     this.song = song;
     this.stale = this.mine !== null && song !== null && song.scoreSha256 !== this.mine.scoreSha256;
     this.host.changed();
@@ -522,7 +539,7 @@ export class Singer {
     const status = {
       waiting: sung?.state === "singing" ? "Synthesizer V is singing this song." : alone && !all ? "The song is ready to be sung." : s.received ? "Synthesizer V has the song. Waiting for your exported tracks." : "The song is ready for Synthesizer V.",
       mixing: "Checking and mixing your tracks. This takes about half a minute.",
-      done: this.offered ? "The singing for this song is ready." : "The singing is in this song, as Sung tracks under Sound. Save the project to keep it.",
+      done: this.offered ? "The singing for this song is ready." : "The singing is in this song, as Sung tracks under Hear at the bottom. Save the project to keep it.",
       failed: "These tracks can't be used yet:",
     }[s.state];
     const step = (done: boolean, title: string, ...more: (Node | string | false)[]): HTMLElement => h("li", { class: done ? "ticked" : undefined }, h("strong", {}, title), done && h("span", { class: "visually-hidden" }, " (done)"), ...more);

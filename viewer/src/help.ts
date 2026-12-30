@@ -1,4 +1,5 @@
 /** The windows for help: the user guide, what changed in every version, what this app is, and how to connect Claude. */
+import { suit } from "./computer.ts";
 import { ABOUT, CREDITS, type Part } from "./about.ts";
 import { h } from "./dom.ts";
 import { openGuide } from "./guide.ts";
@@ -56,6 +57,7 @@ export function helpWindows(host: HelpHost): { guide(): void; whatsNew(): void; 
   function show(id: string, title: string, ...content: (Node | false)[]): void {
     const dialog = h("dialog", { class: "help", "aria-labelledby": id, onclose: () => dialog.remove() }, h("h2", { id }, title), h("div", { class: "help-body", tabindex: 0, role: "group", "aria-labelledby": id }, ...content),
       h("form", { method: "dialog" }, h("button", { class: "strong", autofocus: true }, "Close")));
+    suit(dialog);
     root.append(dialog);
     dialog.showModal();
   }

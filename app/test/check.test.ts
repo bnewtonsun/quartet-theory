@@ -94,8 +94,7 @@ test("a check corrects what it is sure of, asks about the rest, and keeps the ke
     await page.waitForFunction(() => !document.querySelector(".ai"));
 
     await page.click("#menu-button");
-    await page.click("#save-menu summary");
-    const [file] = await Promise.all([page.waitForEvent("download"), page.click('#save-menu button:has-text("project")')]);
+    const [file] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
     const files = unzipSync(readFileSync(await file.path())), { edits } = JSON.parse(strFromU8(files["corrections.json"]));
     assert.ok(files["checker/report.json"]);
     assert.ok(Object.values(files).every((f) => !strFromU8(f, true).includes(KEY)));
@@ -103,6 +102,38 @@ test("a check corrects what it is sure of, asks about the rest, and keeps the ke
     assert.deepEqual([last.by.kind, last.field, last.answers !== undefined], ["person", "pitch", true]);
     assert.deepEqual(edits.filter((e: { op: string; status?: string }) => e.op !== "confirm" && e.status === "undone").length, 1);
     assert.deepEqual(problems, []);
+  } finally { claude.close(); await page.close(); }
+});
+
+test("in a transposed song, Claude compares with the page in its key, and its corrections move along", async () => {
+  const claude = await fakeClaude(answers), page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  page.setDefaultTimeout(20000);
+  await page.route("https://api.anthropic.com/**", async (route) => {
+    const r = route.request(), answer = await fetch(claude.url + new URL(r.url()).pathname, { method: r.method(), body: r.postData() });
+    await route.fulfill({ status: answer.status, headers: { ...Object.fromEntries(answer.headers), "access-control-allow-origin": "*", "access-control-allow-headers": "*" }, body: await answer.text() });
+  });
+  try {
+    await page.goto(address);
+    await page.setInputFiles("input[type=file]", example);
+    await page.waitForSelector("g.note .degree");
+    await page.click("#bar-control");
+    await page.click("[aria-label='Down a half step']");
+    await page.waitForFunction(() => document.querySelector(".credits")!.textContent!.includes("A major, transposed down 1 half step"));
+    await page.click("#tab-check");
+    await page.click("text=Set up a check");
+    assert.match(await page.locator("#claude-hint-about").innerText(), /The original page is in B♭ major/);
+    await page.fill("#claude-key", KEY);
+    await page.click("text=Every measure");
+    await page.click("text=Start the check");
+    await page.waitForSelector(".notice:has-text('It made 1 correction')");
+    assert.match(shown(claude.asked.find((a) => shown(a, "m2", "T"))!, "m2", "T")!, /^\S* ?E5|E5/, "Claude gets the notes as the page has them");
+    await page.locator("summary", { hasText: "Changed by the last check (1)" }).click();
+    assert.match(await page.locator(".ai").innerText(), /becomes F♯♯4/, "G sharp on the page is F double sharp here");
+    await page.click("#menu-button");
+    const [file] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
+    const { edits, transpose } = JSON.parse(strFromU8(unzipSync(readFileSync(await file.path()))["corrections.json"]));
+    assert.equal(transpose, -1);
+    assert.deepEqual(edits.filter((e: { by?: { kind: string }; field: string }) => e.by?.kind === "ai" && e.field === "pitch").map((e: { after: string }) => e.after).sort(), ["C#4", "G#4"]);
   } finally { claude.close(); await page.close(); }
 });
 

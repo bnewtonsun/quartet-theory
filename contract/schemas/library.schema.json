@@ -6,7 +6,7 @@
   "properties": {
     "contractVersion": {
       "enum": [
-        "0.21"
+        "0.33"
       ]
     },
     "folder": {
@@ -66,6 +66,18 @@
           "count": {
             "type": "integer",
             "minimum": 1
+          },
+          "earlier": {
+            "const": true,
+            "description": "Only for tracks that newer ones took the place of."
+          },
+          "chosen": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            },
+            "description": "The keys of the music for which the person chose this set. Left out for a set that was not chosen."
           },
           "tracks": {
             "type": "array",

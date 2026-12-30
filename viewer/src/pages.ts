@@ -1,5 +1,6 @@
 /** Shows pages of the original PDF. */
 import type { Box } from "./contract.ts";
+import type { Piece } from "./printed.ts";
 import { pageType } from "./project.ts";
 
 type Pdf = Awaited<ReturnType<typeof import("pdfjs-dist").getDocument>["promise"]>;
@@ -31,6 +32,9 @@ export class Pages {
 
   get count(): number { return this.pdf.numPages; }
 
+  /** Gives the memory back. Nothing can be drawn afterwards. */
+  close(): void { void this.pdf.loadingTask.destroy(); }
+
   page(number: number, width: number): Promise<HTMLCanvasElement> {
     const key = `${number}/${width}`;
     let found = this.drawn.get(key);
@@ -52,6 +56,19 @@ export class Pages {
       if (this.drawn.size > 6) this.drawn.delete(this.drawn.keys().next().value!);
     }
     return found;
+  }
+
+  /** The height of a page divided by its width. */
+  async shape(number: number): Promise<number> { const { width, height } = (await this.pdf.getPage(number)).getViewport({ scale: 1 }); return height / width; }
+
+  /** The text that the PDF itself holds for a page. A scan has none, or only what some program recognized. */
+  async pieces(number: number): Promise<Piece[]> {
+    const page = await this.pdf.getPage(number), view = page.getViewport({ scale: 1 }), [a, b, c, d, e, f] = view.transform;
+    return (await page.getTextContent()).items.flatMap((item) => {
+      if (!("str" in item) || !item.str.trim()) return [];
+      const [, , up, over, x, y] = item.transform as number[], size = Math.hypot(up, over), [left, base] = [a * x + c * y + e, b * x + d * y + f];
+      return [{ text: item.str, box: [left / view.width, (base - 0.92 * size) / view.height, item.width / view.width, (1.15 * size) / view.height] as Box }];
+    });
   }
 
   /** Part of a page, enlarged, with rings around the notes in question. */

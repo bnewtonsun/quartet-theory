@@ -3,6 +3,7 @@ import { sha256 } from "./contract.ts";
 import type { Performance, Span, SungNote } from "./performance.ts";
 import { midiOf, parsePitch, quarters } from "./pitch.ts";
 import type { Score } from "./score.ts";
+import type { HeldNote } from "./slow.ts";
 
 const FOLDER = "vocals/tracks/";
 /** How long before its beat a syllable may begin when the song file does not say. */
@@ -12,7 +13,7 @@ interface SongNote { noteIds: string[]; at: string; duration: string; pitch: str
 interface SongFile { scoreSha256: string; order: { measureId: string; at: string }[]; tempo: { at: string; bpm: number }[]; parts: { voice: string; notes: SongNote[] }[] }
 interface TracksFile { songSha256: string; parts: Record<string, { file: string; songStart: number; db: number; pan: number }> }
 
-export interface Track { voice: string; bytes: Uint8Array; songStart: number; db: number; pan: number; /** What takes the balance out of the singing again: seconds in the song, and decibels. */ even: { at: number; level: number }[] }
+export interface Track { voice: string; bytes: Uint8Array; songStart: number; db: number; pan: number; /** What takes the balance out of the singing again: seconds in the song, and decibels. */ even: { at: number; level: number }[]; /** When each sound of each note begins, for singing at another speed. */ notes: HeldNote[] }
 /** A stretch of one singer's track, in seconds of the song. */
 export interface Clip { voice: string; from: number; to: number }
 
@@ -22,7 +23,12 @@ export interface Tracks {
   scoreSha256: string;
   /** The word that was sung on each note, by note id. A word of two syllables stands at both, and different verses have a slash between them. */
   words: Record<string, string>;
-  perform(score: Score): Performance;
+  /** `speed` is 1 for the song as it was sung, and 0.5 for half as fast. */
+  perform(score: Score, speed?: number): Performance;
+  /** The second at which a singer begins the note that is on the beat at `seconds`, its first consonant included. */
+  entry(voice: string, seconds: number): number;
+  /** How many half steps the singing is above the score. A transposed song keeps the singing that it had. */
+  above(score: Score): number;
   /** What a click on a note plays: the time through nearest to `position`, or null for a note that was not sung. */
   syllable(noteId: string, position: number): Clip | null;
 }
@@ -50,9 +56,10 @@ export async function openTracks(files: Record<string, Uint8Array>): Promise<Tra
   const where = new Map<string, { voice: string; index: number }[]>();
   for (const [voice, notes] of timed) notes.forEach((n, index) => { for (const id of n.note.noteIds) where.set(id, [...(where.get(id) ?? []), { voice, index }]); });
 
+  const held = ({ note, start, end }: Timed): HeldNote => ({ start, end: end - (note.gap ?? 0), sounds: (note.phonemes ?? []).map((p) => ({ symbol: p.symbol, at: start + (p.start ?? 0) })) });
   const tracks = Object.entries(parts).flatMap(([voice, p]): Track[] => {
     const bytes = files[FOLDER + p.file];
-    return bytes ? [{ voice, bytes, songStart: p.songStart, db: p.db, pan: p.pan, even: (timed.get(voice) ?? []).map((n) => ({ at: n.start, level: -(n.note.loudness ?? 0) })) }] : [];
+    return bytes ? [{ voice, bytes, songStart: p.songStart, db: p.db, pan: p.pan, even: (timed.get(voice) ?? []).map((n) => ({ at: n.start, level: -(n.note.loudness ?? 0) })), notes: (timed.get(voice) ?? []).map(held) }] : [];
   });
   if (!tracks.length) throw new Error("The audio of the sung tracks is missing.");
   const words = new Map<string, Set<string>>();
@@ -60,20 +67,32 @@ export async function openTracks(files: Record<string, Uint8Array>): Promise<Tra
   return {
     tracks, scoreSha256: song.scoreSha256, words: Object.fromEntries([...words].map(([id, all]) => [id, [...all].join("/")])),
 
-    perform(score) {
+    above(score) {
+      const now = new Map(score.notes.map((n) => [n.id, n.pitch])), found = new Map<number, number>();
+      // A corrected note differs too, so the most common difference counts.
+      for (const n of song.parts.flatMap((p) => p.notes)) { const p = now.get(n.noteIds[0]); if (p) { const by = midiOf(parsePitch(n.pitch)) - midiOf(p); found.set(by, (found.get(by) ?? 0) + 1); } }
+      return [...found].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0;
+    },
+
+    entry(voice, at) {
+      const n = timed.get(voice)?.find((x) => Math.abs(x.start - at) < 0.02);
+      return n ? onset(n) : at;
+    },
+
+    perform(score, speed = 1) {
       const known = new Set(score.notes.map((n) => n.id)), starts: number[] = [], spans: Span[] = [];
       song.order.forEach((o, i) => {
         const measure = score.measures.findIndex((m) => m.id === o.measureId);
         if (measure < 0) return;
         const m = score.measures[measure], at = quarters(o.at), next = song.order[i + 1];
         starts.push(at);
-        spans.push({ measure, startTick: m.start, endTick: m.start + m.length, start: seconds(at), end: seconds(next ? quarters(next.at) : at + m.length / score.ticksPerQuarter) });
+        spans.push({ measure, startTick: m.start, endTick: m.start + m.length, start: seconds(at) / speed, end: seconds(next ? quarters(next.at) : at + m.length / score.ticksPerQuarter) / speed });
       });
       if (!spans.length) throw new Error("The sung tracks belong to other music.");
       const notes = [...timed].flatMap(([voice, all]) => all.map((n): SungNote => ({
-        ids: n.note.noteIds.filter((id) => known.has(id)), voice, midi: midiOf(parsePitch(n.note.pitch)), start: n.start, length: n.end - n.start, lyric: n.note.word ?? "",
+        ids: n.note.noteIds.filter((id) => known.has(id)), voice, midi: midiOf(parsePitch(n.note.pitch)), start: n.start / speed, length: (n.end - n.start) / speed, lyric: n.note.word ?? "",
       })));
-      return { notes, spans, duration: spans.at(-1)!.end, bpm: song.tempo[0].bpm, timeIn: (span, tick) => seconds(starts[span] + (tick - spans[span].startTick) / score.ticksPerQuarter) };
+      return { notes, spans, duration: spans.at(-1)!.end, bpm: song.tempo[0].bpm * speed, timeIn: (span, tick) => seconds(starts[span] + (tick - spans[span].startTick) / score.ticksPerQuarter) / speed };
     },
 
     syllable(noteId, position) {

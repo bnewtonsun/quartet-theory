@@ -21,7 +21,7 @@ import validate  # noqa: E402
 from song import clock  # noqa: E402
 
 import align  # noqa: E402
-from learning_tracks import COMPRESSOR, FULL_MIX, NO_SINGER, RATE, ffmpeg, has_voice, load_stem, spread  # noqa: E402
+from learning_tracks import COMPRESSOR, FULL_MIX, NO_SINGER, RATE, ffmpeg, has_voice, load_stem  # noqa: E402
 
 NAMES = {"T": "Tenor", "L": "Lead", "R": "Baritone", "B": "Bass"}
 COUNT_IN = 4  # quarter notes that the script leaves empty before the song
@@ -66,7 +66,6 @@ def prepare(files, song, settings, folder):
         place = mix.get("parts", {}).get(voice) or FULL_MIX.get(name, {"db": 0, "pan": 0})
         parts[voice] = dict(file=f"{voice}.mp3", songStart=round(start, 3), db=place["db"], pan=round(place["pan"], 3))
     if wrong: raise Refused("\n".join(wrong))
-    stems = {voice: spread(sound, NAMES.get(voice, voice)) for voice, sound in stems.items()}
     quieter = min(1, .9 / max(float(np.abs(s).max()) for s in stems.values()))  # the same for all, so they stay equally loud
     for voice, sound in stems.items():
         ffmpeg("-f", "f32le", "-ar", RATE, "-ac", 1, "-i", "-", "-b:a", "128k", folder / f"{voice}.mp3", data=(sound * quieter).astype("<f4").tobytes())
@@ -74,7 +73,9 @@ def prepare(files, song, settings, folder):
 
 
 def add(project, recordings, song_file, out):
-    """Write a copy of the project with the sung tracks in it. Raises Refused and writes nothing when something doesn't fit."""
+    """Write a copy of the project with the sung tracks in it.
+
+    Raises Refused and writes nothing when something doesn't fit."""
     if Path(out).resolve() == Path(project).resolve(): raise Refused("The result needs another name than the project it is made from.")
     if not Path(song_file).exists(): raise Refused(f"There is no song file at {song_file}.")
     sung = Path(song_file).read_bytes()

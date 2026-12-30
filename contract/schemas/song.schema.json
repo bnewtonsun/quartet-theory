@@ -8,7 +8,8 @@
       "enum": [
         "0.7",
         "0.8",
-        "0.12"
+        "0.12",
+        "0.31"
       ]
     },
     "scoreSha256": {
@@ -121,7 +122,32 @@
                   "type": "number",
                   "minimum": -100,
                   "maximum": 100,
-                  "description": "How far to tune the note from its place on the piano. One value for the whole note, 0 without an analysis."
+                  "description": "How far to tune the note from its place on the piano when it begins. It holds for the whole note unless there are bends. 0 without an analysis."
+                },
+                "bends": {
+                  "type": "array",
+                  "minItems": 1,
+                  "description": "Where the chord changes while the note is held, and how far from its place on the piano the note is tuned from there on. From version 0.31.",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "at": {
+                        "type": "string",
+                        "pattern": "^\\d+(/[1-9]\\d*)?$",
+                        "description": "Quarter notes from the start of the song."
+                      },
+                      "cents": {
+                        "type": "number",
+                        "minimum": -100,
+                        "maximum": 100
+                      }
+                    },
+                    "required": [
+                      "at",
+                      "cents"
+                    ],
+                    "additionalProperties": false
+                  }
                 },
                 "word": {
                   "type": "string",

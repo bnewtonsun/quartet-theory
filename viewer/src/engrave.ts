@@ -34,8 +34,17 @@ export function printedChords(chords: Chord[]): Chord[] {
  * files give the pitch and leave out the sign, so missing ones are added. Chord symbols are added as placeholders, so that
  * there is room for the names above the top staff.
  */
-export function forDrawing(xml: string, labels: Label[]): string {
+export function forDrawing(xml: string, labels: Label[], indent = "", lines: number[] = []): string {
   const doc = parseXml(xml);
+  if (lines.length) for (const part of kids(doc.documentElement, "part")) kids(part, "measure").forEach((m, i) => {
+    for (const p of kids(m, "print")) for (const sign of ["new-system", "new-page"]) p.removeAttribute(sign);
+    if (lines.includes(i)) m.insertBefore(make(doc, "print", "", { "new-system": "yes" }), m.firstChild);
+  });
+  if (indent) for (const p of kids(child(doc.documentElement, "part-list")!, "score-part")) { 
+    let name = child(p, "part-name");
+    if (!name) insertBefore(p, (name = make(doc, "part-name")), ["part-name-display", "part-abbreviation", "part-abbreviation-display", "group", "score-instrument", "player", "midi-device", "midi-instrument"]);
+    name.textContent = indent + name.textContent;
+  }
   for (const part of kids(doc.documentElement, "part")) for (const m of kids(part, "measure")) respellMeasure(doc, m, new Set());
   for (const part of kids(doc.documentElement, "part")) { liftWords(part); bracketTuplets(doc, part); }
   // A pickup, or the second half of a split measure, has no number of its own.
@@ -147,17 +156,54 @@ function liftWords(part: Element): void {
   });
 }
 
-export interface DrawOptions { width: number; scale: number; labels: Label[]; spacing?: number }
+export interface DrawOptions { width: number; scale: number; labels: Label[]; spacing?: number; /** Keeps room for the logo in front of the first measure, see `placeLogo`. */ logo?: boolean; /** The measures that begin a line, counted from 0, see `crowded`. After the last of them, Verovio chooses. */ lines?: number[] }
 
 /** Returns one SVG as tall as the music needs. */
-export async function draw(xml: string, { width, scale, labels, spacing = 0.46 }: DrawOptions): Promise<string> {
+export async function draw(xml: string, { width, scale, labels, spacing = 0.46, logo, lines = [] }: DrawOptions): Promise<string> {
   const tk = await engine();
   tk.setOptions({
-    pageWidth: Math.max(600, Math.round((width * 100) / scale)), pageHeight: 60000, scale, adjustPageHeight: true, svgViewBox: true, breaks: "auto", header: "none", footer: "none",
+    pageWidth: Math.max(600, Math.round((width * 100) / scale)), pageHeight: 60000, scale, adjustPageHeight: true, svgViewBox: true, breaks: lines.length ? "smart" : "auto", breaksSmartSb: 0, header: "none", footer: "none",
     pageMarginLeft: 20, pageMarginRight: 20, pageMarginTop: 20, pageMarginBottom: 20, spacingLinear: spacing, spacingNonLinear: 0.6, spacingSystem: 10, topMarginHarm: 2, lyricSize: 4.8, mnumInterval: 1, xmlIdSeed: 1,
   });
-  if (!tk.loadData(forDrawing(xml, labels))) throw new Error("The score could not be drawn.");
+  if (!tk.loadData(forDrawing(xml, labels, logo ? LOGO_ROOM : "", lines))) throw new Error("The score could not be drawn.");
   return tk.renderToSVG(1);
+}
+
+/** Verovio has no option for the room before the first measure, but it makes room for the names of the parts. Seven wide spaces and a half one fit the logo. */
+const LOGO_ROOM = "\u2003".repeat(7) + "\u2002";
+const LOGO = { left: 330, size: 2700 };
+
+/**
+ * Where the lines should begin so that no words run into each other, up to the first line where they do, or null if all is well.
+ * Verovio squeezes a line rather than break it earlier, above all the first one, where it doesn't count the names of the parts.
+ */
+export function crowded(root: Element): number[] | null {
+  let first = 0;
+  const begin: number[] = [];
+  for (const system of root.querySelectorAll("g.system")) {
+    if (first) begin.push(first);
+    const measures = system.querySelectorAll("g.measure").length, rows = new Map<string, DOMRect[]>();
+    for (const word of system.querySelectorAll("g.syl > text:not([text-anchor])")) {
+      const box = word.getBoundingClientRect(), row = word.getAttribute("y")!;
+      if (box.width) rows.set(row, [...rows.get(row) ?? [], box]);
+    }
+    // Closer than a plain space between two words.
+    const tight = [...rows.values()].some((boxes) => boxes.sort((x, y) => x.left - y.left).some((box, i) => i > 0 && box.left - boxes[i - 1].right < box.height * 0.24));
+    if (tight && measures > 1) return [...begin, first + measures - 1];
+    first += measures;
+  }
+  return null;
+}
+
+/** Puts the logo in the room before the first measure, halfway between the top line of the upper staff and the bottom line of the lower one. */
+export function placeLogo(root: Element, url: string): void {
+  const system = root.querySelector("g.system"), staves = [...system?.querySelector("g.measure")?.querySelectorAll(":scope > g.staff") ?? []];
+  const height = (path: Element | undefined): number => Number(/^M\s*[-\d.]+[ ,]+([-\d.]+)/.exec(path?.getAttribute("d") ?? "")?.[1]);
+  const lines = staves.flatMap((s) => [...s.querySelectorAll(":scope > path")]).map(height).filter(Number.isFinite);
+  if (!system || staves.length < 2 || !lines.length) return;
+  const image = document.createElementNS(SVG, "image"), middle = (Math.min(...lines) + Math.max(...lines)) / 2;
+  for (const [k, v] of Object.entries({ class: "logo", href: url, x: LOGO.left, y: middle - LOGO.size / 2, width: LOGO.size, height: LOGO.size, "aria-hidden": "true" })) image.setAttribute(k, String(v));
+  system.before(image);
 }
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -174,10 +220,16 @@ export interface Marks {
   corrected: Set<string>;
   /** Notes with a changed word. */
   reworded?: Set<string>;
+  /** Notes with a word that looks misread. */
+  misread?: Set<string>;
   /** How loud each note begins, in decibels below the loudest of its chord. Left out, nothing is drawn. */
   levels?: Map<string, number>;
+  /** The notes of the melody in their order. Left out, no line is drawn. */
+  melody?: { id: string; voice: string }[];
 }
 
+/** The color of the line through the melody. */
+export const MELODY = "#ffe082";
 const NUMBER = 470;
 /** The size of a measure number: half as large again as Verovio draws it. */
 const MEASURE = 518;
@@ -220,8 +272,17 @@ function numberMeasures(svg: Element): void {
   }
 }
 
+/** The staff that a note stands on: which one it is in its measure, its ends and the height of its middle. */
+function staffOf(note: Element, which?: number): { which: number; left: number; right: number; middle: number } {
+  const all = [...note.closest("g.measure")!.querySelectorAll(":scope > g.staff")], i = which ?? all.indexOf(note.closest("g.staff")!);
+  const rules = [...(all[i] ?? all[0]).querySelectorAll(":scope > path")].map((p) => (p.getAttribute("d") ?? "").match(/-?[\d.]+/g)!.map(Number)), heights = rules.map((r) => r[1]);
+  return { which: i, left: rules[0][0], right: rules[0][2], middle: (Math.min(...heights) + Math.max(...heights)) / 2 };
+}
+/** The height at which a note of one line of music would stand in the line of music of another. */
+const across = (from: { note: Element; y: number }, to: Element): number => { const { which, middle } = staffOf(from.note); return staffOf(to, which).middle + from.y - middle; };
+
 /** Writes the chord names and note numbers into a drawn score. */
-export function annotate(svg: Element, { labels, degrees, doubtful, corrected, reworded, levels }: Marks): void {
+export function annotate(svg: Element, { labels, degrees, doubtful, corrected, reworded, misread, levels, melody }: Marks): void {
   const doc = svg.ownerDocument;
   const label = (parent: Element, className: string, x: number, y: number, size: number, words: string): SVGTextElement => {
     const el = doc.createElementNS(SVG, "text");
@@ -259,7 +320,8 @@ export function annotate(svg: Element, { labels, degrees, doubtful, corrected, r
     const head = note.querySelector(":scope > g.notehead");
     const [x, y] = at(head?.querySelector("use") ?? null);
     if (!head) continue;
-    if (reworded?.has(note.id)) for (const verse of note.querySelectorAll("g.verse")) verse.classList.add("reworded");
+    if (misread?.has(note.id)) for (const verse of note.querySelectorAll("g.verse")) verse.classList.add("misread");
+    else if (reworded?.has(note.id)) for (const verse of note.querySelectorAll("g.verse")) verse.classList.add("reworded");
     if (doubtful.has(note.id) || corrected.has(note.id)) {
       note.classList.add(doubtful.has(note.id) ? "doubtful" : "corrected");
       const ring = doc.createElementNS(SVG, "ellipse");
@@ -280,6 +342,34 @@ export function annotate(svg: Element, { labels, degrees, doubtful, corrected, r
     const whole = /#(E0A2|E0A0)/.test(head.querySelector("use")!.getAttribute("xlink:href") ?? "") ? 90 : 0;
     const left = x + 285 + whole + dots * 110;
     numbers.push({ el: label(note, "degree", left, y + NUMBER * 0.35, NUMBER, degree === "non-chord" ? "×" : pretty(degree)), x: left, y, staff: note.closest("g.staff") });
+  }
+  // The melody is one broad line behind everything else, through each line of music.
+  const lines = new Map<Element, string[]>();
+  let last: { layer: Element; note: Element; voice: string; x: number; y: number } | null = null, apart = false;
+  for (const { id, voice } of melody ?? []) {
+    const note = svg.querySelector(`g.note[id="${id}"]`), use = note?.querySelector(":scope > g.notehead use"), [x, y] = at(use ?? null);
+    // Where the singer of the melody is hidden, the line stops, and begins again with the next one in view.
+    if (!note || !use) { last = null; apart = true; continue; }
+    const layer = back(note);
+    if (!lines.has(layer)) {
+      lines.set(layer, []);
+      // Where the melody goes to another singer over the end of a line of music, half of the way is drawn on each side, as arrangers do.
+      if (last && last.voice !== voice) {
+        const here = { note, y }, [out, into] = [staffOf(last.note), staffOf(note)];
+        lines.get(last.layer)!.push(`${out.right} ${(last.y + across(here, last.note)) / 2}`);
+        lines.get(layer)!.push(`${Math.max(into.left, x - 700)} ${(y + across(last, note)) / 2}`);
+      }
+    }
+    last = { layer, note, voice, x: x + 110, y };
+    // A line between two gaps can be a single note, which still shows as a dot.
+    lines.get(layer)!.push(apart && lines.get(layer)!.length ? `M${x + 110} ${y}l1 0` : `${x + 110} ${y}`);
+    apart = false;
+  }
+  for (const [layer, places] of lines) {
+    const line = doc.createElementNS(SVG, "path");
+    // The drawing has rules of its own for every path, so this one carries its style itself. A single note still shows as a dot.
+    for (const [k, v] of Object.entries({ class: "melody", d: `M${places[0]}${places.length === 1 || places[1].startsWith("M") ? "l1 0" : ""}${places.slice(1).map((p) => (p.startsWith("M") ? p : `L${p}`)).join("")}`, style: `fill:none;stroke:${MELODY};stroke-width:230;stroke-linecap:round;stroke-linejoin:round` })) line.setAttribute(k, String(v));
+    layer.prepend(line);
   }
   // The two singers on a staff can be a step apart, which is less than the height of a number, so such pairs move apart.
   for (const [i, a] of numbers.entries()) for (const b of numbers.slice(i + 1)) {

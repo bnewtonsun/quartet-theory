@@ -1,6 +1,6 @@
 /** The whole way of a request: the packed plugin as the Claude app runs it, the app's own program, the page, and the saved file. */
 import assert from "node:assert/strict";
-import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { spawnSync, type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -83,9 +83,19 @@ test("Claude reads the open song, changes it, and the change can be seen, undone
   await page.click("#tab-check");
   await page.locator("summary", { hasText: "Changed because you asked Claude (2)" }).click();
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "list.png") });
+  // The clean copy lists what was asked for, but no name of a chord.
   await page.click("#menu-button");
-  await page.click("#save-menu summary");
-  const [file] = await Promise.all([page.waitForEvent("download"), page.click('#save-menu button:has-text("project")')]), saved = join(home, "saved.barbershop");
+  await page.click("#export-menu summary");
+  await page.click("#export-menu button:has-text('Clean new copy')");
+  const [clean] = await Promise.all([page.waitForEvent("download"), page.click("dialog >> text=Export PDF")]), copy = join(process.env.SHOTS ?? home, "clean.pdf");
+  await clean.saveAs(copy);
+  if (spawnSync("pdftotext", ["-v"]).status === 0) {
+    const text = execFileSync("pdftotext", ["-layout", copy, "-"], { encoding: "utf8" });
+    assert.match(text, /Changed on purpose[^]*Swap again\. Measure 2, Lead to Baritone: \d notes/);
+    assert.doesNotMatch(text, /Name it|Try a word/);
+  }
+  await page.click("#menu-button");
+  const [file] = await Promise.all([page.waitForEvent("download"), page.click("#save")]), saved = join(home, "saved.barbershop");
   await file.saveAs(saved);
   const { contractVersion, edits } = JSON.parse(strFromU8(unzipSync(readFileSync(saved))["corrections.json"]));
   assert.equal(contractVersion, "0.22");

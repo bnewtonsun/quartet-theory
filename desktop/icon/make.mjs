@@ -64,7 +64,7 @@ sizes.forEach((size, i) => {
 });
 writeFileSync(path("../barbershop.ico"), Buffer.concat([list, ...pictures]));
 
-// Windows shrinks the 44 pixel logos for the taskbar, so they get the small drawing too.
-for (const [name, drawing, size] of [["Square150x150Logo", full, 150], ["Square44x44Logo", small, 44], ["Square44x44Logo.targetsize-44_altform-unplated", small, 44], ["StoreLogo", full, 50]])
+// Windows shrinks the 44 pixel logos for the taskbar, so they get the small drawing too. Song is for saved songs in a folder.
+for (const [name, drawing, size] of [["Square150x150Logo", full, 150], ["Square44x44Logo", small, 44], ["Square44x44Logo.targetsize-44_altform-unplated", small, 44], ["StoreLogo", full, 50], ["Song", full, 256]])
   writeFileSync(path(`../store/${name}.png`), (await draw(drawing, size)).png);
 await browser.close();

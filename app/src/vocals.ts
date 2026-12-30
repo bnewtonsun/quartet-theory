@@ -1,5 +1,5 @@
 /** Hands songs to the vocals service and takes the sung tracks back. contract/README.md describes the service. */
-import type { SingAbout, Handoff, LearningTracks, SingSongs, SongRef } from "@barbershop-chords/viewer";
+import type { SingAbout, Handoff, LearningTracks, SingSongs, SiteSong, SongRef } from "@barbershop-chords/viewer";
 
 const HOME = "/api/vocals", FOLDER = "vocals/tracks/";
 
@@ -48,10 +48,12 @@ export const singSongs: SingSongs = {
   async open(what, song) { await ask(`/open/${what}${song ? `?${named(song)}` : ""}`, post); },
 };
 
+const asJson = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json" } });
 const about = (path: string, { title, song }: SongRef, more: Record<string, string> = {}): string => `/library${path}?${new URLSearchParams({ title, song, ...more })}`;
 export const learningTracks: LearningTracks = {
   find: (song) => json(about("", song)),
   belongs: (song, set, yes) => json(about(`/sets/${encodeURIComponent(set)}/${yes ? "yes" : "no"}`, song), post),
+  choose: (song, set, key) => json(about(`/sets/${encodeURIComponent(set)}/choose`, song, { key }), post),
   async add(song, file) { await ask(about("/tracks", song, { fileName: file.name }), { method: "POST", body: file }); },
   sound: async (track) => (await ask(`/library/files/${encodeURIComponent(track)}`)).arrayBuffer(),
   async timing(track, notes) {
@@ -60,5 +62,16 @@ export const learningTracks: LearningTracks = {
   },
   settle: (song, wanted) => json(about("/folders", song), { method: "POST", body: JSON.stringify(wanted), headers: { "Content-Type": "application/json" } }),
   folders: (path) => json(`/library/folders${path ? `?${new URLSearchParams({ path })}` : ""}`),
+  web: {
+    about: () => json("/library/site"),
+    look: (address) => json("/library/site", asJson({ address })),
+    signIn: (username, password, stay) => json("/library/site/sign-in", asJson({ username, password, stay })),
+    signOut: () => json("/library/site/sign-out", post),
+    songs: async (song, again) => (await json<{ songs: SiteSong[] }>(about("/site/tracks", song, again ? { again: "yes" } : {}))).songs,
+    async add(song, track) { await ask(about(`/site/tracks/${encodeURIComponent(track)}`, song), post); },
+    watch: () => json("/library/downloads", post),
+    downloads: () => json("/library/downloads"),
+    take: (song, download) => json(about(`/downloads/${encodeURIComponent(download)}`, song), post),
+  },
   async openFolder(set) { await ask(`/open/tracks?${new URLSearchParams({ set })}`, post); },
 };

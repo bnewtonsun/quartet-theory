@@ -76,6 +76,7 @@ test("the chord builds up from the root, and lights in the music", async () => {
   assert.equal(await page.locator("#tab-first").getAttribute("aria-selected"), "true");
   await shot("build");
   await way("build");
+  await page.keyboard.press("Tab"); await page.keyboard.press("Shift+Tab");  // the keys move between tabs that were reached with the keyboard
   await page.keyboard.press("ArrowRight");
   assert.equal(await page.evaluate(() => document.activeElement?.id), "way-home");
   assert.match(await body(), /starts on its home chord/);

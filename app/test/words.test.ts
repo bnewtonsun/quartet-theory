@@ -1,0 +1,84 @@
+/** Tries the spell check in the built page, with a song in which one singer's word was misread. */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { after, before, test } from "node:test";
+import { strFromU8, strToU8, unzipSync } from "fflate";
+import { type Browser, chromium } from "playwright";
+import { preview, type PreviewServer } from "vite";
+
+let server: PreviewServer, browser: Browser, address: string;
+before(async () => {
+  server = await preview({ root: new URL("..", import.meta.url).pathname, preview: { port: 4211 }, logLevel: "error" });
+  address = server.resolvedUrls!.local[0];
+  browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
+});
+after(async () => { await browser?.close(); await server?.close(); });
+
+test("a misread word is listed on the Check tab and put right with one click", async () => {
+  const xml = strFromU8(unzipSync(readFileSync(new URL("./aura-lee.barbershop", import.meta.url)))["score.musicxml"]);
+  const wrong = xml.replace(/<text>spring,?<\/text>/, "<text>sprinx</text>");
+  assert.notEqual(wrong, xml);
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  page.setDefaultTimeout(20000);
+  await page.goto(address);
+  await page.setInputFiles("input[type=file]", { name: "song.musicxml", mimeType: "application/xml", buffer: Buffer.from(strToU8(wrong)) });
+  await page.waitForSelector("g.note .degree");
+  await page.click("#tab-check");
+  const row = page.locator('[data-word="sprinx"]');
+  await row.waitFor();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/words.png` });
+  const orange = await page.locator("g.verse.misread").count();
+  assert.ok(orange);
+  await row.getByText("Compare with the page").click();
+  await page.waitForSelector("rect.asking");
+  assert.equal(await page.locator(".steps-bar span").innerText(), "Word 1 of 3");
+  await page.getByText("Skip it for now, then the next question").click();
+  assert.match(await page.locator(".said").innerText(), /Skipped “sprinx”\. Nothing was changed/);
+  await page.locator("h2", { hasText: "Neaththe" }).waitFor();
+  await page.getByText("It is right as it is, then the next question").click();
+  assert.match(await page.locator(".said").innerText(), /Kept “.*Neaththe” as it is/);
+  await page.locator("h2", { hasText: "Šat" }).waitFor();
+  await page.getByText("Change it to “sat”, then back to the list").click();
+  assert.match(await page.locator("#words-so-far").innerText(), /1 changed, 1 kept as printed, 1 skipped\. 1 still waits/);
+  assert.equal(await row.locator(".skipped").count(), 1);
+  await page.getByText("Answer the skipped one").click();
+  const commit = page.getByRole("button", { name: "Commit what I typed" });
+  assert.ok(await commit.isDisabled(), "nothing was typed yet");
+  await page.locator(".typed input").fill("spring");
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/word.png` });
+  await commit.click();
+  assert.match(await page.locator(".said").innerText(), /Changed “sprinx” to “spring”/);
+  assert.match(await page.locator("#words-so-far").innerText(), /2 changed, 1 kept as printed, 0 skipped\. None is left/);
+  assert.match(await page.locator(".fold", { hasText: "Words you changed or kept (3)" }).innerText(), /Changed “sprinx” to “spring”/);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/done.png` });
+  await page.getByText("Undo this").click();
+  await row.waitFor();
+  await row.getByText("Change to “spring”").click();
+  await row.waitFor({ state: "detached" });
+  assert.ok(await page.locator("g.verse.misread").count() < orange);
+  assert.ok(await page.locator("g.verse.reworded").count());
+  await page.close();
+});
+
+test("words that were typed and left behind are not lost, and each commit says what it did", async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  page.setDefaultTimeout(20000);
+  await page.goto(address);
+  await page.setInputFiles("input[type=file]", new URL("./aura-lee.barbershop", import.meta.url).pathname);
+  await page.waitForSelector("g.note .degree");
+  await page.locator("g.syl").first().click();
+  await page.locator(".words input:focus").fill("When");
+  await page.click("text=Next measure");
+  assert.match(await page.locator("#drafts").innerText(), /not committed yet: measure 1, lead/);
+  await page.click("text=Commit them");
+  assert.match(await page.locator(".said").innerText(), /Committed the words you typed in measure 1, lead/);
+  assert.equal(await page.locator("g.syl").first().textContent().then((t) => t!.trim()), "When");
+  await page.click("text=/^Commit measure 2 and open 3$/");
+  assert.match(await page.locator(".said").innerText(), /Nothing was changed for the lead in measure 2/);
+  assert.match(await page.locator(".place").first().innerText(), /Words in measure 3/);
+  await page.click("#tab-check");
+  await page.getByText("Words you changed or kept (1)").click();
+  await page.locator(".fold", { hasText: "Words you changed" }).getByRole("button", { name: "Undo" }).click();
+  await page.waitForFunction(() => document.querySelector("g.syl")!.textContent!.trim() === "As");
+  await page.close();
+});

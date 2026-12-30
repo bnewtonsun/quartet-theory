@@ -1,0 +1,14 @@
+name: Mac with an Intel chip
+on:
+  push:
+    paths: ["desktop/**", "!desktop/store/**", "app/**", "viewer/**", "assistant/**", "reader/**", "vocals/**", "contract/**", ".github/workflows/mac*.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: mac-intel-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  mac:
+    if: ${{ !github.event.repository.private }}  # Macs use up the free minutes of a private one ten times as fast
+    uses: ./.github/workflows/mac.yml
+    with: { build_on: macos-15-intel, use_on: '["macos-15-intel"]' }

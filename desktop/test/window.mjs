@@ -1,22 +1,24 @@
-/** Uses the installed desktop version on a real Windows PC as a person would.
- * It reaches the page through port 9333, which .github/workflows/desktop.yml opens on the test PC.
- * Usage, from app/ (for its Playwright): node ../desktop/test/window.mjs <Barbershop.exe> <folder for results> [--packaged, for the Store version] */
+/** Uses the installed desktop version on a real Windows PC or a real Mac as a person would.
+ * It reaches the page through port 9333, which .github/workflows/desktop.yml opens on the test PC. mac.mjs holds what is done in another way on a Mac.
+ * Usage, from app/ (for its Playwright): node ../desktop/test/window.mjs <Barbershop.exe or Quartet Theory.app> <folder for results> [--packaged, for the Store version] */
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { execFileSync, spawn } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as pause } from "node:timers/promises";
 
 const { chromium } = createRequire(resolve("package.json"))("playwright");
-const { unzipSync } = createRequire(resolve("package.json"))("fflate");
+const { unzipSync, zipSync } = createRequire(resolve("package.json"))("fflate");
 const [program, results] = [process.argv[2], resolve(process.argv[3])];
 mkdirSync(results, { recursive: true });
 const began = Date.now();
 const step = (words) => console.log(`${((Date.now() - began) / 1000).toFixed(1).padStart(6)} s  ${words}`);
-const screen = (what, options = {}) => JSON.parse(execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", new URL("screen.ps1", import.meta.url).pathname.slice(1), "-Do", what, ...Object.entries(options).flat()], { encoding: "utf8" }));
+const mac = process.platform === "darwin" ? await import("./mac.mjs") : null, home = homedir();
+const screen = mac?.screen ?? ((what, options = {}) => JSON.parse(execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", new URL("screen.ps1", import.meta.url).pathname.slice(1), "-Do", what, ...Object.entries(options).flat()], { encoding: "utf8" })));
 let pictures = 0;
 function picture(name) {
   const file = join(results, `${++pictures} ${name}.jpg`);
@@ -24,12 +26,17 @@ function picture(name) {
   // Printed as well, for whoever can read the log but not the results.
   console.log(`PICTURE ${name} ${readFileSync(file).toString("base64")}`);
 }
-const start = (file) => spawn(program, file ? [file] : [], { detached: true, stdio: "ignore" });
-const running = (name) => execFileSync("tasklist", ["/FI", `IMAGENAME eq ${name}`, "/NH"], { encoding: "utf8" }).includes(name);
+const start = (file) => mac ? mac.start(program, file) : spawn(program, file ? [file] : [], { detached: true, stdio: "ignore" });
+const running = (name) => mac ? mac.running(name) : execFileSync("tasklist", ["/FI", `IMAGENAME eq ${name}`, "/NH"], { encoding: "utf8" }).includes(name);
 const black = () => screen("windows").filter((w) => /ConsoleWindowClass|CASCADIA/.test(w.kind) && w.title.match(/python|barbershop|start\.ps1|ffmpeg|uv/i) || /^python/.test(w.program ?? ""));
 
 // Playwright would otherwise take over saving files and questions, which are the window's to handle.
 async function connect() {
+  // Electron shows the app in a new process after its start screen. Playwright can wait forever when it connects at that very moment.
+  if (mac) {
+    for (let i = 0; i < 120 && !(await fetch("http://127.0.0.1:8765/api/app", { signal: AbortSignal.timeout(2000) }).catch(() => null))?.ok; i++) await pause(500);
+    await pause(2000);
+  }
   for (let i = 0; ; i++) {
     try { return await chromium.connectOverCDP("http://127.0.0.1:9333", { noDefaults: true }); } catch (e) { if (i === 60) throw e; await pause(1000); }
   }
@@ -39,7 +46,12 @@ async function theApp(browser, minutes) {
   let last = "";
   for (const until = Date.now() + minutes * 60000; Date.now() < until; await pause(500)) {
     const page = browser.contexts()[0].pages()[0];
-    if (page?.url().startsWith("http://127.0.0.1:")) { page.setDefaultTimeout(15000); return page; }
+    if (page?.url().startsWith("http://127.0.0.1:")) {
+      page.setDefaultTimeout(15000);
+      // On a Mac, screenY is the top of the window with its title bar. Everything here needs the top of the page.
+      if (mac) await page.evaluate(() => { if (window.aimed) return; window.aimed = true; const top = Object.getOwnPropertyDescriptor(window, "screenY").get; Object.defineProperty(window, "screenY", { configurable: true, get: () => top.call(window) + outerHeight - innerHeight }); });
+      return page;
+    }
     const words = await page?.locator("#words").textContent({ timeout: 1000 }).catch(() => null);
     if (words && words !== last) { step(`it says: ${words}`); last = words; }
     if (await page?.locator("#again").isVisible().catch(() => false)) throw new Error(`Starting failed: ${await page.locator("main").innerText()}`);
@@ -49,8 +61,17 @@ async function theApp(browser, minutes) {
 async function save(page, what, target) {
   for (let i = 0; ; i++) {
     await page.click("#menu-button");
-    await page.click("#save-menu summary");
-    await page.locator("#save-menu button", { hasText: what }).first().click();
+    if (what === "Save as") await page.click("#save-as");
+    else if (what === "Song map") {  // it has a button of its own
+      await page.keyboard.press("Escape");
+      await page.click("#map-pdf");
+      await page.check("#paper-legal");
+      await page.click("dialog >> text=Export PDF");
+    } else {
+      await page.click("#export-menu summary");
+      await page.locator("#export-menu button", { hasText: what }).click();
+      if (what === "Clean new copy") await page.click("dialog >> text=Export PDF");  // the app asks first what to show
+    }
     await pause(1000);
     // A slow PC may not be done with the file before, although it is there already. A person tries again.
     if (!/still being saved/.test(await page.locator(".notice").innerText().catch(() => ""))) break;
@@ -59,12 +80,12 @@ async function save(page, what, target) {
     await page.click(".notice >> text=Close");
   }
   const dialog = screen("dialog", target ? { "-Text": target, "-Button": "1" } : { "-Button": "2" });
-  if (!target) return dialog;
+  if (!target) { await pause(3000); return dialog; }  // the page hears a little later that the window was closed, and saves nothing else before
   for (let i = 0; i < 40 && !(existsSync(target) && statSync(target).size); i++) await pause(250);
   await pause(500);
   if (!existsSync(target)) {
     console.log(JSON.stringify(dialog), await page.locator(".notice").innerText().catch(() => ""));
-    for (const f of ["Documents", "Downloads", "Desktop"]) console.log(f, readdirSync(join(process.env.USERPROFILE, f)).join(", "));
+    for (const f of ["Documents", "Downloads", "Desktop"]) console.log(f, readdirSync(join(home, f)).join(", "));
   }
   return readFileSync(target);
 }
@@ -75,7 +96,7 @@ async function ended() {
 }
 /** Does what the Claude app does with the plugin that the app makes. */
 async function claude(page, pdf) {
-  const folder = join(process.env.USERPROFILE, "Documents", "Sheet müsic"), at = join(results, "plugin");
+  const folder = join(home, "Documents", "Sheet müsic"), at = join(results, "plugin");
   mkdirSync(folder, { recursive: true });
   copyFileSync(pdf, join(folder, "Aura Lee.pdf"));
   const packed = new Uint8Array(await (await fetch("http://127.0.0.1:8765/api/assistant/plugin")).arrayBuffer());
@@ -107,7 +128,7 @@ async function claude(page, pdf) {
     await use("show_page", { from: "1" });
     const note = /Lead: \[(\w+)\]/.exec(await use("read_measures", { from: "1" }))[1];
     await use("change_song", { song: songCode(about), reason: "A test.", changes: [{ do: "word", note, word: "Oh" }] });
-    for (let i = 0; i < 2; i++) assert.match(await use("save_song"), /Saved as .*Sheet müsic\\Aura Lee\.barbershop/);
+    for (let i = 0; i < 2; i++) assert.match(await use("save_song"), /Saved as .*Sheet müsic[\\/]Aura Lee\.barbershop/);
     const made = await use("rewrite_song", { song: songCode(await use("get_song")), version: "in C", reason: "A test.", steps: [{ do: "change_key", from: "1", to: "8", key: "C major" }] });
     assert.match(made, /The song it was made from is unchanged/);
     await page.click("#tab-check");
@@ -115,6 +136,128 @@ async function claude(page, pdf) {
     await use("save_song");
     assert.deepEqual(readdirSync(folder).sort(), ["Aura Lee (in C).barbershop", "Aura Lee.barbershop", "Aura Lee.pdf"]);
   } finally { plugin.kill(); second.kill(); }
+}
+
+function packSample(song) {
+  const sample = join("..", "contract", "sample-project"), files = readdirSync(sample, { recursive: true }).filter((name) => statSync(join(sample, name)).isFile());
+  // Git gives text files on Windows other line ends, and then the project's checksums no longer fit.
+  const content = (file) => new Uint8Array(/\.wav$/.test(file) ? readFileSync(file) : Buffer.from(readFileSync(file, "utf8").replaceAll("\r\n", "\n")));
+  writeFileSync(song, zipSync(Object.fromEntries(files.map((name) => [name.replaceAll("\\", "/"), content(join(sample, name))]))));
+}
+
+/** Slows down and repeats a sung song, moves it to another key, and uses the Notes tab and the song map. */
+async function practice(page) {
+  const song = join(results, "Sample.barbershop");
+  packSample(song);
+  await page.setInputFiles("input[type=file]", song);
+  await page.waitForSelector("g.note .degree");
+  const value = (id) => page.$eval(id, (e) => Number(e.value));
+  const tempo = (to) => page.$eval("#tempo", (e, v) => { e.value = String(v); e.dispatchEvent(new Event("input")); e.dispatchEvent(new Event("change")); }, to);
+  await page.click("#bar-hear");
+  await page.selectOption("#instrument", "tracks");
+  await page.waitForSelector("#tempo[title*='was sung at']", { state: "attached" });
+  await tempo(40);
+  await page.click(".play");
+  await page.waitForFunction(() => Number(document.getElementById("position").value) > 1, null, { timeout: 60000 });
+  picture("sung tracks at half their tempo");
+  await page.click(".play");
+  await page.click("#bar-control");
+  await page.click("#loop");
+  await page.selectOption("#loop-from", { index: 1 });
+  await page.selectOption("#loop-to", { index: 1 });
+  await page.selectOption("#loop-speed", { label: "10% faster each time" });
+  await tempo(68);
+  await page.click(".play");
+  await page.waitForFunction(() => document.getElementById("tempo").value === "80", null, { timeout: 60000 });
+  await page.click(".play");
+  await page.click("#loop");
+  step(`sung tracks play slowly, and measures repeat up to a tempo of ${await value("#tempo")}`);
+
+  await page.setInputFiles("input[type=file]", "../app/test/aura-lee.barbershop");
+  await page.waitForFunction(() => document.querySelector("#transposed")?.textContent === "B♭ major");
+  await page.click("[aria-label='Up a half step']");
+  await page.click("[aria-label='Up a half step']");
+  await page.waitForFunction(() => document.querySelector(".credits")?.textContent?.includes("C major, transposed up 2 half steps from B♭ major"));
+  picture("transposed");
+  assert.match((await save(page, "MusicXML", join(results, "In C.musicxml"))).toString(), /<fifths>0<\/fifths>/);
+  await page.click("#tab-notes");
+  await page.click("#notes-L");
+  await page.fill("#note-text", "Bréathe here");
+  await page.click(".add-note .strong");
+  await page.waitForSelector(".own .go");
+  picture("the Notes tab");
+  await page.click("#song-map");
+  await page.waitForSelector(".map-plot");
+  await pause(1000);
+  const line = () => page.getAttribute(".map-plot path.story", "d");
+  assert.ok(!await line());
+  const places = await page.evaluate(() => {
+    const at = document.querySelector(".map-plot").getBoundingClientRect();
+    return [[0.1, 0.8], [0.4, 0.4], [0.7, 0.7]].map(([x, y]) => [(screenX + at.x + at.width * x) * devicePixelRatio, (screenY + at.y + at.height * y) * devicePixelRatio].map(Math.round)).flat().join(" ");
+  });
+  const finger = screen("finger", { "-Text": places });
+  await pause(1000);
+  picture("a line drawn with a finger");
+  assert.equal(finger.fault, 0, "the computer did not take the finger");
+  const drawn = await line();
+  assert.ok(drawn?.length > 200, `no line was drawn: ${drawn}`);
+  // The finger pulls the handle over the melody down, which takes space from it. On this small screen the one over the words is out of sight.
+  const melody = () => page.$eval(".map-melody", (e) => e.getBoundingClientRect().height), usual = await melody();
+  const pull = await page.$eval('.map-handle[aria-label="Space for the melody"]', (e) => {
+    const r = e.getBoundingClientRect(), x = (screenX + r.x + r.width / 2) * devicePixelRatio, y = (screenY + r.y + r.height / 2) * devicePixelRatio;
+    return [x, y, x, y + 25 * devicePixelRatio].map(Math.round).join(" ");
+  });
+  assert.equal(screen("finger", { "-Text": pull }).fault, 0, "the computer did not take the finger");
+  await pause(500);
+  picture("a band sized with a finger");
+  assert.ok(await melody() < usual - 10, `the finger did not size the band: ${usual}, then ${await melody()}`);
+  step("a finger sizes a band of the song map");
+  const kept = unzipSync(await save(page, "Save as", join(results, "With a map.barbershop")));
+  assert.ok(kept["viewer/plan.json"] && kept["viewer/notes.json"], Object.keys(kept).join(", "));
+  assert.match(Buffer.from(kept["viewer/notes.json"]).toString("utf8"), /Bréathe here/);
+  assert.equal((await save(page, "Song map", join(results, "Song map.pdf"))).subarray(0, 4).toString(), "%PDF");
+  step("the song map is saved as a PDF");
+  await page.click("#song-map");
+  step("a song is transposed, and its notes and a line drawn with a finger are saved");
+}
+
+/** Changes the open song and saves it with Save, which must not ask for a name but for a permission at most. */
+async function saves(page, file) {
+  const before = readFileSync(file), shown = await page.textContent("#transposed");
+  await page.click("#bar-control");
+  await page.click("[aria-label='Up a half step']");
+  await page.waitForFunction((was) => document.querySelector("#transposed").textContent !== was, shown);
+  await page.click("#menu-button");
+  await page.click("#save");
+  const saved = page.waitForFunction(() => /^Saved in /.test(document.querySelector(".notice:not([hidden]) span")?.textContent ?? ""), null, { timeout: 60000 }), asked = mac ? { pressed: null } : await allow(page);
+  await saved;
+  await pause(500);
+  const transpose = (bytes) => JSON.parse(Buffer.from(unzipSync(bytes)["corrections.json"]).toString("utf8")).transpose ?? 0;
+  const [was, now] = [transpose(before), transpose(readFileSync(file))];
+  assert.equal(now, was + 1);
+  assert.deepEqual(readdirSync(join(file, "..")).filter((name) => /\.(new|crswap|tmp)$/.test(name)), []);
+  step(`Save changed the same file, ${asked.pressed ? `after a question answered with "${asked.pressed}"` : "without a question"}`);
+}
+/** Allows the app to change a file, if it asks. */
+async function allow(page) {
+  await pause(1500);
+  if (await page.locator(".notice:not([hidden]) span", { hasText: /^Saved in / }).count()) return { pressed: null };
+  picture("may the app change the file");
+  return screen("allow");
+}
+
+/** Finds the songs in a book. Its pages hold no notes, so none is opened. */
+async function songbook(page) {
+  const book = join(results, "A bóok.pdf");
+  execFileSync("python", ["../reader/kit/book.py", book]);
+  await page.setInputFiles("input[type=file]", book);
+  await page.waitForSelector("dialog.book", { timeout: 120000 });
+  assert.deepEqual(await page.locator(".book-songs button span").allTextContents(), ["River Song", "Lantern Street", "The Quiet Evening", "Little Tag", "Other Tag", "Homeward (Reprise)"]);
+  assert.equal(await page.locator(".book button.strong").textContent(), "Open these 2 pages");
+  picture("a songbook");
+  await page.click(".book >> text=Cancel");
+  await page.waitForSelector("dialog.book", { state: "detached" });
+  step("the songs in a book are found");
 }
 
 /** A sound file in which these notes are heard as plain tones with overtones, after some seconds of silence. */
@@ -161,15 +304,16 @@ try {
   await page.click("dialog >> text=Close");
   step("the user guide and About open");
   const pdf = join(results, "Aura Lee.pdf"), project = join(results, "Aura Lee saved.barbershop");
-  await save(page, "Project");  // and the person closes the window for saving
-  const saved = await save(page, "Project", project);
+  await save(page, "Save as");  // and the person closes the window for saving
+  const saved = await save(page, "Save as", project);
   assert.ok(unzipSync(saved)["score.musicxml"]);
   writeFileSync(pdf, unzipSync(saved)["original.pdf"]);
   assert.equal((await save(page, "Clean new copy", join(results, "Clean.pdf"))).subarray(0, 4).toString(), "%PDF");
   step("files are saved where the person chose");
+  await saves(page, project);
 
   // A track that the person already has, in the usual folder, and another folder to choose in the settings.
-  const home = process.env.USERPROFILE, usual = join(home, "Barbershop", "Learning tracks"), other = join(home, "Music", "More tracks");
+  const usual = join(home, "Barbershop", "Learning tracks"), other = join(home, "Music", "More tracks");
   for (const folder of [join(usual, "Aura Lee"), other]) mkdirSync(folder, { recursive: true });
   copyFileSync("../viewer/assets/pipe/69.mp3", join(usual, "Aura Lee", "Aura Lee - Bari-Left.mp3"));
   await page.click("#tab-tracks");
@@ -226,9 +370,10 @@ try {
   await page.click("#track-folders >> text=Change");
   await page.waitForSelector(".browse .folders button");
   const places = await page.locator(".browse .row button").allInnerTexts();
-  assert.ok(places.some((name) => /^C:/.test(name)), `no drive among: ${places}`);
-  await page.click(".browse .row >> text=/^C:/");
-  await page.waitForSelector(".browse .folders >> text=Windows");
+  const drive = mac ? /^Macintosh HD/ : /^C:/;
+  assert.ok(places.some((name) => drive.test(name)), `no drive among: ${places}`);
+  await page.click(`.browse .row >> text=${drive}`);
+  await page.waitForSelector(`.browse .folders >> text=${mac ? "Applications" : "Windows"}`);
   await page.locator(".browse .row button", { hasText: "Music" }).click();
   await page.click(".browse .folders >> text=More tracks");
   await page.waitForFunction((want) => document.getElementById("folder-path").value === want, other);
@@ -243,12 +388,13 @@ try {
   picture("first pitch");
   await page.click("#tab-chord");
 
-  assert.equal(screen("front").program, "Barbershop");
+  const files = mac ? "Finder" : "explorer";
+  assert.equal(screen("front").program, mac ? "Quartet Theory" : "Barbershop");
   assert.ok(await page.evaluate(() => fetch("/api/vocals/open/scripts", { method: "POST" }).then((a) => a.ok)));
   let front;
-  for (let i = 0; i < 20 && (front = screen("front").program) !== "explorer"; i++) await pause(500);
+  for (let i = 0; i < 20 && (front = screen("front").program) !== files; i++) await pause(500);
   picture("a folder opened from the app");
-  assert.equal(front, "explorer", "the folder opened behind the window");
+  assert.equal(front, files, "the folder opened behind the window");
   step("a folder that the app opens comes to the front");
   if (process.argv.includes("--packaged")) {
     // The test computers may have no Store, so this only tells what happened. Once, Windows never answered.
@@ -286,13 +432,27 @@ try {
   await ended();
   step("closing ends everything");
 
-  start(project);
+  const icon = screen("icon", { "-Text": project });
+  assert.ok(icon.red > 0.4, `a saved song does not have the app's icon: ${icon.red}`);
+  screen("open", { "-Text": project });
   browser = await connect();
   page = await theApp(browser, 1);
   await page.waitForSelector("g.note .degree");
+  const title = await page.title(), sample = join(results, "Sample.barbershop");
+  packSample(sample);
+  screen("open", { "-Text": sample });
+  await page.waitForFunction((before) => document.title !== before, title);
+  await saves(page, sample);
+  await page.click("#menu-button");
+  await page.click("#menu >> text=Open");
+  screen("dialog", { "-Text": project, "-Button": "1" });
+  await page.waitForFunction((before) => document.title === before, title);
+  await pause(1000);
+  await saves(page, project);
+  step(`a saved song has the app's icon, and a double-click opens it, also while the app runs: ${title}, then ${await page.title()}`);
   assert.equal(await page.evaluate(() => localStorage.getItem("barbershop.trial")), "kept");
   step("a project opened from a folder starts the app with it, and settings are kept");
-  execFileSync("taskkill", ["/F", "/IM", "Barbershop.exe"]);
+  if (mac) mac.kill(); else execFileSync("taskkill", ["/F", "/IM", "Barbershop.exe"]);
   await ended();
   step("nothing is left behind when the window's program is ended by force");
 
@@ -301,12 +461,16 @@ try {
   page = await theApp(browser, 1);
   await page.waitForSelector(".welcome");
   // Up to 0.23, Ctrl and the wheel could enlarge the whole window. Whoever left it like that has to get the normal size back.
-  const normal = await page.evaluate(() => { WheelEvent.prototype.preventDefault = () => {}; return devicePixelRatio; });
-  screen("wheel", { "-Text": await over("body") });
-  await pause(1000);
-  const enlarged = await page.evaluate(() => devicePixelRatio);
-  console.log(JSON.stringify({ normal, enlarged }));
-  assert.ok(enlarged > normal, "the window was not enlarged, so this shows nothing");
+  // On a Mac there never was a way to do that.
+  const normal = await page.evaluate(() => devicePixelRatio);
+  if (!mac) {
+    await page.evaluate(() => { WheelEvent.prototype.preventDefault = () => {}; });
+    screen("wheel", { "-Text": await over("body") });
+    await pause(1000);
+    const enlarged = await page.evaluate(() => devicePixelRatio);
+    console.log(JSON.stringify({ normal, enlarged }));
+    assert.ok(enlarged > normal, "the window was not enlarged, so this shows nothing");
+  }
   screen("close");
   await ended();
   step("without changes, the app closes at once");
@@ -322,11 +486,20 @@ try {
   screen("close");
   await ended();
 
+  start();
+  browser = await connect();
+  page = await theApp(browser, 1);
+  await page.waitForSelector(".welcome");
+  await songbook(page);
+  await practice(page);
+  screen("close");
+  await ended();
+
   // The Store version keeps its Python to itself, so nothing else can be started with it.
   if (!process.argv.includes("--packaged")) {
     // A copy that runs already, such as the ZIP version.
-    const app = join(program, "..", "app");
-    spawn(join(program, "../python/python.exe"), [join(app, "serve.py"), "--pages", join(app, "dist")], { stdio: "ignore" });
+    const app = mac ? join(mac.files(program), "app") : join(program, "..", "app");
+    spawn(mac ? mac.python(program) : join(program, "../python/python.exe"), [join(app, "serve.py"), "--pages", join(app, "dist")], { stdio: "ignore" });
     for (let i = 0; i < 60 && !(await fetch("http://127.0.0.1:8765/api/app").catch(() => null)); i++) await pause(500);
     start();
     browser = await connect();

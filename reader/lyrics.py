@@ -1,5 +1,6 @@
 """Matches printed words to singers and notes, and sorts the rest of the page's text into title, arranger and so on."""
 import pathlib, re
+from dataclasses import replace
 from functools import cache
 from statistics import median
 
@@ -435,8 +436,52 @@ def marks(words, staves, bars, page):
     return spoken
 
 
-def page_text(words, staves, page, size):
-    """Everything printed outside the music, with its role."""
+NOTATION = re.compile(r"[^\w\d]*[œŒÓ˙∑‰ƒ∏ıJj#b≈¿☎Ïä][^A-Za-z\d]*|[^A-Za-zÀ-ÿ\d]+")  # how notes, rests and signs of older music fonts look as text
+
+
+DATE = re.compile(r"\b\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}\b|^\W*(1[6-9]|20)\d\d\W*$")  # arrangers write one at the end of the music
+
+
+def printed_lines(words):
+    """The words of a PDF's own text, numbered by the line that they are printed on. The PDF can hold them in any order,
+    and `words.from_pdf` numbers them only roughly. Two columns beside each other are two lines, and signs of a music font are left out."""
+    if not words: return []
+    usual = median(w.y1 - w.y0 for w in words)
+    # A sign of a music font is one letter with far more room above and below it than words have.
+    words = [w for w in words if not (len(w.text) < 3 and w.y1 - w.y0 > 2.2 * usual)]
+    lines = []
+    for w in sorted(words, key=lambda w: w.x0):
+        high = w.y1 - w.y0
+        def fits(line):
+            last = line[-1]
+            its = last.y1 - last.y0
+            return abs(last.yc - w.yc) < .3 * min(high, its) and max(high, its) < 1.5 * min(high, its) and w.x0 - last.x1 < 1.6 * min(high, its)
+        near = [line for line in lines if fits(line)]
+        if near: min(near, key=lambda line: abs(line[-1].yc - w.yc)).append(w)
+        else: lines.append([w])
+    out = []
+    for i, line in enumerate(sorted(lines, key=lambda line: (line[0].y0, line[0].x0))):
+        if all(NOTATION.fullmatch(w.text) or len(w.text) == 1 for w in line) and not any(DATE.search(w.text) for w in line): continue
+        out += [replace(w, line=i) for w in line]
+    return out
+
+
+def signatures(words):
+    """The names printed below "Arranged by" and the like, in the PDF's own text. Close to the music they could pass for sung words."""
+    lines = {}
+    for w in printed_lines(words): lines.setdefault(w.line, []).append(w)
+    out = set()
+    for line in lines.values():
+        if len(line) < 2 or not re.fullmatch(r"by:?", line[-1].text, re.I): continue
+        x0, x1, y0, high = line[0].x0, line[-1].x1, line[0].y0, line[0].y1 - line[0].y0
+        below = [o for o in lines.values() if y0 + .4 * high < o[0].y0 < y0 + 2 * high and o[0].x0 < x1 and o[-1].x1 > x0]
+        if below: out |= {(w.x0, w.y0) for w in min(below, key=lambda o: o[0].y0)}
+    return [w for w in words if (w.x0, w.y0) in out]
+
+
+def page_text(words, staves, page, size, own=False):
+    """Everything printed outside the music, with its role. `own` says that the words are the PDF's own text, not recognized."""
+    if own: words = printed_lines(words)
     if staves:
         first = min(p[1] for p in staves[0])
         last = max(p[2] for p in staves[-1])
@@ -448,7 +493,7 @@ def page_text(words, staves, page, size):
         if not inside(w): groups.setdefault(w.line, []).append(w)
     out = []
     lines = [(g, " ".join(w.text for w in sorted(g, key=lambda w: w.x0))) for g in groups.values()]
-    lines = [(g, t) for g, t in lines if len(re.sub(r"\W|\d", "", t)) > 1]
+    lines = [(g, t) for g, t in lines if len(re.sub(r"\W|\d", "", t)) > 1 or DATE.search(t)]
     tall = max((median(w.y1 - w.y0 for w in g) for g, _ in lines), default=0)
     lines.sort(key=lambda x: x[0][0].y0)
     for g, text in list(lines):  # "Words and music by" above a name, or a credit above "by" and a name
@@ -463,7 +508,11 @@ def page_text(words, staves, page, size):
     for g, text in lines:
         role = next((r for r, p in ROLES if re.search(p, text, re.I)), "other")
         top = not staves or g[0].yc < first
-        if page == 1 and top and role in ("other", "performance-note") and median(w.y1 - w.y0 for w in g) > .8 * tall: role = "title"
+        if page == 1 and top and role in ("other", "performance-note") and re.search(r"[^\W\d]{2}", text) and median(w.y1 - w.y0 for w in g) > .8 * tall: role = "title"
+        high = median(w.y1 - w.y0 for w in g)
+        # A title can hold words such as "Music". It is larger than the credits.
+        if page == 1 and top and role in ("composer", "lyricist", "arranger") and not re.search(r"\bby\b|^arr", text, re.I) and high > .8 * tall and high > 1.3 * median(median(w.y1 - w.y0 for w in o) for o, _ in lines): role = "title"
+        if role == "title" and text[0] == "(" and text[-1] == ")" and len([g for g, _ in lines if median(w.y1 - w.y0 for w in g) > .8 * tall]) > 1: role = "subtitle"
         x0, y0, x1, y1 = min(w.x0 for w in g), min(w.y0 for w in g), max(w.x1 for w in g), max(w.y1 for w in g)
         out.append(Text(role, text, min(w.conf for w in g), page, (x0 / size[0], y0 / size[1], (x1 - x0) / size[0], (y1 - y0) / size[1])))
     return out

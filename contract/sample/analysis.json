@@ -1,5 +1,5 @@
 {
-  "contractVersion": "0.8",
+  "contractVersion": "0.29",
   "scoreSha256": "206cfbff25ed2edece98b06e15720af0fc2f25fd8085b791c4bc3c06d6c2c725",
   "analyzer": {
     "name": "hand-made sample",
@@ -383,5 +383,19 @@
       "explanation": "D7, G7 and C7 each fall a fifth. Gb7 then stands in for C7 and slides down to F."
     }
   ],
-  "suspectNotes": []
+  "suspectNotes": [],
+  "melody": [
+    {
+      "measureId": "m1",
+      "offset": "0",
+      "voice": "L",
+      "source": "usual"
+    },
+    {
+      "measureId": "m3",
+      "offset": "0",
+      "voice": "B",
+      "source": "printed"
+    }
+  ]
 }

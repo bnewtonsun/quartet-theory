@@ -1,5 +1,5 @@
 {
- "contractVersion": "0.21",
+ "contractVersion": "0.33",
  "folder": "C:\\Users\\Dana\\Barbershop\\Learning tracks",
  "usual": true,
  "also": [
@@ -15,6 +15,9 @@
    "title": "Ring that chord",
    "folder": "C:\\Users\\Dana\\Barbershop\\Learning tracks\\Ring that chord",
    "count": 2,
+   "chosen": [
+    "B♭ major"
+   ],
    "tracks": [
     {
      "id": "1f0c6a2be4d05c9f7a10",

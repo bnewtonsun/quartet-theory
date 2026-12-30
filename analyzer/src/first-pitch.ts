@@ -70,7 +70,7 @@ function intervalName(steps: number, semitones: number): string {
   return kind && PLACES[steps] ? `${kind} ${PLACES[steps]}` : `${semitones} half steps`;
 }
 
-function leap(from: Pitch, to: Pitch): Leap {
+export function leap(from: Pitch, to: Pitch): Leap {
   const semitones = midi(to) - midi(from), up = semitones >= 0;
   return { from: pitchName(from), to: pitchName(to), direction: semitones === 0 ? "same" : up ? "up" : "down", semitones: Math.abs(semitones),
     interval: semitones === 0 ? "the same note" : intervalName(Math.abs(lineOf(to) - lineOf(from)), Math.abs(semitones)) };

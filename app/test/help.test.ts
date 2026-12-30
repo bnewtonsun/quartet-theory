@@ -64,35 +64,58 @@ test("Help is there before and after a song is opened, and About says which copy
   assert.deepEqual(problems, []);
 });
 
-test("the user guide opens from the start screen and the menu, finds words, and opens where it was left", async () => {
+test("the user guide shows one topic at a time, searches all of them, and opens where it was left", async () => {
   await page.click("#menu-button");
   await page.click("#menu >> text=User guide");
-  const guide = page.locator("dialog.guide"), entries = guide.locator(".entry:visible");
-  assert.doesNotMatch(await guide.innerText(), /\*\*|undefined/);
-  const all = await entries.count();
-  assert.ok(all > 40);
+  const { GUIDE, GROUPS } = await import("../../viewer/src/guide.ts");
+  assert.deepEqual(GROUPS.flatMap((g) => g.topics).sort(), GUIDE.map((t) => t.id).sort(), "every topic is in one group");
+  const guide = page.locator("dialog.guide"), entries = guide.locator(".entry:visible"), body = guide.locator(".help-body"), titles = guide.locator(".topic:visible > h3"), search = guide.locator("#guide-search");
+  const count = (id: string): number => GUIDE.find((t) => t.id === id)!.entries.length;
+  assert.equal(await guide.locator(".guide-overview li").count(), GUIDE.length);
+  assert.equal(await entries.count(), 0, "the overview comes first");
   await shot("guide");
-  await guide.locator("nav >> text=First pitch").click();
-  const at = await guide.locator(".help-body").evaluate((el) => el.scrollTop);
-  assert.ok(at > 500);
-  assert.equal(await guide.locator("nav [aria-current]").innerText(), "First pitch");
 
-  await guide.locator("#guide-search").fill("pitch pipe");
+  await guide.locator(".guide-overview >> text=Playing a song").click();
+  assert.deepEqual(await titles.allInnerTexts(), ["Playing a song"]);
+  assert.equal(await entries.count(), count("play"));
+  assert.equal(await guide.locator("nav [aria-current]").innerText(), "Playing a song");
+  assert.doesNotMatch(await guide.innerText(), /\*\*|undefined/);
+  await shot("guide-topic");
+  // The title of another entry in the text leads to it.
+  await entries.first().getByRole("button", { name: "Practice a few measures over and over" }).click();
+  const there = await guide.locator(".entry:visible", { has: page.locator("h4", { hasText: "Practice a few measures" }) }).boundingBox(), frame = await body.boundingBox();
+  assert.ok(there!.y < frame!.y + frame!.height / 2 && there!.y > frame!.y - 5, "it is in view");
+  await guide.locator(".guide-next:visible >> text=First pitch").click();
+  assert.deepEqual(await titles.allInnerTexts(), ["First pitch"]);
+  assert.equal(await body.evaluate((el) => el.scrollTop), 0, "a new topic begins at its top");
+
+  await search.fill("pitch pipe");
   const found = await entries.count();
-  assert.ok(found > 1 && found < all);
+  assert.ok(found > 1 && await titles.count() > 1, "all topics are searched");
   for (const text of await entries.allInnerTexts()) assert.match(text, /pipe/i);
   await shot("guide-search");
-  await guide.locator("#guide-search").fill("xylophone");
+  await search.fill("xylophone");
   assert.equal(await entries.count(), 0);
   assert.match(await guide.innerText(), /Nothing was found/);
-  await guide.locator("#guide-search").fill("");
-  assert.equal(await entries.count(), all);
+  await search.fill("");
+  assert.deepEqual(await titles.allInnerTexts(), ["First pitch"], "after a search, the topic is there again");
+  await search.fill("transpose");
+  await guide.locator("nav >> text=Playing a song").click();
+  assert.equal(await search.inputValue(), "", "choosing a topic ends the search");
+  await guide.locator("nav >> text=The song map").click();
+  await body.evaluate((el) => { el.scrollTop = 200; });
+  await page.waitForTimeout(100);
+  const at = await body.evaluate((el) => el.scrollTop);
+  assert.ok(at > 100);
 
   await guide.locator("text=Close").last().click();
   await guide.waitFor({ state: "detached" });
   await page.click("#menu-button");
   await page.click("#menu >> text=User guide");
-  assert.ok(Math.abs(await guide.locator(".help-body").evaluate((el) => el.scrollTop) - at) < 5);
+  assert.deepEqual(await titles.allInnerTexts(), ["The song map"]);
+  assert.ok(Math.abs(await body.evaluate((el) => el.scrollTop) - at) < 5);
+  await guide.locator("text=All topics").last().click();
+  assert.equal(await entries.count(), 0);
   await page.keyboard.press("Escape");
   await guide.waitFor({ state: "detached" });
 
@@ -132,7 +155,7 @@ test("every button and tab that the guide names in bold is in the app", async ()
   const { GUIDE } = await import("../../viewer/src/guide.ts"), { readFile, readdir } = await import("node:fs/promises");
   const folder = new URL("../../viewer/src/", import.meta.url);
   const code = (await Promise.all((await readdir(folder)).filter((f) => f.endsWith(".ts") && !["guide.ts", "about.ts"].includes(f)).map((f) => readFile(new URL(f, folder), "utf8")))).join("\n");
-  const plain = new Set(["The name above the staff", "The blue number beside a note", "An orange name with a question mark", "An orange ring", "A dashed blue ring", "Green behind a note", "About the music", "A folder", "Claude", "PDF files", "Pictures of a page", "Songs you saved", "MusicXML files", "−", "+", "Tenor, Lead, Baritone, Bass", "Space", "Left and right arrow", "Enter", "Escape", "Tab"]);
+  const plain = new Set(["Ctrl and S", "Ctrl, Shift and S", "The name above the staff", "The blue number beside a note", "An orange name with a question mark", "An orange ring", "Orange words", "A dashed blue ring", "Green behind a note", "About the music", "A folder", "A songbook", "Claude", "PDF files", "Pictures of a page", "Songs you saved", "MusicXML files", "−", "+", "Tenor, Lead, Baritone, Bass", "Space", "Left and right arrow", "Enter", "Escape", "Tab"]);
   const bold = GUIDE.flatMap((t) => t.entries).flatMap((e) => e.body).flatMap((b) => (typeof b === "string" ? [b] : Array.isArray(b) ? b : b.steps)).flatMap((s) => s.split("**").filter((_, i) => i % 2));
   assert.ok(bold.length > 80);
   // Bold sentences that begin a list describe something and are no labels.
@@ -149,12 +172,30 @@ test("one menu holds everything, with saving only when a song is open", async ()
   await page.keyboard.press("Escape");
   await page.setInputFiles("input[type=file]", new URL("./aura-lee.barbershop", import.meta.url).pathname);
   await page.waitForSelector("g.note .degree");
-  assert.deepEqual(await page.locator(".top button:visible").evaluateAll((all) => all.map((b) => b.getAttribute("aria-label") ?? b.textContent)), ["Original page", "Menu"]);
+  assert.deepEqual(await page.locator(".top button:visible").evaluateAll((all) => all.map((b) => b.getAttribute("aria-label") ?? b.textContent)), ["Song map", "Original page", "Menu"]);
   await page.click("#menu-button");
-  assert.deepEqual(await shown(), ["Open", "Save", "User guide", "What's new", "About"]);
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
+  assert.deepEqual(await shown(), ["Open", "Save", "Everything, with your corrections", "Export", "User guide", "What's new", "About"]);
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
-  assert.equal(await page.locator("#save-menu button:visible").count(), 5);
+  assert.equal(await page.locator("#export-menu button:visible").count(), 4);
   await page.keyboard.press("Escape");
+});
+
+test("on a Mac, the help speaks of a Mac and its keys", async () => {
+  const mac = await browser.newPage();
+  await mac.addInitScript(() => Object.defineProperty(navigator, "platform", { get: () => "MacIntel" }));
+  await mac.goto(server.resolvedUrls!.local[0]);
+  const read = async (what: string): Promise<string> => {
+    await mac.click("#menu-button");
+    await mac.click(`#menu >> text=${what}`);
+    const words = await mac.locator("dialog").evaluate((d) => d.textContent!);
+    await mac.locator("dialog form button").click();
+    return words;
+  };
+  const guide = await read("User guide"), about = await read("About");
+  assert.match(guide, /⌘/);
+  assert.match(about, /On your Mac/);
+  assert.match(about, /Electron/);
+  for (const words of [guide, about]) assert.doesNotMatch(words, /\bPCs?\b|Ctrl|Windows|WebView2|right-click/);
+  await mac.close();
 });

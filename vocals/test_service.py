@@ -4,6 +4,8 @@ import importlib.util
 import io
 import json
 import os
+import socket
+import subprocess
 import sys
 import threading
 import time
@@ -230,6 +232,15 @@ def test_the_learning_tracks_are_made_when_asked(studio, tmp_path, monkeypatch):
     assert done == dict(state="done", folder=str(studio.learning / "Aura Lee"), count=17) and used == [(False, None)]
     assert len(list(Path(done["folder"]).iterdir())) == 17 and validate.schema_problems("vocals-service", ask(studio, "GET", "?title=Aura%20Lee")) == []
 
+    # Made again: the ones before are kept
+    first = {f.name: f.read_bytes() for f in Path(done["folder"]).iterdir()}
+    (Path(done["folder"]) / "From Bob.mp3").write_bytes(b"mine")
+    learn(sung())
+    assert finished()["state"] == "done"
+    aside = list((Path(done["folder"]) / "Earlier").iterdir())
+    assert len(aside) == 1 and {f.name: f.read_bytes() for f in aside[0].iterdir()} == first and (Path(done["folder"]) / "From Bob.mp3").read_bytes() == b"mine"
+    used.pop()
+
     # A song saved with its singing, on another day: the exports are gone and another song is with the synthesizer.
     project = sung()
     send(studio, "Another")
@@ -395,3 +406,19 @@ def test_a_song_that_cannot_be_sung_names_the_measure_in_words(studio, monkeypat
     monkeypatch.setattr(vocals_service, "build", lambda project, out: ([Fault("song: the tempo must begin at 0")], {}))
     with pytest.raises(vocals_service.Problem) as why: ask(studio, "POST", "/handoffs?title=Song", EXAMPLE.read_bytes())
     assert why.value.more == {} and "tempo" not in str(why.value)
+
+
+def test_the_app_ends_at_once_while_a_song_is_sung(tmp_path):
+    with socket.create_server(("127.0.0.1", 0)) as free: port = free.getsockname()[1]
+    sings = ("import runpy, sys, threading, time\nfrom concurrent.futures import ThreadPoolExecutor\n"
+             "def parts():\n    with ThreadPoolExecutor(1) as pool: list(pool.map(time.sleep, [30, 30]))\n"
+             f"threading.Thread(target=parts, daemon=True).start()\nsys.argv = ['serve.py', '--port', '{port}', '--tied']\nrunpy.run_path({str(ROOT / 'app/serve.py')!r}, run_name='__main__')\n")
+    app = subprocess.Popen([sys.executable, "-c", sings], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env={**os.environ, "BARBERSHOP_DATA": str(tmp_path)})
+    try:
+        assert "is running" in app.stdout.readline()
+        app.stdin.close()
+        assert app.wait(15) == 0
+    finally:
+        app.kill()
+        app.wait()
+        app.stdout.close()

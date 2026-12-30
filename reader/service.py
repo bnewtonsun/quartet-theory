@@ -6,12 +6,15 @@ It also serves the app's web pages, so that the app and the reader share one add
 import argparse, http.client, http.server, json, os, pathlib, queue, secrets, shutil, subprocess, sys, threading, time, urllib.parse, webbrowser
 
 HERE = pathlib.Path(__file__).resolve().parent
-CONTRACT, NAME, VERSION = "0.4", "barbershop reader (homr 1.0.0)", "0.7"  # the same as in score.py and read.py, which take long to load
+BOOKS, SEARCHING = "0.25", "0.26"  # the versions of the contract that added songbooks, and what a job says while it looks through one
+CONTRACT, NAME, VERSION = "0.4", "barbershop reader (homr 1.0.0)", "0.9"  # the same as in score.py and read.py, which take long to load
 ACCEPTS = {"application/pdf": (".pdf", b"%PDF"), "image/png": (".png", b"\x89PNG"), "image/jpeg": (".jpg", b"\xff\xd8")}
 MAX_MEGABYTES = 50
+MAX_BOOK_MEGABYTES = 500  # a book is only looked through, and the app cuts out the pages of one song
 MAX_WAITING = 5
 KEEP_SECONDS = 24 * 3600  # after the last time anyone asked about a job
 RESULTS = {"score.musicxml": "application/vnd.recordare.musicxml+xml", "reading.json": "application/json"}
+SONGS = {"songs.json": "application/json"}
 PROBLEMS = {
     "damaged": "This file is damaged and cannot be opened.",
     "internal": "The reader stopped unexpectedly while reading this file. Try it once more.",
@@ -19,10 +22,11 @@ PROBLEMS = {
 
 
 class Job:
-    def __init__(self, folder, file_name):
+    def __init__(self, folder, file_name, book=False):
         self.id = secrets.token_urlsafe(16)
         self.folder = folder / self.id
         self.info = dict(contractVersion=CONTRACT, id=self.id, fileName=file_name, state="waiting")
+        self.book, self.results = book, SONGS if book else RESULTS
         self.asked = time.monotonic()
         self.process = None
         self.removed = False
@@ -35,8 +39,8 @@ class Job:
 class Reader:
     """Reads one file at a time, each in a process of its own, so a job can be stopped and its memory is given back."""
 
-    def __init__(self, folder, command=(sys.executable, str(HERE / "read.py"))):
-        self.folder, self.command = pathlib.Path(folder), command
+    def __init__(self, folder, command=(sys.executable, str(HERE / "read.py")), book_command=(sys.executable, str(HERE / "songbook.py"))):
+        self.folder, self.command, self.book_command = pathlib.Path(folder), command, book_command
         self.jobs, self.waiting, self.lock, self.pace = {}, queue.Queue(), threading.Lock(), None
         shutil.rmtree(self.folder, ignore_errors=True)  # left behind if the window was closed
         self.folder.mkdir(parents=True, mode=0o700)
@@ -88,8 +92,9 @@ class Reader:
             if job.removed: return
             # A lower priority keeps the rest of the computer responsive.
             quiet = dict(creationflags=subprocess.BELOW_NORMAL_PRIORITY_CLASS) if os.name == "nt" else {}
+            polite = ["/usr/bin/nice", "-n", "5"] if sys.platform == "darwin" else []
             job.process = subprocess.Popen(
-                [*self.command, "--json", f"--name={job.info['fileName']}", str(source), str(job.folder)], stdin=subprocess.DEVNULL,
+                [*polite, *(self.book_command if job.book else self.command), "--json", f"--name={job.info['fileName']}", str(source), str(job.folder)], stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", env={**os.environ, "PYTHONUTF8": "1"}, **quiet)
         problem, began = None, time.monotonic()
         for line in job.process.stdout:
@@ -97,6 +102,8 @@ class Reader:
             except ValueError: continue  # something a library printed
             if not isinstance(said, dict): continue
             problem = said.get("problem", problem)
+            if "search" in said:
+                with self.lock: job.info = {**job.info, "contractVersion": SEARCHING, "state": "reading", "pageCount": said["pageCount"], "search": said["search"]}
             if "page" in said:
                 page, count = said["page"], said["pageCount"]
                 if page > 1: self.pace = (time.monotonic() - began) / (page - 1)
@@ -107,9 +114,9 @@ class Reader:
             job.process = None
             if job.removed: shutil.rmtree(job.folder, ignore_errors=True)
             elif problem: job.fail(**problem)
-            elif code or not all((job.folder / name).exists() for name in RESULTS): job.fail("internal")
+            elif code or not all((job.folder / name).exists() for name in job.results): job.fail("internal")
             else:
-                self.pace = (time.monotonic() - began) / job.info.get("pageCount", 1)
+                if not job.book: self.pace = (time.monotonic() - began) / job.info.get("pageCount", 1)
                 job.info = {k: job.info[k] for k in ("contractVersion", "id", "fileName", "pageCount") if k in job.info} | {"state": "done"}
 
 
@@ -150,7 +157,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def discard_body(self):
         """Read what the browser is still sending. Closing earlier can lose the answer."""
-        left = min(self.body_size() or 0, 4 * MAX_MEGABYTES * 10**6)
+        left = min(self.body_size() or 0, 2 * MAX_BOOK_MEGABYTES * 10**6)
         try:
             while left > 0 and (piece := self.rfile.read(min(left, 1 << 20))): left -= len(piece)
         except OSError: pass
@@ -180,10 +187,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if url.path != "/api/reader/jobs": return self.refuse(404, "not-found", "There is nothing here.")
         kind, size = self.headers.get("Content-Type", "").split(";")[0].strip().lower(), self.body_size()
         if kind not in ACCEPTS or size is None: return self.refuse(415, "unsupported-file", "This is not a PDF or a PNG or JPEG picture of a page.")
-        if size > MAX_MEGABYTES * 10**6: return self.refuse(413, "too-large", f"This file is larger than {MAX_MEGABYTES} MB.")
+        asked = urllib.parse.parse_qs(url.query)
+        book = asked.get("find") == ["songs"]
+        if book and kind != "application/pdf": return self.refuse(415, "unsupported-file", "Only a PDF can be a songbook.")
+        most = MAX_BOOK_MEGABYTES if book else MAX_MEGABYTES
+        if size > most * 10**6: return self.refuse(413, "too-large", f"This file is larger than {most} MB.")
         if self.reader.is_busy(): return self.refuse(503, "busy", "The reader already has several files waiting. Try again when one is finished.")
         ending, start = ACCEPTS[kind]
-        job = Job(self.reader.folder, urllib.parse.parse_qs(url.query).get("fileName", ["score" + ending])[0])
+        job = Job(self.reader.folder, asked.get("fileName", ["score" + ending])[0], book)
         job.folder.mkdir(mode=0o700)
         left, head = size, b""
         try:
@@ -205,16 +216,16 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         path = urllib.parse.urlsplit(self.path).path
         if path == "/api/reader":
             pace = {"secondsPerPage": round(self.reader.pace, 1)} if self.reader.pace else {}
-            return self.answer(200, dict(contractVersion=CONTRACT, reader=dict(name=NAME, version=VERSION), accepts=list(ACCEPTS),
-                                         maxMegabytes=MAX_MEGABYTES, **pace))
+            return self.answer(200, dict(contractVersion=BOOKS, reader=dict(name=NAME, version=VERSION), accepts=list(ACCEPTS),
+                                         maxMegabytes=MAX_MEGABYTES, maxBookMegabytes=MAX_BOOK_MEGABYTES, **pace))
         if path.startswith("/api/"):
             job, name = self.find()
             if not job: return
             if not name: return self.answer(200, job.info)
-            if job.info["state"] != "done" or name not in RESULTS: return self.refuse(404, "not-found", "This file is not ready.")
+            if job.info["state"] != "done" or name not in job.results: return self.refuse(404, "not-found", "This file is not ready.")
             try: data = (job.folder / name).read_bytes()
             except OSError: return self.refuse(404, "not-found", "This reading job does not exist any more.")
-            return self.answer(200, data, RESULTS[name])
+            return self.answer(200, data, job.results[name])
         self.page(super().do_GET)
 
     def do_HEAD(self): self.page(super().do_HEAD)
