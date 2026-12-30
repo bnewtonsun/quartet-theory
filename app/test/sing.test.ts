@@ -45,6 +45,9 @@ test("without Synthesizer V nothing about singing is shown, and the settings say
   await start();
   const page = await opened(example);
   assert.deepEqual((await page.locator(".tabs button").allTextContents()).map((t) => t.replace(/^\d+/, "")), ["Chord", "Check", "First pitch", "Tracks", "Notes"]);
+  await page.click("#tab-tracks");
+  assert.equal(await page.locator("#why-synthesizer a").getAttribute("href"), "https://store.dreamtonics.com/product/synthesizer-v-studio-2-pro/");
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/why.png` });
   await page.click("#menu-button");
   await page.click("#menu >> text=Settings");
   assert.match(await page.locator(".ask .choice").innerText(), /was not found on this computer. Its features are hidden/);

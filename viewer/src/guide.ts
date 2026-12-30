@@ -33,7 +33,7 @@ export const GUIDE: Topic[] = [
       "Press the space bar to play the song. Press it again to stop."] }] },
     { title: "What is optional", body: [
       ["**Claude**, an AI made by Anthropic, can compare the notes with the printed page, or make changes that you ask for. See “Check with Claude” and “Connect Claude”.",
-        "**Synthesizer V Studio 2 Pro**, a singing program that you buy separately, can sing the four parts. The Sing tab appears only when it is found on your PC.",
+        "**Synthesizer V Studio 2 Pro**, a singing program that you buy separately, can sing the four parts and make learning tracks. See “What Synthesizer V adds”. The Sing tab appears only when it is found on your PC.",
         "Everything else works without either of them."]] },
   ] },
   { id: "open", title: "Opening music", about: "PDFs, scans, songbooks, and how to get a good reading", entries: [
@@ -183,10 +183,16 @@ export const GUIDE: Topic[] = [
         "Look closer with **+** and **−**, with two fingers, or with Ctrl and the mouse wheel. Up close, each word stands under its note. Farther away, the words wrap by phrase and then by section, and notes without room become dots that open when you tap them.",
         "Drag the small handles at the right edge, between the sticky notes, the line, the melody and the words, to give each more or less space. The up and down arrow keys move a handle too. Double-click one for its usual size, or press **Usual sizes** for all.",
         "**Mark the high point** puts a flag where you tap next.",
+        "**Dissonance** adds a green line for the chords, so that you can compare it with yours. See “See how dissonant the chords are”.",
         "**Undo** and **Redo** above the map take back a change to it, or bring it back.",
         "Click the melody to hear the song from that phrase. A ball rides along your line while it plays.",
         "**PDF** above the map saves the whole map on one landscape page, to print or to send to people who don't have the app. It asks for the page size first. Every note and everything you wrote about the sections is on the page in full. A long song is easier to read on a larger page, such as Tabloid or A3. A map without a line prints too, so that you can draw on paper."],
       "The melody is the one that the yellow line in the music follows. See “Who has the melody”."] },
+    { title: "See how dissonant the chords are", body: [
+      "Press **Dissonance** above the map. A thin green line shows how the chords move between consonant at the bottom, where they sound at rest, and dissonant at the top, where they rub. Press it again to hide the line. The line does not change yours, and nothing says that the two have to agree.",
+      "The scale comes from a published study: 30 people, half of them trained musicians, rated every chord of two, three and four notes (Bowling, Purves and Gill, 2018). A major chord is near the bottom, a barbershop seventh in the middle, and a diminished seventh higher up. They heard each chord alone, so the line does not know where a chord wants to go next.",
+      "The app looks up the notes that sound together, not the name of the chord. So a chord name with a question mark makes no difference. Where a note itself may be misread, the line is dotted: settle the note in the Check tab, and the line follows. There is no line where one voice sings alone.",
+      "Seen from afar, the line shows the mean of neighboring chords. Look closer with **+** to see each one. The **PDF** has the green line too while it is turned on."] },
     { title: "Make an interpretive plan", body: [
       "The panel beside the map, or under it in a narrow window, has two tabs. **Seven steps** is about the whole song, from finding the sections to writing down what the line means. Do them in any order, and leave out what you don't need. **By section** is about one section at a time. Click a section under the line to open it there and give it a name, to say what happens there and what is new when it comes back, to mark the hook, or to join it with the one before. **Start a new section here**, under a phrase, divides it at that phrase.",
       "What you write about a section is marked at its right end on the map: 📝 for what happens there, and ✨ for what is new. Point at an icon or tap it to read the text. **Show the story** above the map shows all of these texts at once, under their sections.",
@@ -208,6 +214,10 @@ export const GUIDE: Topic[] = [
       "Tick **Leave out my note, so that I can sing it**, and the other three hold the chord for you. If the app has the wrong key, choose another under “Key”. The pitch pipe at the start of learning tracks follows that choice."] },
   ] },
   { id: "sing", title: "Singing with Synthesizer V", about: "Have the four parts sung on your PC", entries: [
+    { title: "What Synthesizer V adds", body: [
+      "Quartet Theory can play the notes of a song by itself, but it can't sing the words. Synthesizer V Studio 2 Pro can. It is a singing program that you buy from [Dreamtonics](https://store.dreamtonics.com/product/synthesizer-v-studio-2-pro/), its maker. If it is on your PC, the app can use it for two more things:",
+      ["**Sing the song**: you hear all four parts with their words, together or one at a time.", "**Make learning tracks**: a full set for you and your quartet, such as your part alone or everyone but you. See “Learning tracks”."],
+      "You don't need it for anything else. Without it you can still read, hear and correct songs, study the chords, find your first note, draw the song map, and play learning tracks that you already have or get from your chorus."] },
     { title: "What you need", body: [
       "Synthesizer V Studio 2 Pro, version 2.1.1 or newer, with at least one voice that sings in English. It is made and sold by Dreamtonics, not by us. If the app finds it, there is a Sing tab. “About” in the menu says what was found.",
       "The voices are synthetic. They are meant for practice, for hearing how the parts fit together, and not in place of singers."] },
@@ -295,7 +305,10 @@ export const GUIDE: Topic[] = [
     { title: "A virus scanner stops the app", body: [
       "New programs are sometimes stopped only because few people have them yet. Go on only with a copy from the Microsoft Store or from this project. If a part was removed, the app says which. Restore it in your virus scanner, or install the app again. Your songs stay."] },
     { title: "Report a problem or suggest something", body: [
-      "Open **About** in the menu and choose **Report a problem or suggest something**. It leads to a page on GitHub, which needs a free account. Name the version that “About” shows. Everyone can read what is written there, so leave out private details, and don't attach music that is under copyright."] },
+      "Open **About** in the menu and choose **Report a problem or suggest something**. A short form by Google opens in your browser. You need no account. Your answers go to the developer. You can also say how you like the app, and whether you may be quoted, with or without your name. Name the version that “About” shows, and say what you did and what happened. The app adds nothing by itself.",
+      "If you use GitHub, you can open an issue there instead. Everyone can read it, so leave out private details, and don't attach music that is under copyright."] },
+    { title: "Ask the developer", body: [
+      "For a question, write to QuartetTheoryApp@gmail.com. **Copy the address** in “About” puts it on the clipboard, so that you can paste it into your email program."] },
   ] },
   { id: "rights", title: "Copyright and AI", about: "What you may share, and what to leave to people", entries: [
     { title: "Respect copyright", body: [

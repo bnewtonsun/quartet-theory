@@ -300,6 +300,10 @@ try {
   await page.click("#menu >> text=About");
   await page.waitForSelector("dialog >> text=Report a problem");
   assert.equal(await page.locator("dialog >> text=Rate and review in the Store").count(), process.argv.includes("--packaged") ? 1 : 0);
+  await page.click("dialog >> text=Copy the address");
+  await page.waitForSelector("dialog >> text=Copied.");
+  const copied = (mac ? execFileSync("pbpaste") : execFileSync("powershell", ["-NoProfile", "-Command", "Get-Clipboard"])).toString().trim();
+  assert.equal(copied, "QuartetTheoryApp@gmail.com");
   picture("about");
   await page.click("dialog >> text=Close");
   step("the user guide and About open");

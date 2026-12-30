@@ -13,7 +13,8 @@ LEFT_OUT = ("desktop/store/identity.json",)
 PRIVATE = {
     "a key": r"sk-ant-(?!secret-1234|stand-in-1234)[\w-]{8,}|gh[pousr]_\w{20,}|github_pat_\w{20,}|AKIA[A-Z0-9]{16}|-----BEGIN [A-Z ]*PRIVATE KEY",
     "a private link": r"claude\.ai/(artifact|code|project|chat)",
-    "an email address": r"[\w.+-]+@[\w-]+(\.[\w-]+)*\.(com|net|org|edu|gov|io|uk|de)\b",
+    # The app's own address for questions is meant to be public.
+    "an email address": r"(?<![\w.+-])(?!QuartetTheoryApp@gmail\.com\b)[\w.+-]+@[\w-]+(\.[\w-]+)*\.(com|net|org|edu|gov|io|uk|de)\b",
 }
 # License texts name their authors, and package lists hold names such as a@1.2.
 THIRD_PARTY = ("LICENSE", "COPYRIGHT.txt", "OFL.txt", "package-lock.json", "app/licenses/")

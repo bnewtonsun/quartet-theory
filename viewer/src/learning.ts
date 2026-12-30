@@ -2,6 +2,7 @@
 import { Deck, type Recording } from "./deck.ts";
 import { h, icon } from "./dom.ts";
 import { pretty } from "./pitch.ts";
+import { SYNTHESIZER } from "./about.ts";
 import { WebPanel, type WebTracks } from "./site.ts";
 
 export type TrackKind = "mix" | "solo" | "left" | "right" | "predominant" | "missing" | "part" | "other";
@@ -52,8 +53,8 @@ export interface LearningHost {
   /** Stops everything else that sounds. */
   quiet(): void;
   attempt(work: () => Promise<void>): Promise<void>;
-  /** What can be said about making the tracks: whether it is possible here, and how far it is. */
-  making(): { possible: boolean; count: number | null };
+  /** What can be said about making the tracks: whether it is possible here, whether that is because Synthesizer V is not there, and how far it is. */
+  making(): { possible: boolean; missing: boolean; count: number | null };
   make(): void;
 }
 
@@ -364,9 +365,12 @@ export class LearningTab {
   }
 
   private none(): HTMLElement {
-    const { possible } = this.host.making();
+    const { possible, missing } = this.host.making();
     return h("div", { class: "nothing" }, h("p", {}, "There are no learning tracks of this song yet."),
-      possible ? h("button", { class: "strong", onclick: () => this.host.make() }, "Make learning tracks") : h("p", { class: "hint" }, "Do you have some? Add them, get them from your chorus's website, or choose the folder where you keep them, also one in the cloud."));
+      possible ? h("button", { class: "strong", onclick: () => this.host.make() }, "Make learning tracks") : h("p", { class: "hint" }, "Do you have some? Add them, get them from your chorus's website, or choose the folder where you keep them, also one in the cloud."),
+      !possible && missing && h("section", { id: "why-synthesizer" }, h("h3", {}, "Can the app make them?"),
+        h("p", {}, "Yes, together with Synthesizer V Studio 2 Pro. That is a singing program for your computer, sold separately by ", h("a", { href: SYNTHESIZER, target: "_blank", rel: "noopener" }, "Dreamtonics"), ". With it, the app has all four parts of this song sung with their words, and makes a full set of learning tracks, such as your part alone or everyone but you."),
+        h("p", {}, "You don't need it for anything else. Without it, you can still hear any part with the sounds under Hear at the bottom.")));
   }
 
   private question(s: TrackSet): HTMLElement {

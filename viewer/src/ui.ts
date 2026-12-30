@@ -20,6 +20,7 @@ import { annotate, crowded, draw, placeLogo, type Label, type Marks, printedChor
 import { decideMelody, endOfWords, melodyNotes, type Passage, passageAt, passagesOf } from "./melody.ts";
 import { writeMidi } from "./midi.ts";
 import { type SungSection, SongMap } from "./map.ts";
+import { type Sounding, soundings } from "./tension.ts";
 import { askPaper, mapPdf } from "./mappdf.ts";
 import { isMixedUp, linesOf, type Piece, sortOut, sortPrinted, spansOf } from "./printed.ts";
 import { blank, type Melody, melodyOf, moved, PLAN, type Plan, readPlan, type SungMeasure, sungMeasures, writePlan } from "./plan.ts";
@@ -84,6 +85,8 @@ export interface Services {
   partNotes?(analysis: Analysis, voices: VoiceName[], held: Set<string>, doubtful: Set<string>): PartNotes[];
   /** Suggests the sections of a song from its melody, in the order of singing. Left out, the song map begins with one section. */
   songForm?(measures: SungMeasure[]): SungSection[];
+  /** Tells how dissonant notes sound together, from 0 to 1, or null for a voice alone. Left out, the song map has no line for the chords. */
+  dissonance?(notes: number[]): number | null;
   /** Left out, chord names cannot be changed. */
   chordNames?: ChordNames;
   /** Where the wasm and standard_fonts folders of pdfjs-dist are served, ending in a slash. */
@@ -2323,6 +2326,12 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     if (melody?.music !== music) { const { score, performance, passages } = music!; melody = { music: music!, song: melodyOf(score, performance, passages.length ? (tick) => passageAt(passages, tick)?.voice : score.voices[0]?.id ?? "") }; }
     return melody!.song;
   }
+  let sounding: { music: Music; all: Sounding[] } | null = null;
+  function chordsNow(): Sounding[] | null {
+    if (!services.dissonance) return null;
+    if (sounding?.music !== music) sounding = { music: music!, all: soundings(music!.score, music!.performance, music!.marks.doubtful, services.dissonance) };
+    return sounding!.all;
+  }
   const suggested = (song: Melody): Plan => blank(song, services.songForm?.(sungMeasures(song)) ?? []);
   function planNow(): Plan {
     const song = melodyNow(), bytes = source!.extras[PLAN];
@@ -2330,7 +2339,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     return planned.plan;
   }
   const songMap = new SongMap({
-    song: melodyNow, plan: planNow,
+    song: melodyNow, plan: planNow, chords: chordsNow,
     keep(plan) {
       // A map without anything of the singers' own is not worth a place in the file.
       const song = melodyNow(), next = moved(plan, song), bytes = JSON.stringify(next) === JSON.stringify(suggested(song)) ? undefined : writePlan(next), { [PLAN]: _, ...others } = source!.extras;
@@ -2523,7 +2532,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
       };
     },
     quiet: stopSound,
-    making: () => ({ possible: singer?.teaches ?? false, count: singer?.making ?? null }),
+    making: () => ({ possible: singer?.teaches ?? false, missing: singer?.lacks ?? false, count: singer?.making ?? null }),
     make() { singer?.openTracks(); },
   }) : null;
 
@@ -2838,7 +2847,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   async function saveMap(): Promise<void> {
     const paper = await askPaper(root);
     if (!paper) return;
-    const sheet = { title: title.textContent || project!.name, credits: subtitle.textContent ?? "", song: melodyNow(), plan: planNow() };
+    const sheet = { title: title.textContent || project!.name, credits: subtitle.textContent ?? "", song: melodyNow(), plan: planNow(), chords: songMap.showsChords ? chordsNow()! : undefined };
     await put(`${nameInKey()} song map.pdf`, await mapPdf(sheet, paper), "application/pdf");
   }
   /** What the person says about changes they made on purpose, kept with the song as they typed it. */

@@ -647,6 +647,12 @@ a.plain { text-decoration: none; }
 .map-plot text { font: 15px "Barbershop Sans", sans-serif; }
 .map-plot .bar { stroke: #1c212614; }
 .map-plot .edge { stroke: #1c212640; stroke-dasharray: 3 4; }
+.map-axis { display: flex; gap: 8px; }
+.map-axis .chords { display: none; color: var(--chords); }
+.with-chords .map-axis .chords { display: inline; }
+.map-plot .chords { fill: none; stroke: var(--chords); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; pointer-events: none; }
+.map-plot .chords.doubtful { stroke-dasharray: 1 6; }
+.map { --chords: #1f6f5c; }
 .map-plot .story { fill: none; stroke: var(--red); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 .map-plot .invite { fill: var(--muted); text-anchor: middle; font-size: 20px; pointer-events: none; }
 .map-plot .leader { stroke-width: 1.5; pointer-events: none; }
@@ -757,3 +763,4 @@ a.plain { text-decoration: none; }
 .map-handle:hover::after, .map-handle:focus-visible::after, .map-handle.held::after { border-color: var(--blue); background: linear-gradient(#fff, #fff) center / 12px 2px no-repeat var(--blue); }
 .map-handle:focus-visible { outline: 2px solid var(--blue); outline-offset: 0; border-radius: 6px; }
 @media (pointer: coarse) { .map-handle { width: 44px; height: 22px; margin-top: -11px; } .map-handle::after { inset: 5px 6px; } }
+#why-synthesizer { margin-top: 18px; } #why-synthesizer p { margin: 4px 0 10px; } #why-synthesizer a { color: var(--blue); }

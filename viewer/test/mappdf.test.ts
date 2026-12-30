@@ -45,3 +45,11 @@ test("a map without anything on it can be printed, to draw on", () => {
   const { song } = sheet(3), page = layoutMap({ title: "A song", credits: "", song, plan: blank(song, [{ from: 0, letter: "A", name: "" }]) }, PAPERS.letter, measure);
   assert.ok(!page.shapes.some((s) => s.kind === "curve"));
 });
+test("the line of the chords is on the page when it is given, and the legend leaves room for the rest", () => {
+  const map = sheet(4), chords = Array.from({ length: 64 }, (_, i) => ({ at: i * 2, length: 2, value: (i % 5) / 5, doubtful: i % 9 === 8 }));
+  assert.doesNotMatch(words(layoutMap(map, PAPERS.letter, measure).shapes), /Consonant/);
+  const { shapes } = layoutMap({ ...map, chords }, PAPERS.letter, measure), foot = shapes.filter((s) => s.kind === "text").filter((s) => s.y > PAPERS.letter.height - 40).sort((a, b) => a.x - b.x);
+  assert.match(words(shapes), /Consonant.*Bowling/);
+  assert.ok(shapes.some((s) => s.kind === "line" && s.color === "#1f6f5c" && s.dash));
+  foot.slice(1).forEach((s, i) => assert.ok(s.x >= foot[i].x + measure(foot[i].words, foot[i].style, foot[i].size) - 0.01, foot.map((f) => f.words).join(" | ")));
+});

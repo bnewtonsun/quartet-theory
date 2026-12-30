@@ -52,7 +52,7 @@ Each file names its score by hash.
 | `sing.ts` | The optional steps for Synthesizer V, shown when the host passes in `singSongs`, its service has found Synthesizer V and the person has not switched them off |
 | `first.ts`, `pipe.ts` | The "First pitch" tab and its pitch pipe, shown when the host passes in `firstPitch` |
 | `notes.ts` | The "Notes" tab: range and landmarks of each part, shown when the host passes in `partNotes`, and the notes people write, kept in `viewer/notes.json` |
-| `plan.ts`, `map.ts` | The song map: `plan.ts` holds the line, the sections and the notes, kept in `viewer/plan.json`, `map.ts` draws them, and `mappdf.ts` puts the whole map on one page. `songForm`, passed in by the host, suggests the sections |
+| `plan.ts`, `map.ts` | The song map: `plan.ts` holds the line, the sections and the notes, kept in `viewer/plan.json`, `map.ts` draws them, `tension.ts` works out the line for how dissonant the chords are, with ratings passed in by the host, and `mappdf.ts` puts the whole map on one page. `songForm`, passed in by the host, suggests the sections |
 | `wheel.ts` | The emotion wheel, which finds a word for a note of the song map |
 | `moment.ts` | What is sung at one moment: the words, and the place on the original page. It lights up during playback |
 | `learning.ts`, `deck.ts` | The "Learning tracks" tab with its player and mixer, shown when the host passes in `learningTracks` and its service answers |

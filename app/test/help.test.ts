@@ -47,8 +47,13 @@ test("Help is there before and after a song is opened, and About says which copy
   await shot("menu");
   await page.click("#menu >> text=About");
   assert.match(await page.locator("dialog").innerText(), /Build: 9\.9 \(2026-12-24, 1a2b3c4d\)[^]*Synthesizer V[^]*everything else works without it[^]*On this PC: The app has not found/);
-  const source = "https://github.com/bnewtonsun/quartet-theory";
-  assert.deepEqual(await page.locator("dialog a[target=_blank]").evaluateAll((all) => all.map((a) => a.getAttribute("href"))), [`${source}/issues`, "https://store.dreamtonics.com/product/synthesizer-v-studio-2-pro/", source]);
+  const source = "https://github.com/bnewtonsun/quartet-theory", form = await page.locator("dialog >> text=Report a problem").getAttribute("href");
+  assert.match(form!, /^https:\/\/(forms\.gle|docs\.google\.com\/forms)\/./);
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.click("dialog >> text=Copy the address");
+  await page.waitForSelector("dialog >> text=Copied.");
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "QuartetTheoryApp@gmail.com");
+  assert.deepEqual(await page.locator("dialog a[target=_blank]").evaluateAll((all) => all.map((a) => a.getAttribute("href"))), [form, `${source}/issues`, "https://store.dreamtonics.com/product/synthesizer-v-studio-2-pro/", source]);
   const words = await page.locator("dialog").innerText();
   for (const part of ["Ben Newton", "On your PC", "In a data center of Anthropic", "Christian Liebhardt", "Python Software Foundation", "JUCE", "Respect copyright", "Leave the art to people"]) assert.ok(words.includes(part), part);
   assert.doesNotMatch(words, /\[|\*\*/, "nothing is left to fill in");

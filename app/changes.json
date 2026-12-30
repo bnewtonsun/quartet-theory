@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.29",
+    "date": null,
+    "title": "Easier feedback, and a line for the chords on the song map",
+    "changes": [
+      "About: “Report a problem or suggest something” opens a short form in your browser, so you no longer need a GitHub account. You can also say there how you like the app. For questions, there is now an email address of the developer.",
+      "Tracks and the user guide: a short text explains what Synthesizer V adds, for people who don't have it. With it, the app can sing the song and make learning tracks. Everything else works without it.",
+      "Song map: the new button “Dissonance” adds a green line that shows how the chords move between consonant and dissonant, beside the line you draw. It goes by a published study in which listeners rated every chord. The line is off until you turn it on, and the PDF has it while it is on."
+    ]
+  },
+  {
     "version": "0.28",
     "date": "2026-12-30",
     "title": "Tabs at the bottom, choosing the parts you see, and fewer needless questions about the words",

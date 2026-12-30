@@ -168,6 +168,8 @@ export class Singer {
   // ---- The learning tracks
 
   /** Whether the open song can have learning tracks here: it has singing in it, or can get some. */
+  /** The synthesizer is not on this computer, and the person doesn't have its features shown anyway. */
+  get lacks(): boolean { return !!this.about?.synthesizer.problem && !this.shown; }
   get teaches(): boolean { return this.about !== null && (this.shown || this.host.hasSinging()); }
 
   /** How many tracks are finished while they are being made, and otherwise null. */

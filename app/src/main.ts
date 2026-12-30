@@ -1,5 +1,5 @@
 /** The one place where the subsystems meet. They do not know about each other. */
-import { analyze, checkVoicing, CHORD_TYPES, firstPitch, isChordName, partNotes, rangesOf, songForm } from "@barbershop-chords/analyzer";
+import { analyze, checkVoicing, CHORD_TYPES, dissonance, firstPitch, isChordName, partNotes, rangesOf, songForm } from "@barbershop-chords/analyzer";
 import { mountViewer } from "@barbershop-chords/viewer";
 import versions from "../changes.json";
 import { answerClaude, connectClaude, songFiles as filesForClaude } from "./assistant.ts";
@@ -15,6 +15,7 @@ const viewer = mountViewer(document.getElementById("app")!, {
   firstPitch: (analysis, voices, key) => firstPitch(analysis as Parameters<typeof firstPitch>[0], voices, key),
   partNotes: (analysis, voices, held, doubtful) => partNotes(analysis as Parameters<typeof partNotes>[0], voices, held, doubtful),
   songForm,
+  dissonance,
   readPages,
   findSongs,
   checkPages,
