@@ -34,8 +34,17 @@ export function printedChords(chords: Chord[]): Chord[] {
  * files give the pitch and leave out the sign, so missing ones are added. Chord symbols are added as placeholders, so that
  * there is room for the names above the top staff.
  */
-export function forDrawing(xml: string, labels: Label[]): string {
+export function forDrawing(xml: string, labels: Label[], indent = "", lines: number[] = []): string {
   const doc = parseXml(xml);
+  if (lines.length) for (const part of kids(doc.documentElement, "part")) kids(part, "measure").forEach((m, i) => {
+    for (const p of kids(m, "print")) for (const sign of ["new-system", "new-page"]) p.removeAttribute(sign);
+    if (lines.includes(i)) m.insertBefore(make(doc, "print", "", { "new-system": "yes" }), m.firstChild);
+  });
+  if (indent) for (const p of kids(child(doc.documentElement, "part-list")!, "score-part")) { 
+    let name = child(p, "part-name");
+    if (!name) insertBefore(p, (name = make(doc, "part-name")), ["part-name-display", "part-abbreviation", "part-abbreviation-display", "group", "score-instrument", "player", "midi-device", "midi-instrument"]);
+    name.textContent = indent + name.textContent;
+  }
   for (const part of kids(doc.documentElement, "part")) for (const m of kids(part, "measure")) respellMeasure(doc, m, new Set());
   for (const part of kids(doc.documentElement, "part")) { liftWords(part); bracketTuplets(doc, part); }
   // A pickup, or the second half of a split measure, has no number of its own.
@@ -147,17 +156,54 @@ function liftWords(part: Element): void {
   });
 }
 
-export interface DrawOptions { width: number; scale: number; labels: Label[]; spacing?: number }
+export interface DrawOptions { width: number; scale: number; labels: Label[]; spacing?: number; /** Keeps room for the logo in front of the first measure, see `placeLogo`. */ logo?: boolean; /** The measures that begin a line, counted from 0, see `crowded`. After the last of them, Verovio chooses. */ lines?: number[] }
 
 /** Returns one SVG as tall as the music needs. */
-export async function draw(xml: string, { width, scale, labels, spacing = 0.46 }: DrawOptions): Promise<string> {
+export async function draw(xml: string, { width, scale, labels, spacing = 0.46, logo, lines = [] }: DrawOptions): Promise<string> {
   const tk = await engine();
   tk.setOptions({
-    pageWidth: Math.max(600, Math.round((width * 100) / scale)), pageHeight: 60000, scale, adjustPageHeight: true, svgViewBox: true, breaks: "auto", header: "none", footer: "none",
+    pageWidth: Math.max(600, Math.round((width * 100) / scale)), pageHeight: 60000, scale, adjustPageHeight: true, svgViewBox: true, breaks: lines.length ? "smart" : "auto", breaksSmartSb: 0, header: "none", footer: "none",
     pageMarginLeft: 20, pageMarginRight: 20, pageMarginTop: 20, pageMarginBottom: 20, spacingLinear: spacing, spacingNonLinear: 0.6, spacingSystem: 10, topMarginHarm: 2, lyricSize: 4.8, mnumInterval: 1, xmlIdSeed: 1,
   });
-  if (!tk.loadData(forDrawing(xml, labels))) throw new Error("The score could not be drawn.");
+  if (!tk.loadData(forDrawing(xml, labels, logo ? LOGO_ROOM : "", lines))) throw new Error("The score could not be drawn.");
   return tk.renderToSVG(1);
+}
+
+/** Verovio has no option for the room before the first measure, but it makes room for the names of the parts. Seven wide spaces and a half one fit the logo. */
+const LOGO_ROOM = "\u2003".repeat(7) + "\u2002";
+const LOGO = { left: 330, size: 2700 };
+
+/**
+ * Where the lines should begin so that no words run into each other, up to the first line where they do, or null if all is well.
+ * Verovio squeezes a line rather than break it earlier, above all the first one, where it doesn't count the names of the parts.
+ */
+export function crowded(root: Element): number[] | null {
+  let first = 0;
+  const begin: number[] = [];
+  for (const system of root.querySelectorAll("g.system")) {
+    if (first) begin.push(first);
+    const measures = system.querySelectorAll("g.measure").length, rows = new Map<string, DOMRect[]>();
+    for (const word of system.querySelectorAll("g.syl > text:not([text-anchor])")) {
+      const box = word.getBoundingClientRect(), row = word.getAttribute("y")!;
+      if (box.width) rows.set(row, [...rows.get(row) ?? [], box]);
+    }
+    // Closer than a plain space between two words.
+    const tight = [...rows.values()].some((boxes) => boxes.sort((x, y) => x.left - y.left).some((box, i) => i > 0 && box.left - boxes[i - 1].right < box.height * 0.24));
+    if (tight && measures > 1) return [...begin, first + measures - 1];
+    first += measures;
+  }
+  return null;
+}
+
+/** Puts the logo in the room before the first measure, halfway between the top line of the upper staff and the bottom line of the lower one. */
+export function placeLogo(root: Element, url: string): void {
+  const system = root.querySelector("g.system"), staves = [...system?.querySelector("g.measure")?.querySelectorAll(":scope > g.staff") ?? []];
+  const height = (path: Element | undefined): number => Number(/^M\s*[-\d.]+[ ,]+([-\d.]+)/.exec(path?.getAttribute("d") ?? "")?.[1]);
+  const lines = staves.flatMap((s) => [...s.querySelectorAll(":scope > path")]).map(height).filter(Number.isFinite);
+  if (!system || staves.length < 2 || !lines.length) return;
+  const image = document.createElementNS(SVG, "image"), middle = (Math.min(...lines) + Math.max(...lines)) / 2;
+  for (const [k, v] of Object.entries({ class: "logo", href: url, x: LOGO.left, y: middle - LOGO.size / 2, width: LOGO.size, height: LOGO.size, "aria-hidden": "true" })) image.setAttribute(k, String(v));
+  system.before(image);
 }
 
 const SVG = "http://www.w3.org/2000/svg";

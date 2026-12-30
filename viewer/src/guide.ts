@@ -265,7 +265,7 @@ export const GUIDE: Topic[] = [
     { title: "Export for other programs", body: [
       "**Export**, in the same menu, always makes a new file and leaves the song file alone:",
       ["**Original pages with chords (PDF)**: the pages as they were, with chord names and numbers added. Nothing that is printed is covered or removed.",
-        "**Clean new copy (PDF)**: the music drawn again, with its title, credits and copyright notice.",
+        "**Clean new copy (PDF)**: the music drawn again, with everything that is printed around it: title, credits, copyright, and notes from any page. At the end it says what Quartet Theory added and what was changed, and half a page is ruled for your own notes.",
         "**MusicXML**: for notation programs such as MuseScore.",
         "**MIDI**: one track for each part, with the words."]] },
     { title: "Before you share", body: [

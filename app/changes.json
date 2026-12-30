@@ -1,12 +1,13 @@
 [
   {
     "version": "0.28",
-    "date": null,
+    "date": "2026-12-30",
     "title": "Tabs at the bottom, choosing the parts you see, and fewer needless questions about the words",
     "changes": [
       "The buttons at the bottom of the window are on a light shelf above the player, in three tabs: View, Hear and Control. Each tab has one row, so nothing wraps to another line anymore.",
       "The whole app has a new font, Source Sans. The PDFs use it too.",
-      "The app's logo stands at the bottom right, at the end of the player.",
+      "The app's logo stands in front of the first measure. It leaves when you zoom in, see only one staff, or have little room.",
+      "Words of neighboring notes no longer run into each other: a line that is too full gives a measure to the next one.",
       "The settings of the loop open above the shelf, over the music, and nothing else moves.",
       "View: choose which parts you see. A staff disappears when neither of its parts is shown, so more music fits on the screen. What you see and what you hear are separate.",
       "Two new buttons beside Play go back or on by one note, and so do the left and right arrow keys. With only your part turned on under Hear, you step through your own notes.",
@@ -20,7 +21,11 @@
       "Tracks: the app remembers for each song which folder you chose, also after you close it. If you transpose the song, it remembers one for each key. After you make new tracks, it shows those.",
       "Tracks from your chorus's website: songs are listed by their titles instead of numbers, and the app finds the tracks of the open song by itself.",
       "Tracks from your chorus's website: when no title is exactly the same, close ones are at the top of the list, under a heading of their own. Below them are all songs from A to Z, and typing a part of a title makes the list shorter.",
-      "Notes tab: the picture of a part's range now names its lowest and highest note, and has a small tick for each half step and a long one for each octave."
+      "Notes tab: the picture of a part's range now names its lowest and highest note, and has a small tick for each half step and a long one for each octave.",
+      "Clean new copy: the title, credits, copyright, date, place and all notes of the original are there as printed, wherever they stand on its pages. On a scan they are shown as pictures of the original, so nothing is misspelled. This also works for songs you saved earlier.",
+      "Clean new copy: a section called “Quartet Theory additions” says what the app added, and lists the notes and words that were changed.",
+      "Clean new copy: half a page of lines for your own notes at the end, the logo in front of the first measure, the title and page number on every page, and no more bold words on the first page.",
+      "Reading PDFs: notes and signs of older music programs no longer turn up as sung words such as “bœ” or “j”, and the title and arranger are found in many more PDFs. Open such a PDF again to get the better words."
     ]
   },
   {

@@ -198,7 +198,6 @@ a.plain { text-decoration: none; }
 .transport { position: relative; z-index: 2; grid-template-columns: minmax(0, 1fr); color: #fff; }
 .bar-top { display: flex; align-items: center; gap: 24px; padding: 10px 20px; background: var(--leather); }
 .shelf { display: flex; align-items: center; gap: 18px; min-width: 0; padding: 7px 20px; border-top: 1px solid var(--line); background: var(--porcelain); color: var(--ink); }
-.logo { flex: none; margin-block: -2px; }
 .keys, .where, .parts, .zoom { display: flex; align-items: center; gap: 8px; }
 .where { flex: 1 1 200px; min-width: 0; }
 .where input { flex: 1; min-width: 60px; }
@@ -349,7 +348,7 @@ a.plain { text-decoration: none; }
 
 @media (max-width: 560px) {
   .bar-top { gap: 8px; }
-  .where .clock, .transport .step, .logo { display: none; }
+  .where .clock, .transport .step { display: none; }
   .shelf .bar-tabs button { padding: 2px 9px; }
 }
 

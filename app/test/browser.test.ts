@@ -119,6 +119,43 @@ test("hidden parts leave the music, an empty staff goes with them, and the sound
   await page.close();
 });
 
+test("the logo stands before the first measure, halfway down the staves, and leaves when the music needs the room", async () => {
+  const page = await opened(example), size = page.viewportSize()!, there = (n: number) => page.waitForFunction((want) => document.querySelectorAll(".sheet .logo").length === want && document.querySelector(".sheet .degree"), n);
+  await page.setViewportSize({ width: 1280, height: 760 });
+  await there(1);
+  const [off, room] = await page.evaluate(() => {
+    const logo = document.querySelector(".sheet .logo")!.getBoundingClientRect(), lines = [...document.querySelectorAll(".sheet g.system g.measure")][0].querySelectorAll(":scope > g.staff > path");
+    const [first, last] = [lines[0], lines[lines.length - 1]].map((l) => l.getBoundingClientRect()), clear = [...document.querySelectorAll(".sheet g.label tspan tspan")].map((t) => { const words = document.createRange(), node = t.firstChild as Text; words.setStart(node, node.data.search(/\S/)); words.setEnd(node, node.length); return words.getBoundingClientRect().left - logo.right; });
+    return [(logo.top + logo.bottom) / 2 - (first.top + last.bottom) / 2, Math.min(...clear)];
+  });
+  assert.ok(Math.abs(off) < 2 && room > 5 && room < 40, `${off} off the middle, ${room} to the names`);
+  await page.click("[aria-label='Larger music']");
+  await there(0);
+  await page.click("[aria-label='Smaller music']");
+  await there(1);
+  await page.locator("#bar-view-row >> text=Bass").dblclick();
+  await there(0);
+  await page.setViewportSize(size);
+  await page.close();
+});
+
+test("a line that is too full gives a measure to the next one, so that no words run into each other", async () => {
+  const files = unzipSync(readFileSync(example)), long = strFromU8(files["score.musicxml"]).replace(/<syllabic>\w+<\/syllabic><text>[^<]*/g, "<syllabic>single</syllabic><text>strengthen");
+  const page = await opened(example);
+  await page.setViewportSize({ width: 1280, height: 760 });
+  await page.evaluate(() => { const w = window as unknown as { drawn: number }; w.drawn = 0; new MutationObserver(() => w.drawn++).observe(document.querySelector(".sheet")!, { childList: true }); });
+  await page.setInputFiles("input[type=file]", { name: "long.musicxml", mimeType: "application/xml", buffer: Buffer.from(long) });
+  await page.waitForFunction(() => document.querySelector(".sheet g.syl")?.textContent?.includes("strengthen") && document.querySelector(".sheet .degree"));
+  const gaps = await page.evaluate(() => [...document.querySelectorAll(".sheet g.system")].filter((s) => s.querySelectorAll("g.measure").length > 1).map((s) => {
+    const boxes = [...s.querySelectorAll("g.syl > text")].map((t) => t.getBoundingClientRect()).sort((x, y) => x.left - y.left);
+    return Math.min(...boxes.slice(1).map((b, i) => b.left - boxes[i].right));
+  }));
+  assert.ok(gaps.every((g) => g > 3), gaps.join());
+  assert.ok(await page.evaluate(() => (window as unknown as { drawn: number }).drawn) > 1, "the first try was too full");
+  assert.equal(await page.locator(".sheet g.measure").count(), 16);
+  await page.close();
+});
+
 test("a question about a hidden part brings that part back", async () => {
   const page = await opened(`${sample}score.musicxml`, `${sample}reading.json`);
   await page.locator("#bar-view-row >> text=Tenor").dblclick();

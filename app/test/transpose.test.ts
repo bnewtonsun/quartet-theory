@@ -102,6 +102,7 @@ test("the buttons move the song, what is saved follows, and the original page ke
   assert.deepEqual([pages.name, clean.name], ["aura-lee with chords (original key).pdf", "aura-lee in C major clean copy.pdf"]);
   if (canRead) {
     assert.match(text(clean.path), /Transposed from B♭ major to C major/);
+    assert.match(text(clean.path), /Aura Lee[^]*Quartet Theory additions[^]*Transposed from B♭ major[^]*Notes/);
     assert.match(text(pages.path), /B♭/);
     assert.doesNotMatch(text(clean.path), /B♭7?\s+(E♭|F7)/);
   }

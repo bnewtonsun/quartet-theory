@@ -25,7 +25,7 @@ Save writes to the song file that is open, and Save as to a new one, when the ho
 | --- | --- |
 | Project | `score.musicxml` as the reader wrote it, `reading.json`, `corrections.json`, `original.pdf` (or `.png`, `.jpg`), and the corrected score with its analysis in `corrected/`. Entries from other programs are kept |
 | Original pages with chords | The original PDF with names and numbers written on it. Nothing printed is moved, covered or removed |
-| Clean new copy | The music drawn again, with the title, credits, copyright and notes, in the key that the song is transposed to |
+| Clean new copy | The music drawn again, in the key that the song is transposed to, with everything printed around it on any page. Text of a scan is shown as a picture, because it can be misread. Then a list of what the app added and changed, and half a page of lines for notes by hand |
 | MusicXML and MIDI | The corrected score, transposed in the same way. MIDI has one track for each part, with the words |
 
 `corrections.json` and `reading.json` describe the original score, and `corrected/analysis.json` describes the corrected one.
@@ -41,6 +41,7 @@ Each file names its score by hash.
 | `edits.ts`, `relay.ts` | Apply corrections. `relay.ts` lays a measure out again when a note is added or changes singer |
 | `transpose.ts` | Moves the song to the key that a person chose, and corrections back to the key of the page. `ui.ts` holds the song in both keys, and everything on the screen uses the chosen one |
 | `review.ts` | Lists what is worth checking, and records decisions |
+| `printed.ts` | Sorts the text around the music for the clean copy, and puts credits right that a reader before 0.9 mixed up |
 | `parts.ts` | Leaves hidden parts, and staves without a visible part, out of the drawn music. The song keeps them |
 | `shared.ts` | Whose words a singer without words of their own sings in a measure |
 | `spelling.ts` | The spell check of the sung words, for the Check tab. The host passes in the words as `wordList` |

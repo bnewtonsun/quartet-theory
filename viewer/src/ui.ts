@@ -9,17 +9,18 @@ import { onMac } from "./computer.ts";
 import { type Analysis, type Box, type Chord, type Edit, type PageText, type Progression, type Reading, sha256, type VoiceName } from "./contract.ts";
 import logoUrl from "../assets/logo.svg?url";
 import { barIcon, h, icon } from "./dom.ts";
-import { applyEdits, decisions, openProposals, type Proposal } from "./edits.ts";
+import { isApplied, applyEdits, decisions, openProposals, type Proposal } from "./edits.ts";
 import { type FirstKey, type FirstPitch, FirstPitchTab } from "./first.ts";
 import { type ConnectClaude, helpWindows, type Version, versionLine } from "./help.ts";
 import { type LearningTracks, LearningTab } from "./learning.ts";
 import { GAP } from "./relay.ts";
 import { type BookSearch, type BookSong, type Choice, chooseSong, searchWords, takePages } from "./book.ts";
 import { type Balanced, balance, hasLevels, levelName, levelsOf, shade, shaped, strength } from "./balance.ts";
-import { annotate, draw, type Label, type Marks, printedChords } from "./engrave.ts";
+import { annotate, crowded, draw, placeLogo, type Label, type Marks, printedChords } from "./engrave.ts";
 import { decideMelody, endOfWords, melodyNotes, type Passage, passageAt, passagesOf } from "./melody.ts";
 import { writeMidi } from "./midi.ts";
 import { type SungSection, SongMap } from "./map.ts";
+import { isMixedUp, linesOf, type Piece, sortOut, sortPrinted, spansOf } from "./printed.ts";
 import { blank, type Melody, melodyOf, moved, PLAN, type Plan, readPlan, type SungMeasure, sungMeasures, writePlan } from "./plan.ts";
 import { NOTES, NotesTab, type PartNotes, readNotes, type Spot, writeNotes } from "./notes.ts";
 import { around, Pages } from "./pages.ts";
@@ -424,6 +425,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
       root.classList.add("loaded");
       tell(next.notes.join(" "));
       if (next.original) try { pages = await Pages.open(next.original, services.pdfAssets); } catch (e) { console.error(e); tell("The original pages could not be shown, but the music opened."); }
+      await mendCredits();
       mapSong(false);
       paint();
       songMap.opened();
@@ -686,9 +688,16 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     const wanted = !under && (toBring || inView(highlighted())), top = under ? seen.sort((a, b) => away(a) - away(b))[0] : seen[0], from = top && top.getBoundingClientRect().top - sheet.getBoundingClientRect().top;
     const mine = ++drawTurn, width = Math.max(340, sheet.clientWidth - 24), { xml, lent } = partsInView();
     const place = async (size: number): Promise<boolean> => {
-      const svg = await draw(xml, { width, scale: 42 * size, labels: music!.marks.labels });
-      if (mine !== drawTurn) return false;
-      sheet.innerHTML = svg;
+      // The logo leaves when the music needs the room: in larger sizes, in a narrow view, and beside a single staff.
+      const logo = !near && size < 1.01 && width >= 640 && new Set(music!.score.voices.filter((v) => !unseen.has(v.id)).map((v) => v.part)).size > 1;
+      // A line that is too full gives its last measure to the next one, which can then be too full itself.
+      for (let lines: number[] | null = [], left = 12; lines; left--) {
+        const svg = await draw(xml, { width, scale: 42 * size, labels: music!.marks.labels, logo, lines });
+        if (mine !== drawTurn) return false;
+        sheet.innerHTML = svg;
+        lines = near || !left ? null : crowded(sheet);
+      }
+      if (logo) placeLogo(sheet, logoUrl);
       shownZoom = size;
       return true;
     };
@@ -1286,7 +1295,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   let firstRow: string | null = null;
   try { firstRow = localStorage.getItem("barbershop.barRow"); } catch { /* The first one. */ }
   openRow(ROWS.find(([id]) => id === firstRow)?.[0] ?? "view");
-  transport.append(shelf, h("div", { class: "bar-top" }, h("div", { class: "keys" }, rewind, before, playButton, next), progress, h("img", { class: "logo", src: logoUrl, alt: "", title: "Quartet Theory", width: 40, height: 44 })));
+  transport.append(shelf, h("div", { class: "bar-top" }, h("div", { class: "keys" }, rewind, before, playButton, next), progress));
   const sizes = new ResizeObserver(placeLoop);
   for (const el of [transport, transposing, marksField]) sizes.observe(el);
   rows.control.addEventListener("scroll", placeLoop);
@@ -1347,6 +1356,18 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     drawPanel();
     if (mapping) songMap.draw();
     void drawPages();
+  }
+
+  /** Older readers gave the credits of many PDFs with their lines mixed up. The PDF is in the song file, so they can be put right without reading it again. */
+  async function mendCredits(): Promise<void> {
+    const reading = source?.reading, sheets = pages;
+    if (!reading || !sheets || !isMixedUp(reading) || !reading.text.some((t) => t.page)) return;
+    try {
+      const found = new Map<number, Piece[]>();
+      for (const n of new Set(reading.text.map((t) => t.page ?? 0))) if (n > 0 && n <= sheets.count) found.set(n, linesOf(await sheets.pieces(n), await sheets.shape(n)));
+      reading.text = [...sortOut(reading.text, found, spansOf(reading)), ...reading.text.filter((t) => !t.page)];
+      if (project?.reading && project.reading !== reading) project.reading.text = reading.text;
+    } catch (e) { console.error(e); }
   }
 
   /** The words around the music: from the reader, or from the score itself when it was not read from a page. */
@@ -2812,8 +2833,17 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     await put(`${project!.name} with chords${shift ? " (original key)" : ""}.pdf`, await annotateOriginal(project!.original!, project!.reading as Reading, analysis.chords, labels, degrees, levels, drawn().melody, async (n) => { const c = await pages?.page(n, 1700); return c ? c.getContext("2d")!.getImageData(0, 0, c.width, c.height) : null; }), "application/pdf");
   }
   async function saveClean(): Promise<void> {
-    const { cleanCopy } = await import("./pdf.ts");
-    await put(`${nameInKey()} clean copy.pdf`, await cleanCopy(music!.xml, title.textContent ?? "", credits(), drawn(), Math.min(1, ...Object.values(project!.reading?.notes ?? {}).filter((n) => n.page === 1 && n.box).map((n) => n.box![1])), shift ? `Transposed from ${keyIn(0)} to ${keyIn()}` : ""), "application/pdf");
+    const { cleanCopy } = await import("./pdf.ts"), name = title.textContent ?? "", { reading, edits, xml } = project!, sheets = pages;
+    const words = [...new DOMParser().parseFromString(xml, "text/xml").querySelectorAll("lyric > text")].map((t) => t.textContent ?? "");
+    const signs = [...new DOMParser().parseFromString(music!.xml, "text/xml").querySelectorAll("direction-type > words")].map((t) => t.textContent ?? "");
+    const real = edits.filter((e) => isApplied(e) && ["set", "insert", "delete"].includes(e.op) && (e.op === "delete" || (e.before ?? "") !== (e.after ?? "")));
+    // Several changes in one measure stand together.
+    const told = Map.groupBy(wordsFor(music!.score, project!.voices, real), (w) => /^measure [^,:]+/i.exec(w)?.[0] ?? "");
+    const changes = [...versionOf(project!)?.changes.map((c) => [c.reason, c.steps.join("; ")].filter(Boolean).join(" ")) ?? [],
+      ...[...told].flatMap(([where, all]) => (where ? [`${where[0].toUpperCase()}${where.slice(1)}: ${all.map((w) => w.slice(where.length).replace(/^[,:]\s*/, "")).join("; ")}`] : all))].map((w) => pretty2(w).replace(/[^.]$/, "$&."));
+    const logo = `data:image/svg+xml;base64,${btoa(await (await fetch(logoUrl)).text())}`;
+    await put(`${nameInKey()} clean copy.pdf`, await cleanCopy({ xml: music!.xml, title: name, printed: sortPrinted(credits(), name, spansOf(reading), new Set(words), signs), marks: drawn(), moved: shift ? `Transposed from ${keyIn(0)} to ${keyIn()}` : "", changes, logo,
+      original: sheets && reading ? { picture: (n) => sheets.page(n, 2550), shape: (n) => sheets.shape(n), scanned: reading.source.kind !== "engraved-pdf" } : undefined }), "application/pdf");
   }
 
   // ---- The start screen

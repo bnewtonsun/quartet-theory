@@ -12,7 +12,7 @@ from score import Score, finish, write
 
 WIDTH = 1700  # pixels; about 200 dots per inch on letter paper
 BLUR = 1.6  # pixels
-NAME, VERSION = "barbershop reader (homr 1.0.0)", "0.8"
+NAME, VERSION = "barbershop reader (homr 1.0.0)", "0.9"
 
 
 class CannotRead(Exception):
@@ -124,10 +124,11 @@ def read(path, progress=lambda page, count: None):
                 slurs.join(curves, img, found, mine, staves, open_curves)
                 lines += handover.on_page(img, mine, staves)
                 spoken = lyrics.marks(found, staves, mine, i)
+                if own: spoken += [w for w in lyrics.signatures(found) if w not in spoken]
                 found = lyrics.attach([w for w in found if w not in spoken], staves, mine, i, state, img, None if own else words.from_image) + spoken
                 bars += mine
             else: issues.append(("unreadable", [], f"No music was found on page {i}. That is right for a cover or a page of text.", None))
-            texts += lyrics.page_text(found, staves, i, size)
+            texts += lyrics.page_text(found, staves, i, size, own)
             if i < count: progress(i + 1, count)
     if not bars: raise CannotRead("no-music", "No music was found in this file.")
     bars = scan.join_split(bars)

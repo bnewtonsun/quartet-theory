@@ -102,7 +102,12 @@ jobs:
           "Open folders: $folders"
           if (-not ($folders -like "*Learning%20tracks/Aura%20Lee")) { throw "The folder did not open." }
           $again = Start-App "new" ""
-          if (-not $again.WaitForExit(60000)) { throw "Starting the same version twice did not end." }
+          if (-not $again.WaitForExit(60000)) {
+            Get-Content C:/new.txt, C:/new-errors.txt
+            Get-Process | Where-Object MainWindowTitle | Select-Object Id, ProcessName, MainWindowTitle | Format-Table | Out-String
+            Get-CimInstance Win32_Process -Filter "Name = 'python.exe' or Name = 'powershell.exe'" | Select-Object ProcessId, ParentProcessId, CommandLine | Format-List | Out-String
+            throw "Starting the same version twice did not end."
+          }
           Get-Content C:/new.txt
           Invoke-RestMethod http://localhost:8765/api/app/stop -Method Post
           if (-not $new.WaitForExit(20000)) { throw "The app did not stop when asked." }
