@@ -29,7 +29,7 @@ export const CREDITS: Part = { title: "Built on the work of others", body: [
   "This app would not exist without the people who made these and shared them:",
   ["**Reading music**: homr by Christian Liebhardt and contributors. RapidOCR, with the PP-OCR models by Baidu. ONNX Runtime by Microsoft, OpenCV, PDFium with pypdfium2, Pillow, NumPy, SciPy and Shapely. English words from SCOWL, collected by Kevin Atkinson.",
     "**Running on your PC**: Python, by the Python Software Foundation and its contributors. WebView2 by Microsoft.",
-    "**Drawing music and pages**: Verovio, PDF.js by Mozilla, pdf-lib, jsPDF, svg2pdf.js and fflate. The label font is made from Andika by SIL.",
+    "**Drawing music and pages**: Verovio, PDF.js by Mozilla, pdf-lib, jsPDF, svg2pdf.js and fflate. The font is made from Source Sans by Adobe, with the flat and sharp signs of Andika by SIL.",
     "**Singing**: the connection to Synthesizer V uses JUCE by Raw Material Software and the VST3 SDK by Steinberg. Pronunciations come from the CMU Pronouncing Dictionary by Carnegie Mellon University. FFmpeg makes the sound files.",
     "**Sounds**: the voices, piano and organ are from FluidR3 GM by Frank Wen, prepared by Benjamin Gleitzman. The speaking voice is Kokoro by hexgrad.",
     "**Music theory**: the rules for chords and balance follow published guides of the Barbershop Harmony Society and of barbershop arrangers and coaches.",

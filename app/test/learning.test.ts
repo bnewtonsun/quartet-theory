@@ -230,6 +230,28 @@ test("tracks in another key than the music are named, and those of the same key 
   assert.equal(await page.locator("#track-key").count(), 0);
 });
 
+test("the chosen folder is remembered for each key of a song", async () => {
+  const shown = (): Promise<string | null | undefined> => page.evaluate(() => document.querySelector<HTMLSelectElement>("#track-set")?.selectedOptions[0].textContent);
+  const usual = await shown(), kept = page.waitForResponse((r) => r.url().includes("/choose?") && r.ok());
+  await page.selectOption("#track-set", { label: (await page.locator("#track-set option").allTextContents()).find((o) => o.startsWith("Aura Lee (B major)"))! });
+  await kept;
+  const chosen = await shown();
+  assert.notEqual(chosen, usual);
+  await page.waitForSelector("#track-key");
+  await page.reload();
+  await page.setInputFiles("input[type=file]", example);
+  await page.waitForSelector("g.note .degree");
+  await page.click("#tab-tracks");
+  await page.waitForSelector("#track-set");
+  assert.equal(await shown(), chosen, "after the app was closed");
+  renameSync(join(library, "Aura Lee (B major)"), join(home, "away"));
+  await page.evaluate(() => { window.dispatchEvent(new Event("focus")); });
+  await page.waitForFunction((was) => document.querySelector<HTMLSelectElement>("#track-set")?.selectedOptions[0].textContent !== was, chosen);
+  renameSync(join(home, "away"), join(library, "Aura Lee (B major)"));
+  await page.evaluate(() => { window.dispatchEvent(new Event("focus")); });
+  await page.waitForFunction((was) => document.querySelector<HTMLSelectElement>("#track-set")?.selectedOptions[0].textContent === was, chosen);
+});
+
 test("all six tabs fit in the narrowest panel", async () => {
   await page.click("#menu-button");
   await page.click("#menu >> text=Settings");

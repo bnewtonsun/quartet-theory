@@ -157,9 +157,27 @@ test("closing the app in between loses nothing", { timeout: 180000 }, async () =
   assert.equal(await page.locator("#instrument").inputValue(), "tracks", "the tracks still play");
   await page.click("#tab-tracks");
   await page.click(".panel >> text=Make them again");  // it needs only the singing, not Synthesizer V
+  assert.match(await page.locator("#tracks-kept").innerText(), /keeps these.*“Earlier”/);
+  if (process.env.KEEP) await page.screenshot({ path: join(process.env.KEEP, "kept.png") });
+  await page.click("dialog >> text=Make them again");
+  await page.waitForSelector("dialog >> text=/Making the 17/");
+  await page.waitForSelector("dialog >> text=All 17 are ready", { timeout: 90000 });
+  await page.click("dialog >> text=Close");
+  await page.waitForFunction(() => document.querySelectorAll("#track-set option").length === 2);
+  const sets = await page.locator("#track-set option").allTextContents();
+  assert.ok(sets[0] === "Aura Lee (17)" && /^Earlier, made \d{4}-\d\d-\d\d, \d+:\d\d [AP]M \(17\)$/.test(sets[1]), String(sets));
+  await page.selectOption("#track-set", { index: 1 });
+  assert.equal(await page.locator(".grid .cell").count(), 16);
+  await page.waitForFunction(() => { const el = document.querySelector("#track-set"), list = el?.closest(".track-list"); return !!el && !!list && el.clientWidth > list.clientWidth - 4; }); // room for long titles
+  assert.equal(await page.locator("#track-key").count(), 0);
+  if (process.env.KEEP) await page.screenshot({ path: join(process.env.KEEP, "again.png") });
+  const shown = (): Promise<string | null | undefined> => page.evaluate(() => document.querySelector<HTMLSelectElement>("#track-set")?.selectedOptions[0].textContent);
+  await page.click(".panel >> text=Make them again");
   await page.click("dialog >> text=Make them again");
   await page.waitForSelector("dialog >> text=All 17 are ready", { timeout: 90000 });
-  if (process.env.KEEP) await page.screenshot({ path: join(process.env.KEEP, "again.png") });
+  await page.click("dialog >> text=Close");
+  await page.waitForFunction(() => document.querySelectorAll("#track-set option").length === 3);
+  assert.equal(await shown(), "Aura Lee (17)", "the new tracks are shown");
   await page.close();
   assert.deepEqual(problems, []);
 });
@@ -359,7 +377,7 @@ test("a transposed song is sung again, and the tracks of both keys stay side by 
   await page.waitForSelector("dialog progress");
   await page.click("dialog >> text=Close");
   await page.waitForSelector(".notice >> text=The learning tracks of this song are ready", { timeout: 90000 });
-  assert.deepEqual(["Aura Lee", "Aura Lee (B major)"].map((f) => readdirSync(join(home, "Barbershop/Learning tracks", f)).length), [17, 17]);
+  assert.deepEqual(["Aura Lee", "Aura Lee (B major)"].map((f) => readdirSync(join(home, "Barbershop/Learning tracks", f)).filter((n) => n.endsWith(".mp3")).length), [17, 17]);
   await page.waitForFunction(() => document.querySelector<HTMLSelectElement>("#track-set")?.selectedOptions[0].textContent?.startsWith("Aura Lee (B major)"));
   assert.equal(await page.locator("#track-key").count(), 0);
 

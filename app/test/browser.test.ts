@@ -130,9 +130,63 @@ test("a question about a hidden part brings that part back", async () => {
   await page.close();
 });
 
+test("the buttons beside Play and the arrow keys go from note to note", async () => {
+  const page = await opened(example), at = (): Promise<number> => page.$eval("#position", (e) => Number((e as HTMLInputElement).value));
+  const lit = async (): Promise<string[]> => page.locator(".sheet g.note.on").evaluateAll((all) => all.map((n) => n.id).sort());
+  await page.click("#note-after");
+  assert.equal(await at(), 0, "the first press takes the first note");
+  const first = await lit();
+  assert.equal(first.length, 4);
+  await page.click("#note-after");
+  const second = await at();
+  assert.ok(second > 0.3 && second < 1);
+  assert.notDeepEqual(await lit(), first);
+  // The keys work wherever a click went last, also on a tab or on the slider of the song.
+  await page.click("#bar-hear");
+  await page.keyboard.press("ArrowRight");
+  assert.ok(await at() > second + 0.3);
+  assert.equal(await page.getAttribute("#bar-hear", "aria-selected"), "true");
+  await page.focus("#position");
+  await page.keyboard.press("ArrowLeft");
+  assert.ok(Math.abs(await at() - second) < 0.02);
+  await page.click("#note-before");
+  await page.click("#note-before");
+  assert.deepEqual([await at(), await lit()], [0, first]);
+  // A list keeps its keys.
+  await page.focus("#instrument");
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await at(), 0);
+  // Playing goes on from the new place.
+  await page.click(".play");
+  await page.waitForFunction(() => Number((document.getElementById("position") as HTMLInputElement).value) > 0.2);
+  await page.click("#note-after");
+  await page.waitForFunction((x) => Number((document.getElementById("position") as HTMLInputElement).value) > x + 0.2, second);
+  assert.equal(await page.getAttribute(".play", "aria-label"), "Pause");
+  await page.close();
+});
+
+test("with one part on, the steps are the notes of that part, through repeats and within a loop", async () => {
+  const page = await opened(`${sample}score.musicxml`, `${sample}reading.json`);
+  await page.click("#bar-hear");
+  await page.locator("#bar-hear-row >> text=Lead").dblclick();
+  const at = (): Promise<number> => page.$eval("#position", (e) => Number((e as HTMLInputElement).value)), places: number[] = [];
+  for (let i = 0; i < 12; i++) { await page.click("#note-after"); places.push(await at()); }
+  const lead = (strFromU8(readFileSync(`${sample}score.musicxml`)).match(/id="n\d+L"/g) ?? []).length;
+  assert.equal(new Set(places).size, lead);
+  await page.click("#bar-control");
+  await page.click("#loop");
+  await page.selectOption("#loop-from", { index: 1 });
+  await page.selectOption("#loop-to", { index: 1 });
+  for (let i = 0; i < 4; i++) await page.click("#note-after");
+  const last = await at();
+  for (let i = 0; i < 4; i++) await page.click("#note-before");
+  assert.ok(last < places.at(-1)! && await at() > places[0], "it stays in the loop");
+  await page.close();
+});
+
 test("the buttons at the bottom stay in one row, and the bar keeps its height", async () => {
   const page = await opened(example);
-  for (const width of [1920, 1440, 1100, 900]) {
+  for (const width of [1920, 1440, 1261, 1100, 900]) {
     await page.setViewportSize({ width, height: 640 });
     const heights = new Set<number>();
     for (const row of ["view", "hear", "control"]) {
@@ -143,8 +197,15 @@ test("the buttons at the bottom stay in one row, and the bar keeps its height", 
       assert.ok(over <= 0 && tops === 1, `${row} at ${width}: ${over} too wide, ${tops} rows`);
     }
     assert.equal(heights.size, 1, `at ${width}`);
+    // The pill ends up under the tab that is open.
+    for (const row of ["hear", "view"]) {
+      await page.click(`#bar-${row}`);
+      await page.waitForFunction((id) => { const [pill, tab] = [".bar-tabs i", id].map((q) => document.querySelector(q)!.getBoundingClientRect()); return Math.abs(pill.x - tab.x) < 1 && Math.abs(pill.width - tab.width) < 1; }, `#bar-${row}`);
+    }
   }
+  await page.click("#bar-control");
   await page.focus("#bar-control");
+  await page.keyboard.press("Tab"); await page.keyboard.press("Shift+Tab");  // the keys move between tabs that were reached with the keyboard
   await page.keyboard.press("ArrowRight");
   assert.equal(await page.evaluate(() => document.activeElement!.id), "bar-view");
   assert.ok(await page.locator("#bar-view-row").isVisible());

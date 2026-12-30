@@ -13,7 +13,7 @@
 .viewer button, .viewer select, .viewer input { font: inherit; color: inherit; }
 .viewer button { cursor: pointer; }
 .viewer :focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
-.viewer .top :focus-visible, .viewer .transport :focus-visible { outline-color: #fff; }
+.viewer .top :focus-visible, .viewer .bar-top :focus-visible { outline-color: #fff; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .icon { width: 1.2em; height: 1.2em; fill: currentColor; flex: none; }
 
@@ -194,40 +194,77 @@ a.plain { text-decoration: none; }
 .sum { font-weight: 700; color: var(--amber); }
 .sum.good, .done { color: #1c6b3a; }
 
-.transport { position: relative; z-index: 2; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 10px 20px; background: var(--leather); color: #fff; }
-.bar-top { display: flex; align-items: center; gap: 24px; }
+/* A light shelf with the tabs and their buttons stands on the leather bar of the player. */
+.transport { position: relative; z-index: 2; grid-template-columns: minmax(0, 1fr); color: #fff; }
+.bar-top { display: flex; align-items: center; gap: 24px; padding: 10px 20px; background: var(--leather); }
+.shelf { display: flex; align-items: center; gap: 18px; min-width: 0; padding: 7px 20px; border-top: 1px solid var(--line); background: var(--porcelain); color: var(--ink); }
+.logo { flex: none; margin-block: -2px; }
 .keys, .where, .parts, .zoom { display: flex; align-items: center; gap: 8px; }
 .where { flex: 1 1 200px; min-width: 0; }
 .where input { flex: 1; min-width: 60px; }
 .transport input[type="range"] { accent-color: #fff; height: 28px; }
+.transport #tempo { accent-color: var(--leather); }
 .transport #tempo { width: 110px; }
 .transport output { min-width: 2.2em; }
 /* The buttons of a tab stay on one line. Where the window is too narrow for them, the line can be pushed sideways. */
-.mixer { display: flex; align-items: center; gap: 8px 24px; min-height: 46px; margin: -3px; padding: 3px; overflow: auto hidden; scrollbar-width: thin; scrollbar-color: #ffffff70 transparent; white-space: nowrap; }
+.mixer { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px 22px; min-height: 48px; margin: -4px; padding: 4px; overflow: auto hidden; scrollbar-width: thin; scrollbar-color: #a9b3ba transparent; white-space: nowrap; }
 .mixer > * { flex: none; }
-.bar-tabs { display: flex; align-self: stretch; gap: 4px; }
-.transport .bar-tabs button { padding: 4px 14px; border: 0; border-bottom: 3px solid #ffffff40; border-radius: 6px 6px 0 0; }
-.transport .bar-tabs button[aria-selected="true"] { border-bottom-color: #fff; background: var(--leather-deep); }
+/* The tabs: one pill slides under the words, and the buttons follow from the same side. */
+.bar-tabs { flex: none; position: relative; z-index: 0; display: grid; grid-template-columns: repeat(3, 1fr); padding: 4px; border-radius: 99px; background: #d5dce1; }
+.bar-tabs i { position: absolute; z-index: -1; inset: 4px auto 4px 4px; width: calc((100% - 8px) / 3); border-radius: 99px; background: var(--leather); box-shadow: 0 1px 4px #1c212655; translate: calc(var(--at) * 100%); }
+.shelf .bar-tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; padding: 2px 15px; border: 0; border-radius: 99px; background: none; color: var(--muted); font-weight: 700; transition: color .2s; }
+.shelf .bar-tabs button:hover { background: none; color: var(--leather); }
+.shelf .bar-tabs button[aria-selected="true"] { color: #fff; }
+.bar-tabs .icon { overflow: visible; }
+#original-key .icon { display: none; }
+/* Less room: the pictures stand on top of the words, and the buttons that say the same twice say it once. */
+@media (max-width: 1260px) {
+  .shelf .bar-tabs button { flex-direction: column; gap: 0; min-height: 44px; padding: 3px 13px 2px; font-size: 13px; line-height: 1.3; }
+  .bar-tabs { padding: 3px; }
+  .bar-tabs i { inset: 3px auto 3px 3px; width: calc((100% - 6px) / 3); }
+  .bar-tabs .icon { width: 19px; height: 19px; }
+  .mixer { column-gap: 16px; }
+  #original-key .icon { display: block; }
+  #original-key span { display: none; }
+}
+@media (max-width: 1060px) { .transpose > span { display: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  .moving .bar-tabs i { transition: translate .38s cubic-bezier(.3, 1.35, .5, 1); }
+  .shelf .bar-tabs button:active { scale: .95; }
+  /* The loop's own choices hang on the bar, so only its button moves. */
+  .moving .mixer > :not(.loop), .moving .loop > button { animation: slide-in .3s cubic-bezier(.2, .8, .3, 1) backwards; }
+  .moving [aria-selected="true"] .hop { animation: hop .5s ease-out; }
+  .moving [aria-selected="true"] .wave { animation: sound .5s ease-out backwards; }
+  .moving [aria-selected="true"] .wave + .wave { animation-delay: .12s; }
+  .moving [aria-selected="true"] .knob { animation: knob .5s cubic-bezier(.3, 1.5, .5, 1); --by: -6px; }
+  .moving [aria-selected="true"] .knob:nth-of-type(2) { --by: 6px; }
+}
+@keyframes slide-in { from { opacity: 0; transform: translateX(calc(var(--from) * 32px)); } }
+@keyframes hop { 35% { transform: translateY(-5px); } 70% { transform: translateY(1px); } }
+@keyframes sound { from { opacity: 0; transform: translateX(-4px); } }
+@keyframes knob { from { transform: translateX(var(--by)); } }
 .clock { font-variant-numeric: tabular-nums; }
 .transport button { display: inline-grid; place-items: center; min-width: 40px; min-height: 40px; padding: 4px 10px; border: 1px solid #ffffff70; border-radius: 6px; background: transparent; }
 .transport button:hover { background: var(--leather-deep); }
 .transport .play { min-width: 56px; background: #fff; color: var(--leather); }
 .transport .play:hover { background: #f8e4e7; }
 .parts { gap: 0; }
-.parts button { border-radius: 0; margin-left: -1px; text-decoration: line-through; color: #e5bcc3; }
+.shelf button { border-color: #a9b3ba; background: #fff; }
+.shelf button:hover { background: #f8eef0; }
+.shelf select { border-color: #a9b3ba; }
+.parts button { border-radius: 0; margin-left: -1px; text-decoration: line-through; color: var(--muted); }
 .parts button:first-child { border-radius: 6px 0 0 6px; }
 .parts button:last-child { border-radius: 0 6px 6px 0; }
 .parts button:only-child { border-radius: 6px; }
-.parts button[aria-pressed="true"] { background: #fff; color: var(--leather); text-decoration: none; }
+.parts button[aria-pressed="true"], .transport .loop [aria-pressed="true"] { position: relative; border-color: #b98a93; background: #f4e1e4; color: var(--leather); text-decoration: none; }
 .viewer .parts button[aria-pressed="true"]:disabled { opacity: 1; }
-.transport .loop [aria-pressed="true"] { background: #fff; color: var(--leather); }
-.loop-parts { position: absolute; z-index: 1; display: flex; align-items: center; gap: 8px; box-sizing: border-box; max-width: calc(100% - 16px); padding: 3px 6px 3px 14px; border-radius: 8px; background: #fff; color: var(--leather); box-shadow: 0 2px 10px #0005; }
-.loop-parts i { position: absolute; top: 100%; margin-top: -2px; background: #fff; pointer-events: none; }
+.loop-parts { position: absolute; z-index: 1; display: flex; align-items: center; gap: 8px; box-sizing: border-box; max-width: calc(100% - 16px); padding: 4px 6px 4px 14px; border-radius: 10px; background: #f4e1e4; color: var(--leather); box-shadow: 0 0 0 1px #b98a93, 0 3px 14px #1c212640; }
+.loop-parts i { position: absolute; top: 100%; margin-top: -1px; border-inline: 1px solid #b98a93; background: #f4e1e4; pointer-events: none; }
 .loop-parts select { min-width: 0; min-height: 36px; border-color: var(--muted); }
 .loop-parts[hidden] { display: none; }
-.transpose .parts button { color: #fff; text-decoration: none; font-size: 1.15rem; }
-.transpose .parts button:disabled { color: #e5bcc3; }
-.transpose output { display: grid; align-content: center; justify-items: center; min-width: 6.2em; min-height: 40px; box-sizing: border-box; padding: 0 8px; border-block: 1px solid #ffffff70; line-height: 1.15; }
+.transpose .parts button { color: var(--ink); text-decoration: none; font-size: 1.15rem; }
+.transpose .parts button:disabled { color: #a9b3ba; }
+.transpose output { display: grid; align-content: center; justify-items: center; min-width: 6.2em; min-height: 40px; box-sizing: border-box; padding: 0 8px; border-block: 1px solid #a9b3ba; background: #fff; line-height: 1.15; }
 .transpose output small { font-size: .8rem; }
 
 .viewer dialog { border: 0; border-radius: 10px; padding: 24px; max-width: 420px; box-shadow: 0 20px 60px #0006; }
@@ -312,8 +349,8 @@ a.plain { text-decoration: none; }
 
 @media (max-width: 560px) {
   .bar-top { gap: 8px; }
-  .where .clock { display: none; }
-  .transport .bar-tabs button { padding: 4px 8px; }
+  .where .clock, .transport .step, .logo { display: none; }
+  .shelf .bar-tabs button { padding: 2px 9px; }
 }
 
 @media (max-width: 700px) {
@@ -329,8 +366,9 @@ a.plain { text-decoration: none; }
   .sheet { max-height: 56dvh; padding-inline: 6px; }
   .border { display: none; }
   .panel { border-top: 1px solid var(--line); }
-  .transport { position: sticky; bottom: 0; z-index: 2; padding: 8px 12px; gap: 6px; }
-  .bar-top { gap: 14px; }
+  .transport { position: sticky; bottom: 0; z-index: 2; }
+  .bar-top { gap: 14px; padding: 8px 12px; }
+  .shelf { gap: 12px; padding: 6px 12px; }
   .mixer { column-gap: 14px; }
   .transport #tempo { width: 80px; }
   .welcome { grid-template-columns: minmax(0, 1fr); align-content: start; }
@@ -506,7 +544,9 @@ a.plain { text-decoration: none; }
 .making progress { width: 100%; height: 10px; accent-color: var(--red); }
 .track-foot { display: grid; gap: 12px; border-top: 1px solid var(--line); padding-top: 14px; }
 .track-foot details[open] { display: grid; gap: 10px; }
-.track-foot select { min-width: 0; }
+/* Titles can be long, so these take the whole width of the panel. */
+.tracks .field[for="track-set"], .tracks .field[for="track-others"] { display: grid; gap: 4px; flex: 1 1 100%; min-width: 0; }
+.tracks .field[for="track-set"] select, .tracks .field[for="track-others"] select { width: 100%; min-width: 0; max-width: none; text-overflow: ellipsis; }
 .viewer .browse .field input { max-width: none; }
 .browse > .row { margin-top: 12px; }
 #track-folders .path { flex-wrap: nowrap; }

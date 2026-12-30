@@ -7,7 +7,8 @@ import { askToCheck, type CheckPages, type CheckReport, dollars, REPORT, runChec
 import { circleSvg, nextAt } from "./circle.ts";
 import { onMac } from "./computer.ts";
 import { type Analysis, type Box, type Chord, type Edit, type PageText, type Progression, type Reading, sha256, type VoiceName } from "./contract.ts";
-import { h, icon } from "./dom.ts";
+import logoUrl from "../assets/logo.svg?url";
+import { barIcon, h, icon } from "./dom.ts";
 import { applyEdits, decisions, openProposals, type Proposal } from "./edits.ts";
 import { type FirstKey, type FirstPitch, FirstPitchTab } from "./first.ts";
 import { type ConnectClaude, helpWindows, type Version, versionLine } from "./help.ts";
@@ -276,7 +277,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   const menuButton = h("button", { class: "bar-button always", id: "menu-button", popovertarget: "menu", "aria-label": "Menu", title: "Menu" }, icon("menu"));
   const header = h("header", { class: "top" }, h("div", { class: "names" }, title, subtitle), h("div", { class: "actions" }, mapButton, pagesButton, menuButton));
 
-  const sheet = h("div", { class: "sheet", tabindex: 0, role: "group", "aria-label": "Score. Use the left and right arrow keys to move from chord to chord, and Enter to hear one." });
+  const sheet = h("div", { class: "sheet", tabindex: 0, role: "group", "aria-label": "Score. Use the left and right arrow keys to move from note to note, and Enter to hear one." });
   let pageZoom = 1;
   const leaf = h("div", { class: "leaf" }), pageView = h("div", { class: "page-view" }, leaf), pager = h("div", { class: "row" });
   const pageSize = h("button", { class: "small", title: "Fit the page to the width", "aria-label": "Fit the original page to the width", onclick: () => zoomPage(1) }, "100%");
@@ -850,24 +851,27 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
 
   sheet.addEventListener("keydown", (event) => {
     if (!music) return;
-    const chords = music.analysis.chords;
-    const at = chord ? chords.indexOf(chord) : -1;
-    if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
-      event.preventDefault();
-      const next = chords[Math.min(chords.length - 1, Math.max(0, at + (event.key === "ArrowRight" ? 1 : -1)))];
-      run = null;
-      select(next);
-      position = timeOf(next);
-      paintTransport();
-      live.textContent = `Measure ${music.score.measures[measureOf(next.measureId)].number}, ${spokenChord(next)}.`;
-      void sound(next, "chord");
-    } else if (event.key === "Enter" && chord) { event.preventDefault(); void sound(chord, mode); }
+    if (event.key === "Enter" && chord) { event.preventDefault(); void sound(chord, mode); }
   });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") { firstPitch?.stop(); stopSound(); if (!(event.target as HTMLElement).closest("dialog")) unselect(); return; }
     const el = event.target as HTMLElement;
     if (event.key === " " && music && !el.closest("button, input, textarea, select, dialog, [role=button], summary")) { event.preventDefault(); void togglePlay(); }
   });
+
+  // The left and right arrow keys go from note to note, whatever was clicked last. They keep their own meaning where one types or
+  // chooses something, and on tabs that were reached with the keyboard.
+  let byKeyboard = false;
+  document.addEventListener("pointerdown", () => { byKeyboard = false; }, true);
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Tab") byKeyboard = true;
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || !music) return;
+    const el = event.target as HTMLElement;
+    if (el !== slider && el.closest("input, textarea, select, dialog, [popover], [contenteditable], [role=separator], [role=slider]") || byKeyboard && el.closest("[role=tab]")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    step(event.key === "ArrowRight" ? 1 : -1);
+  }, true);
 
   // ---- Sound
 
@@ -973,6 +977,25 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
       }
     });
     if (mine === soundTurn) { playing = false; paintTransport(); }
+  }
+
+  /** Goes to the next or the last place where a part that is heard begins a note, in the order of singing. While it plays, it goes on from there. */
+  function step(by: 1 | -1): void {
+    const { performance, score, analysis } = music!, part = section(), heard = score.voices.filter((v) => !muted.has(v.id)).map((v) => v.id);
+    const starts = [...new Set(score.notes.filter((n) => n.pitch && !n.tieStop && (!heard.length || heard.includes(n.voice))).map((n) => n.start))].sort((a, b) => a - b);
+    const places = performance.spans.flatMap((s, i) => starts.filter((t) => t >= s.startTick && t < s.endTick).map((tick) => ({ tick, at: performance.timeIn(i, tick) }))).filter(({ at }) => !part || at > part.start - 0.01 && at < part.end - 0.01);
+    // While it plays, a note has always just begun, so going back means the one before it.
+    const to = by > 0 ? places.find(({ at }) => at > position + (chord ? 0.02 : -0.02)) : places.findLast(({ at }) => at < position - (playing ? 0.35 : 0.02));
+    if (!to) return;
+    const on = playing;
+    stopSound();
+    run = null;
+    follow(to.at);
+    if (on) { void togglePlay(); return; }
+    const now = analysis.chords[chordAt(to.tick)];
+    select(now);
+    live.textContent = `Measure ${score.measures[measureOf(now.measureId)].number}, ${spokenChord(now)}.`;
+    void sound(now, "chord");
   }
 
   /** Plays some measures as they sound in the song. */
@@ -1107,22 +1130,16 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     ...[[0, "same tempo"], [0.05, "5% faster each time"], [0.1, "10% faster each time"]].map(([by, text]) => h("option", { value: by }, String(text))));
   const loopParts = h("div", { class: "loop-parts" }, h("i"), "Measures", loopFrom, "to", loopTo, loopSpeed);
   const looping = h("div", { class: "field loop", role: "group", "aria-label": "Repeat measures" }, loopButton, loopParts);
-  /** The choices open upward from the button, on the line of the progress bar, which makes room. Nothing else moves. Where that line has no room, they lie over the music. */
+  /** The choices open upward from the button and lie over the music, so nothing else moves. */
   function placeLoop(): void {
-    progress.style.marginRight = "";
     if (!loop || looping.parentElement!.hidden) return;
-    const all = transport.getBoundingClientRect(), line = progress.getBoundingClientRect(), button = loopButton.getBoundingClientRect(), { offsetWidth: wide, offsetHeight: tall } = loopParts;
-    const begin = progress.offsetLeft, edge = begin + progress.offsetWidth, at = button.left - all.left, middle = at + button.width / 2;
-    // Right above the button if the progress bar keeps enough of the line, otherwise at the end of the line.
-    const beside = button.top >= line.bottom ? [Math.min(edge - wide, at), edge - wide].find((x) => x - 16 - begin >= 210) : undefined;
-    const left = beside ?? Math.max(8, Math.min(all.width - 8 - wide, middle - wide / 2));
-    const top = beside !== undefined ? line.top + line.height / 2 - tall / 2 - all.top : -tall - 6, bottom = top + tall, up = button.top - all.top;
-    if (beside !== undefined) progress.style.marginRight = `${edge - left + 16}px`;
-    // The piece that joins the two, unless other buttons lie between them.
-    const neck = loopParts.firstElementChild as HTMLElement, near = up - bottom < 30 && middle > left && middle < left + wide;
+    // The place of the field and not of its button, which moves for a moment when the tab opens.
+    const all = transport.getBoundingClientRect(), button = looping.getBoundingClientRect(), { offsetWidth: wide, offsetHeight: tall } = loopParts;
+    const at = button.left - all.left, middle = at + button.width / 2, left = Math.max(8, Math.min(all.width - 8 - wide, middle - wide / 2)), top = -tall - 6;
     loopParts.style.left = `${left}px`;
     loopParts.style.top = `${top}px`;
-    neck.style.cssText = near ? `left:${at - left}px;width:${button.width}px;height:${up - bottom + 6}px` : "display:none";
+    // The piece that joins the two, unless the button is pushed out of sight.
+    (loopParts.firstElementChild as HTMLElement).style.cssText = middle > left && middle < left + wide ? `left:${at - left}px;width:${button.width}px;height:${button.top - all.top + 8}px` : "display:none";
   }
   /** While it plays, the new measures begin at once. */
   function loopChanged(): void {
@@ -1209,7 +1226,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   }, { passive: false, capture: true });
   const lower = h("button", { "aria-label": "Down a half step", title: "Down a half step", onclick: () => void attempt(() => transposeTo((goal ?? source?.transpose ?? 0) - 1)) }, "−");
   const higher = h("button", { "aria-label": "Up a half step", title: "Up a half step", onclick: () => void attempt(() => transposeTo((goal ?? source?.transpose ?? 0) + 1)) }, "+");
-  const keyShown = h("output", { id: "transposed" }), keyBackButton = h("button", { id: "original-key", onclick: () => void attempt(() => transposeTo(0)) }, "Original key");
+  const keyShown = h("output", { id: "transposed" }), keyBackButton = h("button", { id: "original-key", title: "Back to the original key", "aria-label": "Original key", onclick: () => void attempt(() => transposeTo(0)) }, icon("back"), h("span", {}, "Original key"));
   const transposing = h("div", { class: "field transpose", role: "group", "aria-label": "Transpose" }, h("span", {}, "Transpose"), h("div", { class: "parts" }, lower, keyShown, higher), keyBackButton);
   function paintKey(): void {
     if (!source) return;
@@ -1227,6 +1244,8 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     if (!part) sheet.scrollTo({ top: 0 });
     paintTransport();
   } }, icon("start"));
+  const before = h("button", { class: "step", id: "note-before", "aria-label": "Note before", title: "Note before (left arrow key)", onclick: () => step(-1) }, icon("before"));
+  const next = h("button", { class: "step", id: "note-after", "aria-label": "Next note", title: "Next note (right arrow key)", onclick: () => step(1) }, icon("after"));
   const progress = h("div", { class: "where" }, clock, slider, total);
   const zoomField = h("div", { class: "zoom", role: "group", "aria-label": "Size of the music" }, h("span", {}, "Zoom"), h("button", { "aria-label": "Smaller music", onclick: zoomBy(1 / 1.15) }, "−"), h("button", { "aria-label": "Larger music", onclick: zoomBy(1.15) }, "+"));
   // One row of buttons at a time, so that the bar keeps its height.
@@ -1243,8 +1262,17 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     event.preventDefault();
     openRow(ROWS[to % ROWS.length][0]);
     document.getElementById(`bar-${ROWS[to % ROWS.length][0]}`)!.focus();
-  }) as EventListener }, name)));
+  }) as EventListener }, barIcon(id), name)), h("i", {}));
+  const shelf = h("div", { class: "shelf" }, barTabs, ...Object.values(rows));
+  let opened = -1;
   function openRow(row: Row): void {
+    const at = ROWS.findIndex(([id]) => id === row);
+    if (opened >= 0 && at !== opened) {  // Nothing moves when the app starts.
+      shelf.classList.add("moving");
+      shelf.style.setProperty("--from", at > opened ? "1" : "-1");
+    }
+    opened = at;
+    shelf.style.setProperty("--at", String(at));
     for (const [id] of ROWS) {
       const button = barTabs.querySelector(`#bar-${id}`)!;
       button.setAttribute("aria-selected", String(id === row));
@@ -1258,7 +1286,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   let firstRow: string | null = null;
   try { firstRow = localStorage.getItem("barbershop.barRow"); } catch { /* The first one. */ }
   openRow(ROWS.find(([id]) => id === firstRow)?.[0] ?? "view");
-  transport.append(h("div", { class: "bar-top" }, h("div", { class: "keys" }, rewind, playButton), progress, barTabs), ...Object.values(rows));
+  transport.append(shelf, h("div", { class: "bar-top" }, h("div", { class: "keys" }, rewind, before, playButton, next), progress, h("img", { class: "logo", src: logoUrl, alt: "", title: "Quartet Theory", width: 40, height: 44 })));
   const sizes = new ResizeObserver(placeLoop);
   for (const el of [transport, transposing, marksField]) sizes.observe(el);
   rows.control.addEventListener("scroll", placeLoop);
@@ -2409,7 +2437,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   const singer: Singer | null = services.singSongs ? new Singer(services.singSongs, {
     root, attempt, nameOf,
     singers: () => project!.voices.map((v) => v.id),
-    song: async () => (project && music ? { title: titleInKey(), id: await sha256(source!.xml), bpm: vocalSettings().tempo?.[0].bpm ?? vocalSettings().speed ?? bpm, doubtful: openTasks().length + music.misread.length, scoreSha256: await sha256(music.xml) } : null),
+    song: async () => (project && music ? { title: titleInKey(), key: keyIn(), id: await sha256(source!.xml), bpm: vocalSettings().tempo?.[0].bpm ?? vocalSettings().speed ?? bpm, doubtful: openTasks().length + music.misread.length, scoreSha256: await sha256(music.xml) } : null),
     async pack(speed) {
       singAt(speed);
       const extras = Object.fromEntries(Object.entries(project!.extras).filter(([name]) => name === SETTINGS));
@@ -2427,7 +2455,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     },
     announce: (words, button, act) => tell(words, false, h("button", { onclick: act }, button)),
     show() { mapSong(false); tab = "sing"; drawPanel(); },
-    tracksMade() { void learning?.look(); },
+    tracksMade() { learning?.renewed(); },
     showTracks() { mapSong(false); tab = "tracks"; drawPanel(); },
     moreSettings: () => learning?.settings() ?? null,
     changed() {

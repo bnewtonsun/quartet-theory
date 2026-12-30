@@ -232,6 +232,15 @@ def test_the_learning_tracks_are_made_when_asked(studio, tmp_path, monkeypatch):
     assert done == dict(state="done", folder=str(studio.learning / "Aura Lee"), count=17) and used == [(False, None)]
     assert len(list(Path(done["folder"]).iterdir())) == 17 and validate.schema_problems("vocals-service", ask(studio, "GET", "?title=Aura%20Lee")) == []
 
+    # Made again: the ones before are kept
+    first = {f.name: f.read_bytes() for f in Path(done["folder"]).iterdir()}
+    (Path(done["folder"]) / "From Bob.mp3").write_bytes(b"mine")
+    learn(sung())
+    assert finished()["state"] == "done"
+    aside = list((Path(done["folder"]) / "Earlier").iterdir())
+    assert len(aside) == 1 and {f.name: f.read_bytes() for f in aside[0].iterdir()} == first and (Path(done["folder"]) / "From Bob.mp3").read_bytes() == b"mine"
+    used.pop()
+
     # A song saved with its singing, on another day: the exports are gone and another song is with the synthesizer.
     project = sung()
     send(studio, "Another")

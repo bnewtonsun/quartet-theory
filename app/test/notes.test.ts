@@ -105,6 +105,7 @@ test("a place over several lines of music gets a frame on each, and Hear it play
 
 test("arrow keys move between the parts", async () => {
   await page.focus("#notes-R");
+  await page.keyboard.press("Tab"); await page.keyboard.press("Shift+Tab");  // the keys move between tabs that were reached with the keyboard
   await page.keyboard.press("ArrowRight");
   assert.equal(await page.getAttribute("#notes-B", "aria-selected"), "true");
   await page.keyboard.press("ArrowRight");

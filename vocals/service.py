@@ -33,7 +33,7 @@ from library import SOUNDS as PLAYABLE, Library, Refusal  # noqa: E402
 from sing_with_plugin import Failed, song_length, ready as plugin_ready, sing_all  # noqa: E402
 from write_project import STYLE, write_project  # noqa: E402
 
-CONTRACT = "0.21"
+CONTRACT, LIBRARY = "0.21", "0.33"
 PIPE = "vocals/pitch-pipe.mp3"  # in the project that the app sends for the learning tracks
 LOOK_AGAIN = 20  # seconds, since someone may install Synthesizer V while the app is open
 SCRIPT = HERE / "synthv/barbershop-sing.lua"
@@ -545,7 +545,7 @@ class Vocals:
 
     # The learning tracks
 
-    def learn(self, project, title, artist, collection):
+    def learn(self, project, title, artist, collection, key=""):
         """Start making the learning tracks from the singing in a saved project."""
         song = hashlib.sha256(self.score(project)).hexdigest()
         folder, work = self.library.folder_for(title, song), self.private / f"learning-{secrets.token_hex(4)}"
@@ -572,7 +572,7 @@ class Vocals:
             shutil.rmtree(work, ignore_errors=True)
             with self.lock: self.making = None
             raise given
-        threading.Thread(target=self.make, args=(mine, work, originals or files, starts, not originals, artist, collection, work / PIPE if (work / PIPE).is_file() else None, song), daemon=True).start()
+        threading.Thread(target=self.make, args=(mine, work, originals or files, starts, not originals, artist, collection, work / PIPE if (work / PIPE).is_file() else None, song, key), daemon=True).start()
         return self.learned(title, song)
 
     @staticmethod
@@ -593,16 +593,15 @@ class Vocals:
         if [files[v][1] for v in h["voices"] if v in files] != h["tried"]: return None
         return {NAMES.get(v, v): f for v, (f, _) in files.items()}
 
-    def make(self, mine, work, files, starts, mixed, artist, collection, pipe, song):
-        """All the tracks go into their folder together, so that it never holds only some of them."""
+    def make(self, mine, work, files, starts, mixed, artist, collection, pipe, song, key):
+        """All the tracks go into their folder together, so that it never holds only some of them. The ones before are kept."""
         def tell(count):
             with self.lock: mine["count"] = count
         folder, now = Path(mine["folder"]), dict(state="done")
         try:
             made = make_tracks(mine["title"], files, work / "made", artist, collection, starts=starts, mixed=mixed, pipe=pipe, tell=tell, song=song)
-            folder.mkdir(parents=True, exist_ok=True)
-            for path in made: replace(path, folder / path.name)
-        except PermissionError: now = dict(state="failed", problem=f"The learning tracks could not be put into {folder}. One of them may be open in a player. Close it and try again.")
+            self.library.bring(made, folder, song, key)
+        except PermissionError: now = dict(state="failed", problem=f"The new learning tracks could not be put into {folder}. One of the tracks there may be open in a player. Close it and try again. The tracks you had are still there.")
         except Exception as why:
             traceback.print_exc()
             now = dict(state="failed", problem=f"The learning tracks could not be made. {why}"[:400])
@@ -674,7 +673,7 @@ class Vocals:
                 finally: upload.unlink(missing_ok=True)
             case "POST", ["learning"]:
                 upload = self.receive(stream, size)
-                try: return 202, self.learn(upload, ask.get("title") or "Song", ask.get("artist", ""), ask.get("collection", "")), None
+                try: return 202, self.learn(upload, ask.get("title") or "Song", ask.get("artist", ""), ask.get("collection", ""), ask.get("key", "")), None
                 finally: upload.unlink(missing_ok=True)
             case "GET", ["handoffs", given]:
                 self.find(given)
@@ -707,7 +706,7 @@ class Vocals:
     def about_library(self, method, steps, ask, size, stream):
         """The same for a request under /api/vocals/library."""
         title, song = ask.get("title", ""), ask.get("song", "")
-        now = lambda: (200, dict(contractVersion=CONTRACT, **self.library.about(title, song)), None)
+        now = lambda: (200, dict(contractVersion=LIBRARY, **self.library.about(title, song)), None)
         match method, steps:
             case "GET", []: return now()
             case "GET", ["folders"]: return 200, self.library.browse(ask.get("path", "")), None
@@ -729,6 +728,9 @@ class Vocals:
                 return now()
             case "POST", ["sets", given, "yes" | "no" as said]:
                 self.library.answer(given, song, said == "yes")
+                return now()
+            case "POST", ["sets", given, "choose"]:
+                self.library.choose(song, ask.get("key", ""), self.library.place(given))
                 return now()
             case "POST", ["tracks"]:
                 upload = self.receive(stream, size)

@@ -6,10 +6,10 @@ import { WebPanel, type WebTracks } from "./site.ts";
 
 export type TrackKind = "mix" | "solo" | "left" | "right" | "predominant" | "missing" | "part" | "other";
 export interface LearningTrack { id: string; name: string; kind: TrackKind; voice?: string }
-export interface TrackSet { id: string; title: string; folder: string; count: number }
+export interface TrackSet { id: string; title: string; folder: string; count: number; /** Newer tracks took the place of these. */ earlier?: true }
 export interface Library {
   folder: string; usual: boolean; also: { path: string; found: boolean }[]; complete: boolean;
-  sets: (TrackSet & { tracks: LearningTrack[] })[];
+  sets: (TrackSet & { tracks: LearningTrack[]; /** The keys of the music for which the person chose this set. */ chosen?: string[] })[];
   /** Sets that may belong to the song, and all others. */
   maybe: TrackSet[]; others: TrackSet[];
 }
@@ -25,6 +25,8 @@ export interface LearningTracks {
   find(song: SongRef): Promise<Library>;
   /** Says whether a set belongs to the song. */
   belongs(song: SongRef, set: string, yes: boolean): Promise<Library>;
+  /** Keeps which set the person listens to when the music is in this key. */
+  choose(song: SongRef, set: string, key: string): Promise<Library>;
   /** Copies a track into the song's folder. */
   add(song: SongRef, file: File): Promise<void>;
   sound(track: string): Promise<ArrayBuffer>;
@@ -68,6 +70,8 @@ const time = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s
 /** The key that the app writes into the name of a folder with tracks of a transposed song. */
 const keyIn = (folder: string): string | null => { const found = [...folder.matchAll(/\(([A-G][#b]? [a-z]+)\)/g)].at(-1); return found ? pretty(found[1]) : null; };
 const lastOf = (folder: string): string => folder.split(/[\\/]/).filter(Boolean).at(-1) ?? folder;
+/** The name of the song's folder. Earlier tracks are two folders further in. */
+const songFolder = ({ folder, earlier }: TrackSet): string => (earlier ? folder.split(/[\\/]/).filter(Boolean).at(-3) ?? "" : lastOf(folder));
 
 export class LearningTab {
   private readonly service: LearningTracks;
@@ -75,7 +79,7 @@ export class LearningTab {
   private readonly deck = new Deck(() => { this.tick(); this.show(); }, () => this.paint());
   private song: SongRef | null = null;
   private found: Library | null = null;
-  /** The set that is shown, when the song has several. */
+  /** The set that was just chosen, when the song has several. The service keeps it for the next time. */
   private chosen = "";
   /** The id of the track in the player, or MIX. */
   private current = "";
@@ -134,8 +138,17 @@ export class LearningTab {
     this.paint();
   }
 
+  /** New tracks were made. They are shown, and nothing of the ones before stays in the player. */
+  renewed(): void {
+    this.chosen = "";
+    this.deck.clear();
+    [this.current, this.timing] = ["", null];
+    this.paint();
+    void this.look();
+  }
+
   /** The key of a set. Tracks that the app did not make for another key are taken to be in that of the page. */
-  private keyOf(set: TrackSet): string { return keyIn(lastOf(set.folder)) ?? this.host.key().original; }
+  private keyOf(set: TrackSet): string { return keyIn(songFolder(set)) ?? this.host.key().original; }
 
   pause(): void { if (this.deck.playing) { this.deck.pause(); this.paint(); } }
 
@@ -163,7 +176,7 @@ export class LearningTab {
     this.paint();
   }
 
-  private shown(): Library["sets"][number] | undefined { return this.found?.sets.find((s) => s.id === this.chosen) ?? this.found?.sets.find((s) => this.keyOf(s) === this.host.key().shown) ?? this.found?.sets[0]; }
+  private shown(): Library["sets"][number] | undefined { return this.found?.sets.find((s) => s.id === this.chosen) ?? this.found?.sets.find((s) => s.chosen?.includes(this.host.key().shown)) ?? this.found?.sets.find((s) => this.keyOf(s) === this.host.key().shown) ?? this.found?.sets[0]; }
   private tracks(): LearningTrack[] { return this.shown()?.tracks ?? []; }
 
   private nameOf(t: LearningTrack): string {
@@ -334,11 +347,12 @@ export class LearningTab {
     if (!found) return [h("p", { class: "hint", role: "status" }, "Looking for the tracks of this song.")];
     const out: Node[] = found.maybe.slice(0, 3).map((s) => this.question(s)), all = this.tracks(), left = new Set(all);
     if (found.sets.length > 1) {
-      const pick = h("select", { id: "track-set", onchange: () => { this.chosen = pick.value; this.deck.clear(); this.current = ""; this.paint(); } }, ...found.sets.map((s) => h("option", { value: s.id, selected: s === this.shown() }, `${lastOf(s.folder)} (${s.count})`)));
+      const pick = h("select", { id: "track-set", onchange: () => void this.pickSet(pick.value) }, ...found.sets.map((s) => h("option", { value: s.id, selected: s === this.shown() }, `${s.earlier ? `Earlier, ${lastOf(s.folder).replace("Made", "made").replace(/(\d)\.(\d)/, "$1:$2")}` : lastOf(s.folder)} (${s.count})`)));
+      pick.title = pick.selectedOptions[0]?.textContent ?? "";
       out.push(h("label", { class: "field", for: "track-set" }, "Folder", pick));
     }
     const set = this.shown(), { shown, original } = this.host.key();
-    if (set && this.keyOf(set) !== shown) out.push(h("p", { class: "doubt", id: "track-key" }, `${keyIn(lastOf(set.folder)) ? `These tracks are in ${this.keyOf(set)}` : `As far as the app knows, these tracks are in the original key, ${original}`}. The music is in ${shown} now.${this.host.making().possible ? " To practice in that key, have the song sung again and make new tracks. These will stay." : ""}`));
+    if (set && this.keyOf(set) !== shown) out.push(h("p", { class: "doubt", id: "track-key" }, `${keyIn(songFolder(set)) ? `These tracks are in ${this.keyOf(set)}` : `As far as the app knows, these tracks are in the original key, ${original}`}. The music is in ${shown} now.${this.host.making().possible ? " To practice in that key, have the song sung again and make new tracks. These will stay." : ""}`));
     if (!all.length) { if (this.host.making().count === null) out.push(this.none()); return out; }
     const take = (kind: TrackKind, voice?: string): LearningTrack | undefined => { const t = all.find((x) => left.has(x) && x.kind === kind && x.voice === voice); if (t) left.delete(t); return t; };
     const mix = take("mix"), rows = ROWS.map((row) => [row, VOICES.map((v) => take(row[0], v))] as const).filter(([, cells]) => cells.some(Boolean));
@@ -359,6 +373,15 @@ export class LearningTab {
     const say = (yes: boolean) => () => void this.say(s.id, yes);
     return h("div", { class: "doubt" }, h("p", {}, h("strong", {}, "Are these for this song?")), h("p", {}, `“${s.title}”, ${s.count} ${s.count === 1 ? "track" : "tracks"} in ${s.folder}`),
       h("div", { class: "row" }, h("button", { class: "small", onclick: say(true) }, "Yes, they are"), h("button", { class: "small", onclick: say(false) }, "No")));
+  }
+
+  private async pickSet(set: string): Promise<void> {
+    const turn = this.turn, { song } = this, key = this.host.key().shown;
+    this.chosen = set;
+    this.deck.clear();
+    this.current = "";
+    this.paint();
+    if (song) await this.host.attempt(async () => { const found = await this.service.choose(song, set, key); if (turn === this.turn && this.chosen === set) { this.asked++; this.take(found); } });
   }
 
   private async say(set: string, yes: boolean): Promise<void> {

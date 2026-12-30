@@ -53,6 +53,7 @@ const about = (path: string, { title, song }: SongRef, more: Record<string, stri
 export const learningTracks: LearningTracks = {
   find: (song) => json(about("", song)),
   belongs: (song, set, yes) => json(about(`/sets/${encodeURIComponent(set)}/${yes ? "yes" : "no"}`, song), post),
+  choose: (song, set, key) => json(about(`/sets/${encodeURIComponent(set)}/choose`, song, { key }), post),
   async add(song, file) { await ask(about("/tracks", song, { fileName: file.name }), { method: "POST", body: file }); },
   sound: async (track) => (await ask(`/library/files/${encodeURIComponent(track)}`)).arrayBuffer(),
   async timing(track, notes) {

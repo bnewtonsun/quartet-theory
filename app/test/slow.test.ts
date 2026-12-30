@@ -123,7 +123,7 @@ for (const sound of ["tracks", "piano"]) test(`the measures repeat without a gap
   assert.ok(Math.min(...seen) >= begin - 0.01 && Math.max(...seen) < begin + measure, `${Math.min(...seen)} to ${Math.max(...seen)}, of ${whole}`);
 });
 
-test("the choices of the loop open on the line of the progress bar, and nothing else moves", async () => {
+test("the choices of the loop open above the bar, and nothing else moves", async () => {
   const before = page.viewportSize()!;
   await page.click("#bar-control");
   // In a narrow window the buttons are a strip that can be pushed sideways.
@@ -134,9 +134,8 @@ test("the choices of the loop open on the line of the progress bar, and nothing 
     const still = await boxes();
     await page.click("#loop");
     assert.equal(await boxes(), still, `at ${width}`);
-    const [choices, bar] = await page.evaluate(() => [".loop-parts", ".where"].map((q) => { const { x, y, right, bottom } = document.querySelector(q)!.getBoundingClientRect(); return { x, y, right, bottom }; }));
-    assert.ok(choices.x >= 0 && choices.right <= width && (choices.x >= bar.right || choices.bottom <= bar.y), `at ${width}: ${JSON.stringify([choices, bar])}`);
-    if (width === 1440) assert.ok(choices.x >= bar.right, "on the line of the progress bar");
+    const [choices, bar] = await page.evaluate(() => [".loop-parts", ".shelf"].map((q) => { const { x, y, right, bottom } = document.querySelector(q)!.getBoundingClientRect(); return { x, y, right, bottom }; }));
+    assert.ok(choices.x >= 0 && choices.right <= width && choices.bottom <= bar.y, `at ${width}: ${JSON.stringify([choices, bar])}`);
     await page.click("#loop");
   }
   await page.setViewportSize(before);

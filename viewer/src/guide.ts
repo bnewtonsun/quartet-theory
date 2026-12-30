@@ -92,7 +92,8 @@ export const GUIDE: Topic[] = [
   { id: "play", title: "Playing a song", about: "Tempo, transposing, and repeating a few measures", entries: [
     { title: "The controls at the bottom", body: [
       ["**Play** starts and stops the song. Drag the slider to go to another place. While it plays, the chord and the words being sung light up.",
-        "The three tabs beside the slider choose what stands in the row below it.",
+        "**<** and **>** beside **Play** go back or on by one note, and you hear the chord there. The left and right arrow keys do the same. They stop wherever a part that is turned on under **Hear** begins a note, so with only your part on, you step through your own notes. While the song plays, it goes on from the new place.",
+        "The three tabs above the player choose which buttons stand beside them.",
         "**View** is for what you see: the line through the melody, the parts, the colors of the balance, and the size of the music.",
         "**Hear** is for what you hear. **Tenor, Lead, Baritone, Bass** turn a part off and on. Double-click a part to hear it alone. **Balance** plays each note as loud as it should be.",
         "**Sound**, also under **Hear**, chooses voices, piano or organ. **Sung tracks** is there too when Synthesizer V has sung the song.",
@@ -218,7 +219,7 @@ export const GUIDE: Topic[] = [
   ] },
   { id: "tracks", title: "Learning tracks", about: "Make, play and mix tracks for practice", entries: [
     { title: "Make them", body: [
-      "Once the song has been sung, choose **Make learning tracks** in the Tracks tab, or use the last step in the Sing tab. You get 17 MP3 files: the full mix, and four for each part.",
+      "Once the song has been sung, choose **Make learning tracks** in the Tracks tab, or use the last step in the Sing tab. You get 17 MP3 files: the full mix, and four for each part. If you make them again, for example after singing the song again, the ones before move to a folder called “Earlier” inside the song's folder. You can still play them: choose them under “Folder” in the Tracks tab. Delete them there when you no longer want them.",
       ["**Solo**: the part by itself.", "**Missing**: only the other three, so that you can sing yours.", "**Predominant**: the part louder than the others.", "**Left**: the part in the left ear and the others in the right."],
       "Each track begins with the key note on a pitch pipe. If it is the wrong note, choose the key in the First pitch tab first, and make the tracks again."] },
     { title: "Play them", body: [
@@ -272,7 +273,7 @@ export const GUIDE: Topic[] = [
   ] },
   { id: "keys", title: "Keyboard", about: "What the keys do", entries: [
     { title: "Shortcuts", body: [
-      ["**Space** plays and stops the song.", "**Ctrl and S** saves the song, and **Ctrl, Shift and S** saves it as a new file.", "**Left and right arrow** go to the chord before or after, when the music is active. Click it once first.", "**Enter** plays the chosen chord again.", "**Escape** stops the sound and lets go of the chord. It also closes a window like this one.", "**Tab** goes from one control to the next."],
+      ["**Space** plays and stops the song.", "**Ctrl and S** saves the song, and **Ctrl, Shift and S** saves it as a new file.", "**Left and right arrow** go to the note before or after. In a box where you type, in a list, or on a slider such as Tempo, they keep their usual meaning.", "**Enter** plays the chosen chord again.", "**Escape** stops the sound and lets go of the chord. It also closes a window like this one.", "**Tab** goes from one control to the next."],
       "On the emotion wheel, the up and down arrows turn it, left goes to a broader feeling and right to a finer one. With Ctrl and the mouse wheel you change the size of the music, the original page or the song map, whichever is under the mouse."] },
   ] },
   { id: "problems", title: "If something goes wrong", about: "A bad reading, no sound, and other trouble", entries: [
