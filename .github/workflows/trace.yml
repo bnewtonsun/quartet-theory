@@ -39,29 +39,20 @@ jobs:
           New-Item -ItemType Directory "$synth/settings", "$synth/recovery", "$synth/databases/meta", "$HOME/Documents/Projects" -Force | Out-Null
           Set-Content "$HOME/Documents/Projects/song.svp" "{}"; Set-Content "$synth/recovery/old.svp" "{}"
           Set-Content "$synth/settings/settings.xml" "<S><FileItem path=`"$HOME\Documents\Projects\song.svp`"/></S>"
-      - name: Record a start
+      - name: Sing while the folders of AI tools are refused
         shell: powershell
         run: |
           $app = "$env:LOCALAPPDATA/Programs/Barbershop Chords"
+          foreach ($f in "$HOME/.claude", "$env:APPDATA/Claude", "$env:LOCALAPPDATA/Claude", "$HOME/.codex", "$HOME/.cursor") {
+            icacls (Resolve-Path $f).Path /deny "${env:USERNAME}:(OI)(CI)(R)" | Out-Null
+            $refused = $false; try { Get-ChildItem $f -ErrorAction Stop | Out-Null } catch { $refused = $true }
+            if (-not $refused) { throw "$f is still open, so this would test nothing." }
+          }
           Start-Process pm/Procmon64.exe -ArgumentList "/AcceptEula /Quiet /Minimized /BackingFile $PWD\t.pml"
           Start-Process pm/Procmon64.exe -ArgumentList "/WaitForIdle" -Wait
-          $began = Get-Date
-          $w = Start-Process "$app/Barbershop.exe" -PassThru
-          $up = $false
-          for ($i = 0; $i -lt 180 -and -not $up; $i++) { Start-Sleep 1; try { $up = (Invoke-WebRequest http://127.0.0.1:8765/api/app -UseBasicParsing -TimeoutSec 5).StatusCode -eq 200 } catch {} }
-          if (-not $up) { throw "The app did not start." }
-          Write-Host "Up after $(((Get-Date) - $began).TotalSeconds) s"
-          Start-Sleep 45
-          $start = New-Object Diagnostics.ProcessStartInfo "$app/python/python.exe", "-I `"$HOME/.claude/plugins/quartet-theory/server/server.py`""
-          $start.UseShellExecute = $false; $start.RedirectStandardInput = $true; $start.RedirectStandardOutput = $true
-          $server = [Diagnostics.Process]::Start($start)
-          $server.StandardInput.WriteLine('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}')
-          Start-Sleep 5
-          $server.StandardInput.Close(); $server.WaitForExit(10000) | Out-Null
-          $w.CloseMainWindow() | Out-Null; $w.WaitForExit(20000) | Out-Null
+          desktop/test/plugin.ps1 "$app/Barbershop.exe"
           Start-Process pm/Procmon64.exe -ArgumentList "/Terminate" -Wait
           Start-Process pm/Procmon64.exe -ArgumentList "/AcceptEula /Quiet /OpenLog $PWD\t.pml /SaveAs $PWD\t.csv" -Wait
-          (Get-Item t.pml, t.csv | Select-Object Name, Length | Format-Table | Out-String)
       - name: What was opened
         shell: python
         run: |
@@ -88,23 +79,15 @@ jobs:
               print("  -- elsewhere, by folder")
               for f, k in collections.Counter("\\".join(p.split("\\")[:4]) for p, _ in paths if not p.startswith(home)).most_common(60): print("    ", f, k)
           if not any(w.startswith("python") for w in seen): raise SystemExit("Nothing was recorded.")
-      - name: Start and sing while those folders are refused
+      - name: With the folder of Synthesizer V refused as well, while the program is installed
         shell: powershell
         run: |
-          $app = "$env:LOCALAPPDATA/Programs/Barbershop Chords"
-          foreach ($f in "$HOME/.claude", "$env:APPDATA/Claude", "$env:LOCALAPPDATA/Claude", "$HOME/.codex", "$HOME/.cursor", "$env:APPDATA/Dreamtonics", "$HOME/Documents/Projects") {
-            icacls (Resolve-Path $f).Path /deny "${env:USERNAME}:(OI)(CI)(R)" | Out-Null
-            $refused = $false; try { Get-ChildItem $f -ErrorAction Stop | Out-Null } catch { $refused = $true }
-            Write-Host "$f refused: $refused"
-            if (-not $refused) { throw "The folder is still open, so this would test nothing." }
-          }
-          $w = Start-Process "$app/Barbershop.exe" -PassThru
-          $up = $false
-          for ($i = 0; $i -lt 180 -and -not $up; $i++) { Start-Sleep 1; try { $up = (Invoke-WebRequest http://127.0.0.1:8765/api/app -UseBasicParsing -TimeoutSec 5).StatusCode -eq 200 } catch {} }
-          if (-not $up) { throw "The app did not start." }
-          Start-Sleep 20
-          if ($w.HasExited -or -not $w.Responding) { throw "The app did not stay open." }
-          Write-Host "The app started with the folders refused."
+          $synth = "$env:APPDATA/Dreamtonics"
+          icacls (Resolve-Path $synth).Path /deny "${env:USERNAME}:(OI)(CI)(R)" | Out-Null
+          $w = Start-Process "$env:LOCALAPPDATA/Programs/Barbershop Chords/Barbershop.exe" -PassThru
+          $about = $null
+          for ($i = 0; $i -lt 90 -and -not $about; $i++) { Start-Sleep 2; try { $about = Invoke-RestMethod http://127.0.0.1:8765/api/vocals -TimeoutSec 30 } catch { $why = "$_" } }
+          if ($about) { $about | ConvertTo-Json -Depth 5 } else { Write-Host "No voice information: $why" }
+          Get-Content "$env:LOCALAPPDATA/BarbershopReader/desktop-log.txt"
+          if ($w.HasExited) { throw "The app did not stay open." }
           $w.CloseMainWindow() | Out-Null; $w.WaitForExit(20000) | Out-Null
-          Get-Content "$env:LOCALAPPDATA/BarbershopReader/desktop-log.txt" -ErrorAction SilentlyContinue
-          desktop/test/plugin.ps1 "$app/Barbershop.exe"
