@@ -64,3 +64,13 @@ test("a word that only lost its hyphen is right, and signs taken for words are o
   assert.deepEqual(found.map((d) => [d.signs, d.places.length]), [[true, 2]]);
   assert.equal(settleWord(score, [], found[0], "").filter((e) => e.after === "").length, 2);
 });
+
+test("beats, clipped words and words that two singers break off together are not doubted", () => {
+  const more: WordList = { common, all: new Set([...common, "stopping", "melody", "where's"]) };
+  const of = (lead: string, bari: string): string[] => doubtfulWords(read(song(lead, bari)), [], more).map((d) => d.word);
+  assert.deepEqual(of("dm d dm dm", "stop- in' the way"), []);
+  assert.deepEqual(of("down d the way", "down the the way"), ["d"]);
+  const broken = "mel- where's the mel- o- dy";
+  assert.deepEqual(of(broken, broken), []);
+  assert.deepEqual(of(broken, "down _ the mel- o- dy"), ["melwhere's"], "one singer alone may be misread");
+});

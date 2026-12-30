@@ -30,6 +30,7 @@ import { COMMON_LENGTHS, degreeName, lengthName, midiOf, parsePitch, pitchName, 
 import { type Instrument, INSTRUMENTS, Player, type Tone } from "./player.ts";
 import { EXTENSION, NeedsReader, openFiles, type Project, saveProject } from "./project.ts";
 import { accept, addNote, aiChanges, alike, type Candidate, CHORD_DOUBT, chordSpan, confirmAll, decide, decideMark, decideSigns, describe, findItems, giveTo, inQuarters, type Item, lengthOf, lineIn, misfit, type Missing, nextId, orderInWords, reopen, type Task, tasks, turnDown, undo } from "./review.ts";
+import { sharedWords } from "./shared.ts";
 import { doubtfulWords, settleWord, type WordDoubt, type WordList } from "./spelling.ts";
 import { excerpt, readScore, type Score } from "./score.ts";
 import { openTracks, type Clip, type Tracks } from "./tracks.ts";
@@ -243,7 +244,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   let showLevels = kept("showLevels"), showMelody = kept("showMelody"), hearLevels = kept("hearLevels"), followMarks = kept("followMarks");
   /** The singer whose words in one measure are being corrected, or the measure whose signs are. */
   /** `listed` says that the words were opened from the list on the Check tab. */
-  let wording: { measure: number; voice: string; listed?: boolean } | null = null, signing: number | null = null;
+  let wording: { measure: number; voice: string; listed?: WordDoubt; own?: boolean } | null = null, signing: number | null = null;
   /** The main speed that the page asks for, to notice when a correction changes it. */
   let printedBpm = 0;
   const muted = new Set<string>();
@@ -1405,10 +1406,11 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   }
 
   /** All the words of one singer in a measure, to be corrected in one go. */
-  function wordsView({ measure, voice }: { measure: number; voice: string }): Node[] {
+  function wordsView({ measure, voice, listed, own }: NonNullable<typeof wording>): Node[] {
     const { score } = music!, line = score.notes.filter((n) => n.measure === measure && n.voice === voice && n.pitch);
     const verses = Math.min(9, Math.max(1, ...line.map((n) => n.lyrics.length), playOrder(score.measures.map((m) => m.signs)).filter((m) => m === measure).length));
-    const go = (by: number): void => { if (score.measures[measure + by]) { wording = { ...wording!, measure: measure + by }; drawPanel(); } };
+    const go = (by: number): void => { if (score.measures[measure + by]) { wording = { measure: measure + by, voice }; drawPanel(); } };
+    const toList = (): void => { tab = "check"; wording = null; drawPanel(); };
     const fields: { id: string; verse: number; was: string; input: HTMLInputElement }[] = [];
     const others = score.voices.filter((v) => v.id !== voice).map((v) => ({ name: v.name, notes: score.notes.filter((n) => n.measure === measure && n.voice === v.id && n.pitch) })).filter((o) => o.notes.some((n) => n.lyrics.some((l) => l?.text)));
     const theirs = (o: typeof others[number], start: number, verse: number): string => o.notes.find((n) => n.start === start)?.lyrics[verse]?.text ?? "";
@@ -1428,17 +1430,20 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
       if (edits !== project!.edits) { const at = wording; await change(edits); wording = at; }
       then();
     });
-    const place = printed(measure, line.map((n) => n.id));
-    return [h("p", { class: "place" }, `Words in measure ${score.measures[measure].number}`, h("button", { class: "small", onclick: () => { if (wording?.listed) tab = "check"; wording = null; drawPanel(); } }, wording?.listed ? "Back to the list" : "Close")),
-      h("div", { class: "row whose", role: "group", "aria-label": "Whose words" }, ...score.voices.map((v) => h("button", { class: "small", "aria-pressed": String(v.id === voice), onclick: () => { wording = { ...wording!, voice: v.id }; drawPanel(); } }, v.name))),
-      h("p", { class: "hint" }, "Each singer can have words of their own."),
+    const place = printed(measure, line.map((n) => n.id)), shared = sharedWords(score, measure, voice);
+    return [h("p", { class: "place" }, `Words in measure ${score.measures[measure].number}`, h("button", { class: "small", onclick: () => { if (listed) toList(); else { wording = null; drawPanel(); } } }, listed ? "Back to the list" : "Close")),
+      ...(listed ? [h("p", { class: "reason" }, `The question is only about “${listed.word}”${listed.places.length > 1 ? `, which stands in ${listed.places.length} places. “It is right” in the list settles them all` : ""}.`)] : []),
+      h("div", { class: "row whose", role: "group", "aria-label": "Whose words" }, ...score.voices.map((v) => h("button", { class: "small", "aria-pressed": String(v.id === voice), onclick: () => { wording = { measure, voice: v.id, ...(listed ? { listed } : {}) }; drawPanel(); } }, v.name))),
+      h("p", { class: "hint" }, "Words that are printed once count for every singer who has none of their own. You don't have to copy them."),
       ...(place ? [place] : []),
-      line.length ? h("form", { onsubmit: ((e: Event) => { e.preventDefault(); save(() => drawPanel()); }) as EventListener },
+      shared && !own ? h("div", { class: "shared" }, h("p", {}, `The ${nameOf(voice).toLowerCase()} sings the words of the ${nameOf(shared.voice).toLowerCase()} here: “${shared.words}”. There is nothing to do.`),
+        h("button", { class: "small", type: "button", onclick: () => { wording = { ...wording!, own: true }; drawPanel(); } }, `Give the ${nameOf(voice).toLowerCase()} words of their own`)) :
+      line.length ? h("form", { onsubmit: ((e: Event) => { e.preventDefault(); save(listed ? toList : () => drawPanel()); }) as EventListener },
         h("table", { class: "members words" }, verses > 1 && h("thead", {}, h("tr", {}, h("td", {}), ...Array.from({ length: verses }, (_, i) => h("th", { scope: "col" }, `Verse ${i + 1}`)))), h("tbody", {}, ...rows)),
         h("p", { class: "hint" }, "One syllable for each note. An empty note goes on with the syllable before it, or takes the word that is printed for the others. Type _ to hold the syllable before it in any case."),
         others.length > 0 && h("div", { class: "row" }, h("span", {}, "Same words as"), ...others.map((o) => h("button", { class: "small", type: "button", onclick: () => copy(o) }, o.name))),
-        h("div", { class: "row" }, h("button", { class: "strong" }, "Commit these words"), h("button", { class: "plain", type: "button", onclick: () => save(() => go(1)) }, "Commit and go on"))) : h("p", { class: "hint" }, "This singer has no notes here."),
-      h("div", { class: "row" }, h("button", { class: "small", disabled: measure === 0, onclick: () => go(-1) }, "Measure before"), h("button", { class: "small", disabled: measure === score.measures.length - 1, onclick: () => go(1) }, "Next measure"))];
+        h("div", { class: "row" }, h("button", { class: "strong" }, "Commit these words"), !listed && h("button", { class: "plain", type: "button", onclick: () => save(() => go(1)) }, "Commit and go on"))) : h("p", { class: "hint" }, "This singer has no notes here."),
+      ...(listed ? [] : [h("div", { class: "row" }, h("button", { class: "small", disabled: measure === 0, onclick: () => go(-1) }, "Measure before"), h("button", { class: "small", disabled: measure === score.measures.length - 1, onclick: () => go(1) },"Next measure"))])];
   }
 
   /** Brings the signs into view, just under the circle that stays at the top. Moves only the panel and not the page. */
@@ -1742,7 +1747,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
       const first = d.places[0].notes[0], ids = d.places.flatMap((p) => p.notes.map((n) => n.id));
       const singers = [...new Set(d.places.filter((p) => p.notes[0].measure === first.measure).map((p) => nameOf(p.notes[0].voice).toLowerCase()))].join(", ");
       const measures = [...new Set(d.places.map((p) => p.notes[0].measure))].sort((a, b) => a - b), more = measures.length - 1;
-      const look = (): void => { tab = "chord"; wording = { measure: first.measure, voice: first.voice, listed: true }; drawPanel(); panel.querySelector(".body")!.scrollTop = 0; showPlace(ids, first.measure, true); };
+      const look = (): void => { tab = "chord"; wording = { measure: first.measure, voice: first.voice, listed: d }; drawPanel(); panel.querySelector(".body")!.scrollTop = 0; showPlace(ids, first.measure, true); };
       return h("li", { class: "item-word", "data-word": d.key }, h("strong", {}, `Measure ${score.measures[first.measure].number}, ${singers}${more ? `, and ${more} more ${more === 1 ? "measure" : "measures"}` : ""}`),
         h("p", {}, d.signs ? `“${d.word}”: these look like notes that were read as words.` : `“${d.word}”`),
         h("div", { class: "row" }, ...d.suggestions.map((s) => h("button", { class: "small", onclick: () => settleAs(d, s) }, `Change to “${s}”`)),

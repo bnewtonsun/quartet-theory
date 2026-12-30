@@ -30,6 +30,11 @@ test("a misread word is listed on the Check tab and put right with one click", a
   const orange = await page.locator("g.verse.misread").count();
   assert.ok(orange);
   await row.getByText("Compare with the page").click();
+  // Only this word is asked about, and the way on leads back to the list, not through every singer and measure.
+  assert.match(await page.locator(".reason").innerText(), /only about “sprinx”/);
+  assert.equal(await page.getByText("Commit and go on").count(), 0);
+  await page.locator(".whose").getByText("Bass").click();
+  assert.match(await page.locator(".shared").innerText(), /There is nothing to do/);
   await page.getByText("Back to the list").click();
   await row.getByText("Change to “spring”").click();
   await row.waitFor({ state: "detached" });

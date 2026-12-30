@@ -41,6 +41,7 @@ Each file names its score by hash.
 | `edits.ts`, `relay.ts` | Apply corrections. `relay.ts` lays a measure out again when a note is added or changes singer |
 | `transpose.ts` | Moves the song to the key that a person chose, and corrections back to the key of the page. `ui.ts` holds the song in both keys, and everything on the screen uses the chosen one |
 | `review.ts` | Lists what is worth checking, and records decisions |
+| `shared.ts` | Whose words a singer without words of their own sings in a measure |
 | `spelling.ts` | The spell check of the sung words, for the Check tab. The host passes in the words as `wordList` |
 | `engrave.ts`, `circle.ts` | Draw the score and the circle of fifths |
 | `check.ts` | The dialogs of the optional AI check, shown when the host passes in `checkPages` |

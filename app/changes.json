@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.28",
+    "date": null,
+    "title": "Fewer needless questions about the words",
+    "changes": [
+      "Words: where one line of words is printed for several singers, the app now says whose words a singer sings, instead of showing empty boxes to fill in. There is nothing to copy.",
+      "Check: “Compare with the page” is only about the word in question, and takes you back to the list afterwards.",
+      "Check: the spell check no longer asks about a bass's “d” beside “dm”, about words such as “stopin'”, or about a word that two singers break off together to begin another one."
+    ]
+  },
+  {
     "version": "0.27",
     "date": "2026-12-29",
     "title": "A version for the Mac, better singing, Save and Save as, tracks from your chorus's website, and a spell check",

@@ -321,6 +321,10 @@ test("a singer can get words of their own, or those of another singer", async ()
   await page.locator("g.syl").first().click();
   const field = page.locator(".words input").first(), lead = await page.locator(".words input").evaluateAll((all) => all.map((el) => (el as HTMLInputElement).value));
   await page.click(".whose >> text=Bass");
+  // One line of words is printed for all four, so nothing is asked of the bass.
+  assert.match(await page.locator(".shared").innerText(), /bass sings the words of the lead here: “.+”.*nothing to do/);
+  assert.equal(await page.locator(".words input").count(), 0);
+  await page.click("text=Give the bass words of their own");
   assert.equal(await field.inputValue(), "");
   assert.equal(await page.locator(".theirs").first().textContent(), `Lead: ${lead[0]}`);
   await page.locator(".body form").getByRole("button", { name: "Lead" }).click();

@@ -58,6 +58,8 @@ export function isKnown(word: string, list: WordList): boolean {
   if (!w || has(w) || has(w.replace(/^'|'$/g, "")) || PARTS.has(w) || SOUND.test(w)) return true;
   const short = /^(.+?)(?:'(?:s|m|d|ll|ve|re)|n't|s')$/.exec(w);
   if (short && isKnown(short[1], list)) return true;
+  const clipped = /^(.*[aeiou]([bdgklmnprt]))in'$/.exec(w); // "stopin'" is short for "stopping"
+  if (clipped && has(`${clipped[1]}${clipped[2]}ing`)) return true;
   if (w.includes("'")) return w.split("'").length < 5 && filled(w).some(has);
   if (/[^\p{L}]/u.test(w)) return w.includes("-") && w.split("-").every((p) => isKnown(p, list));
   const [, base, end] = /^(.{3,}?)(s|es|ed|er|est|ing|in|ly)$/.exec(w) ?? [];
@@ -144,13 +146,20 @@ function respelled(place: Sung, word: string): string[] | null {
 export function doubtfulWords(score: Score, edits: Edit[], list: WordList): WordDoubt[] {
   const lines = wordsOf(score), byStart = Map.groupBy(lines.flat(), (w) => `${w.verse}/${w.notes[0].start}`), found = new Map<string, Sung[]>();
   const answered = (w: Sung): boolean => w.notes.some((n) => decisions(edits, n.id).some((e) => e.field === "lyric" && (e.verse ?? 1) === w.verse));
+  /** The first syllables of every longer word. */
+  const beginnings = new Set(lines.flat().filter((w) => isKnown(w.plain, list)).flatMap((w) => w.texts.slice(1).map((_, k) => plainWord(w.texts.slice(0, k + 1).join("")))));
+  /** "d" beside "dm" is a beat of the bass, too short for its hum. */
+  const beat = (line: Sung[], i: number): boolean => /^[bd]$/.test(line[i].plain) && [line[i - 1], line[i + 1]].some((o) => o && new RegExp(`^${line[i].plain}m+$`).test(o.plain));
+  /** Arrangers break a word off to begin another, as in "mel- where's the mel- o- dy". When two singers do so together, it was not misread. */
+  const brokenOff = (w: Sung): boolean => byStart.get(`${w.verse}/${w.notes[0].start}`)!.some((o) => o.plain === w.plain && o.notes[0].voice !== w.notes[0].voice)
+    && w.texts.some((_, k) => k > 0 && beginnings.has(plainWord(w.texts.slice(0, k).join(""))) && isKnown(plainWord(w.texts.slice(k).join("")), list));
   for (const line of lines) line.forEach((w, i) => {
     const sign = SIGNS.test(w.texts.join(""));
     if (!w.plain && !sign || answered(w)) return;
     if (!sign) {
       // Without its hyphen a word falls into two. It is sung right all the same.
       const beside = [[line[i - 1], w], [w, line[i + 1]], [line[i - 1], w, line[i + 1]]].some((all) => all.every(Boolean) && list.all.has(all.map((x) => x.plain).join("")));
-      if (isKnown(w.plain, list) || beside) return;
+      if (isKnown(w.plain, list) || beside || beat(line, i) || brokenOff(w)) return;
     }
     const key = sign ? "signs" : w.plain;
     found.set(key, [...(found.get(key) ?? []), w]);
