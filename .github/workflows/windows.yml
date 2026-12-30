@@ -85,11 +85,13 @@ jobs:
           for ($i = 0; $i -lt 200 -and -not (Get-App "/api/reader"); $i++) { Start-Sleep 3 }
           Get-Content C:/old*.txt
           if (-not (Get-App "/api/vocals").folders) { throw "The old version's vocals service does not answer." }
+          $older = "$((Get-App "/api/app").build)"
           $new = Start-App "new" "-Replace"
-          for ($i = 0; $i -lt 60 -and -not (Get-App "/api/app"); $i++) { Start-Sleep 2 }
+          for ($i = 0; $i -lt 60 -and "$((Get-App "/api/app").build)" -in "", $older; $i++) { Start-Sleep 2 }  # until then, the old one answers
           Get-Content C:/new*.txt
           Get-App "/api/app" | ConvertTo-Json
           Get-App "/api/vocals" | ConvertTo-Json -Depth 5
+          if ("$((Get-App "/api/app").build)" -eq $older) { throw "The old version still runs." }
           if (-not (Get-App "/api/app").singing) { throw "The new version did not take over with its vocals service." }
           # The learning tracks of a song from earlier are found, and their folder opens.
           $tracks = "$env:USERPROFILE/Barbershop/Learning tracks/Aura Lee"

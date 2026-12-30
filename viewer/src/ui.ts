@@ -1295,6 +1295,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     stopSound();
     followMarks = !followMarks;
     keep("followMarks", followMarks);
+    void singer?.corrected();
     Object.assign(music!, timed(music!.score, music!.analysis));
     position = chord ? timeOf(chord, part * music!.performance.duration) : part * music!.performance.duration;
     paintTransport();
@@ -1645,6 +1646,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
       for (const m of new Set([music, ownMusic!])) { levelsFor(m, byHand); m.balanced = balance(m.performance, m.score, m.analysis.chords); }
       if (showLevels) { clearTimeout(coloring); coloring = setTimeout(() => void drawScore(), 250); }
     }
+    void singer?.corrected();
     // A change that nobody can hear would look like a fault.
     if (!hearLevels) { hearLevels = true; keep("hearLevels", true); paintLevels(); live.textContent = "Balance under Hear is on now, so that you hear the change."; }
   }
@@ -2727,10 +2729,15 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
 
   const same = (a: Uint8Array | undefined, b: Uint8Array): boolean => a !== undefined && a.length === b.length && a.every((x, i) => x === b[i]);
   const welcomeChoice = h("div", { class: "sing-choice" });
+  /** All that the singing follows, apart from its speed, as a hash. */
+  function sungAs(): Promise<string> {
+    const { chords, keys } = music!.analysis, { tempo: _, speed: __, followMarks: ___, contractVersion: ____, ...settings } = vocalSettings();
+    return sha256(JSON.stringify([music!.xml, followMarks, settings, keys.map((k) => [k.measureId, k.offset, k.tonic, k.mode]), chords.map((c) => [c.measureId, c.offset, c.name, c.members.map((m) => [m.noteId, m.degree, m.level])])]));
+  }
   const singer: Singer | null = services.singSongs ? new Singer(services.singSongs, {
     root, attempt, nameOf,
     singers: () => project!.voices.map((v) => v.id),
-    song: async () => (project && music ? { title: titleInKey(), key: keyIn(), id: await sha256(source!.xml), bpm: vocalSettings().tempo?.[0].bpm ?? vocalSettings().speed ?? bpm, doubtful: openTasks().length + music.misread.length, scoreSha256: await sha256(music.xml) } : null),
+    song: async () => (project && music ? { title: titleInKey(), key: keyIn(), id: await sha256(source!.xml), bpm: vocalSettings().tempo?.[0].bpm ?? vocalSettings().speed ?? bpm, doubtful: openTasks().length + music.misread.length, scoreSha256: await sha256(music.xml), state: await sungAs() } : null),
     async pack(speed) {
       singAt(speed);
       const extras = Object.fromEntries(Object.entries(project!.extras).filter(([name]) => name === SETTINGS));
@@ -2906,7 +2913,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   }
 
   /** What was sung or not sung yet. */
-  const sungAsItIs = async (): Promise<boolean> => tracks !== null && tracks.scoreSha256 === await sha256(music!.xml);
+  const sungAsItIs = async (): Promise<boolean> => tracks !== null && tracks.scoreSha256 === await sha256(music!.xml) && sungChange() === null && (vocalSettings().followMarks !== false) === followMarks;
   async function singFor(args: Arguments): Promise<AssistantAnswer> {
     const song = await openSong(), voices: Record<string, string> = {};
     free();

@@ -1,11 +1,13 @@
 [
   {
     "version": "0.30",
-    "date": null,
-    "title": "No more white window at the start",
+    "date": "2026-12-30",
+    "title": "“Sing it again” follows your changes, and Claude gets long answers whole",
     "changes": [
-      "On some computers, large parts of the app arrived cut off and its window stayed white. They now arrive whole, and so do sung tracks. If a part is missing all the same, the app loads it again by itself.",
-      "The Sing tab also works when a virus scanner keeps the app out of the folder of Synthesizer V."
+      "Long answers to the Claude app, such as the picture of a scanned page, could arrive cut off, and Claude then said that Quartet Theory was closed. They now arrive whole.",
+      "If a part of the app does not load when it starts, the app loads it again by itself instead of showing a white window.",
+      "The Sing tab also works when a security program keeps the app out of the folder of Synthesizer V.",
+      "“Sing it again” now always sings the song as it is on the page. Before, it sang the old version when you had only changed the balance of a chord or of a chord type, and at the old speed when you had changed the tempo under Song details. The same goes for songs that Claude has sung for you."
     ]
   },
   {

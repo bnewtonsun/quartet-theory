@@ -139,8 +139,8 @@ class Body:
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
-    # A connection stays open for the next request. When each one was closed right after its answer, a Windows PC with a virus scanner
-    # lost the end of most files above some 300 KB, and the app's window stayed white (December 2026).
+    # A connection stays open for the next request. When each one was closed right after its answer, programs that ran inside the Claude
+    # app on a Windows PC, as our plugin does, lost the end of many answers from about 170 KB on (December 2026). The reason is not known.
     protocol_version = "HTTP/1.1"
     disable_nagle_algorithm = True  # or the end of an answer waits until the browser has confirmed its start
     timeout = 60
@@ -282,6 +282,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
 
 class Server(http.server.ThreadingHTTPServer):
+    request_queue_size = 64  # connections that wait to be taken. With Python's usual 5, Windows refuses some when many come at once
     allow_reuse_address = os.name != "nt"  # on Windows this would let two programs share the port
 
     def handle_error(self, request, address):

@@ -21,7 +21,7 @@
       setTimeout(function () { location.reload(); }, 500 * (n + 1));
     } else {
       sessionStorage.removeItem(tries);
-      document.getElementById("app").textContent = "A part of the app did not load. Close the app and start it again. If this stays, a virus scanner may be holding it back: look at its recent messages.";
+      document.getElementById("app").textContent = "A part of the app did not load. Close the app and start it again. If this stays, install it again.";
     }
   }, true);
   addEventListener("load", function () { if (!failed) sessionStorage.removeItem(tries); });

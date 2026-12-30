@@ -168,7 +168,7 @@ def test_it_ends_with_the_program_that_started_it(tmp_path):
 
 
 def test_large_files_and_many_requests_share_one_connection(running, tmp_path):
-    """The end of a large file was lost on a PC where a virus scanner looks at connections, because each was closed right after its answer."""
+    """Programs inside the Claude app lost the end of large answers when each connection was closed right after its answer."""
     big = bytes(range(256)) * 12000  # 3 MB, like a page's program or a sung track
     (tmp_path / "pages/assets/big.js").write_bytes(big)
     c = http.client.HTTPConnection("127.0.0.1", running.server_port, timeout=20)
@@ -206,3 +206,12 @@ def test_small_answers_do_not_wait_for_each_other(running):
             c.getresponse().read()
         assert time.monotonic() - began < 1.5  # 40 ms and more each when the second part of an answer waits
     finally: c.close()
+
+
+def test_many_connections_at_once(running):
+    answers = []
+    def one(): answers.append(ask(running, "GET", "/api/reader")[0])
+    threads = [threading.Thread(target=one) for _ in range(60)]
+    for t in threads: t.start()
+    for t in threads: t.join()
+    assert answers == [200] * 60
