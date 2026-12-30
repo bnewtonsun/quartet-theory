@@ -252,7 +252,7 @@ test("the plugin sings by itself", { timeout: 300000, skip: !(process.env.SINGIN
   await page.locator("g.syl").first().click();
   if (process.env.KEEP) await page.screenshot({ path: join(process.env.KEEP, "words.png") });
   await page.locator(".words input:focus").fill("Oh");
-  await page.click("text=Commit these words");
+  await page.click("text=/^Commit measure .* and stay here$/");
   await page.click("#tab-sing");
   await page.waitForSelector("text=Let the plugin sing it to hear your changes");
   await page.click(".steps >> text=/^Sing (it again|this song)$/");
@@ -330,8 +330,10 @@ test("a transposed song is sung again, and the tracks of both keys stay side by 
   await first.evaluate(() => { localStorage.clear(); localStorage.setItem("barbershop.singWith", "program"); localStorage.setItem("barbershop.singByScript", "yes"); });
   await first.close();
   const page = await opened(join(home, "sung.barbershop"));
+  await page.click("#bar-hear");
   await page.selectOption("#instrument", "tracks");
-  await page.waitForSelector("#tempo[title*=\"was sung at\"]");  // the sung tracks are loaded
+  await page.waitForSelector("#tempo[title*=\"was sung at\"]", { state: "attached" });  // the sung tracks are loaded
+  await page.click("#bar-control");
   await page.click("[aria-label='Up a half step']");
   await page.waitForSelector(".notice >> text=The sung tracks were sung in B♭ major");
   await page.click("#tab-tracks");

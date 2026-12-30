@@ -40,7 +40,9 @@ const setTempo = (to: number): Promise<void> => page.$eval("#tempo", (e, v) => {
 const started = (): Promise<number[]> => page.evaluate(() => (window as unknown as { started: number[] }).started.splice(0));
 
 test("sung tracks play at half their tempo", async () => {
+  await page.click("#bar-hear");
   await page.selectOption("#instrument", "tracks");
+  await page.click("#bar-control");
   await page.waitForFunction(() => (document.getElementById("tempo") as HTMLInputElement).title.includes("was sung at"));
   assert.equal(await tempo(), "80");
   assert.deepEqual(await page.$eval("#tempo", (e) => [(e as HTMLInputElement).min, (e as HTMLInputElement).max]), ["20", "240"]);
@@ -68,7 +70,9 @@ test("a change of tempo while it plays goes on from the same place in the song",
 });
 
 for (const sound of ["tracks", "piano"]) test(`measures repeat and get faster up to the song's own tempo, with ${sound}`, { timeout: 90000 }, async () => {
+  await page.click("#bar-hear");
   await page.selectOption("#instrument", sound);
+  await page.click("#bar-control");
   await page.click("#loop");
   await page.selectOption("#loop-from", { index: 1 });
   await page.selectOption("#loop-to", { index: 1 });
@@ -97,7 +101,9 @@ for (const sound of ["tracks", "piano"]) test(`measures repeat and get faster up
 });
 
 for (const sound of ["tracks", "piano"]) test(`the measures repeat without a gap, and the mark stays in them, with ${sound}`, { timeout: 60000 }, async () => {
+  await page.click("#bar-hear");
   await page.selectOption("#instrument", sound);
+  await page.click("#bar-control");
   await page.click("#loop");
   await page.selectOption("#loop-from", { index: 1 });
   await page.selectOption("#loop-to", { index: 1 });
@@ -119,8 +125,9 @@ for (const sound of ["tracks", "piano"]) test(`the measures repeat without a gap
 
 test("the choices of the loop open on the line of the progress bar, and nothing else moves", async () => {
   const before = page.viewportSize()!;
+  await page.click("#bar-control");
   // In a narrow window the buttons are a strip that can be pushed sideways.
-  const boxes = (): Promise<string> => page.evaluate(() => JSON.stringify(["#loop", "#tempo", "#instrument", ".zoom", ".transport"].map((q) => { const r = document.querySelector(q)!.getBoundingClientRect(); return [innerWidth > 900 && r.x, r.y, r.width, r.height]; })));
+  const boxes = (): Promise<string> => page.evaluate(() => JSON.stringify(["#loop", "#tempo", "#transposed", ".bar-tabs", ".transport"].map((q) => { const r = document.querySelector(q)!.getBoundingClientRect(); return [innerWidth > 900 && r.x, r.y, r.width, r.height]; })));
   for (const width of [2300, 1440, 1100, 800, 420]) {
     await page.setViewportSize({ width, height: 800 });
     await page.click("#loop"); await page.click("#loop");

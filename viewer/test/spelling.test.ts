@@ -4,7 +4,7 @@ import "./setup.ts";
 import type { Edit } from "../src/contract.ts";
 import { applyEdits } from "../src/edits.ts";
 import { readScore, type Score } from "../src/score.ts";
-import { doubtfulWords, isKnown, plainWord, settleWord, type WordList } from "../src/spelling.ts";
+import { doubtfulWords, isKnown, plainWord, settleSyllables, settleWord, wordAnswers, type WordList } from "../src/spelling.ts";
 
 const common = new Set("down where about every never heaven listening love light the way sing singing happy holiday bear walk begin beginning wonder".split(" "));
 const list: WordList = { common, all: common };
@@ -73,4 +73,12 @@ test("beats, clipped words and words that two singers break off together are not
   const broken = "mel- where's the mel- o- dy";
   assert.deepEqual(of(broken, broken), []);
   assert.deepEqual(of(broken, "down _ the mel- o- dy"), ["melwhere's"], "one singer alone may be misread");
+});
+
+test("what a person typed counts wherever the word stands, and every answer can be listed", () => {
+  const xml = song("down doyn zyx way", "doyn doyn the way"), score = read(xml), [doyn, zyx] = doubtfulWords(score, [], list);
+  assert.deepEqual(settleSyllables(score, [], doyn, ["doyn"]), [], "nothing typed, nothing changed");
+  const edits = settleWord(score, settleSyllables(score, [], doyn, ["dawn"]), zyx, null), answers = wordAnswers(read(xml, edits), edits);
+  assert.deepEqual(answers.map((a) => [a.was, a.now, a.kept, a.edits.length]), [["doyn doyn", "dawn dawn", false, 2], ["doyn", "dawn", false, 1], ["zyx", "zyx", true, 1]]);
+  assert.deepEqual(wordAnswers(score, edits.map((e) => ({ ...e, status: "undone" as const }))), []);
 });

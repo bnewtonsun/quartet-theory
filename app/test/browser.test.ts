@@ -76,15 +76,78 @@ test("the balance of a chord can be seen and switched off, and the choice is rem
   assert.ok(await page.locator(".sheet .loudness").count() > 20);
   await page.locator("g.note .notehead").first().click();
   assert.equal(await page.locator(".members .meter").count(), 4);
-  await page.click(".levels >> text=Hear");
-  await page.click(".levels >> text=Show");
+  await page.click("#bar-hear");
+  await page.click("#bar-hear-row >> text=Balance");
+  await page.click("#bar-view");
+  await page.click("#bar-view-row >> text=Balance");
   await page.waitForFunction(() => !document.querySelector(".sheet .loudness") && document.querySelector("g.note .degree"));
   assert.equal(await page.locator(".members .meter").count(), 0);
   await page.reload();
   await page.setInputFiles("input[type=file]", example);
   await page.waitForSelector("g.note .degree");
   assert.equal(await page.locator(".sheet .loudness").count(), 0);
-  assert.deepEqual(await page.locator(".levels button").evaluateAll((all) => all.map((b) => b.getAttribute("aria-pressed"))), ["false", "false", "true"]);
+  assert.deepEqual(await page.locator(".mixer button", { hasText: /^(Balance|Follow)$/ }).evaluateAll((all) => all.map((b) => b.getAttribute("aria-pressed"))), ["false", "false", "true"]);
+  await page.close();
+});
+
+test("hidden parts leave the music, an empty staff goes with them, and the sound stays", async () => {
+  const page = await opened(example), part = (name: string) => page.locator("#bar-view-row").getByRole("button", { name, exact: true });
+  const staves = (n: number) => page.waitForFunction((want) => [...document.querySelectorAll(".sheet g.measure")].every((m) => m.querySelectorAll(":scope > g.staff").length === want) && document.querySelector(".sheet .degree"), n);
+  const notes = (): Promise<number> => page.locator(".sheet g.note").count(), all = await notes(), verse = await words(page, ".sheet g.syl"), names = await words(page, ".sheet .chord-name");
+  await staves(2);
+  await part("Tenor").click();
+  await page.waitForFunction((n) => document.querySelectorAll(".sheet g.note").length < n && document.querySelector(".sheet .degree"), all);
+  await staves(2);
+  await part("Lead").click();
+  await staves(1);
+  // The words are printed for the lead, so they move to the baritone. The chords still count all four.
+  assert.deepEqual(await words(page, ".sheet g.syl"), verse);
+  assert.deepEqual(await words(page, ".sheet .chord-name"), names);
+  assert.equal(await page.locator(".sheet .melody").count(), 0);
+  await part("Bass").dblclick();
+  await staves(1);
+  await page.waitForFunction(() => [...document.querySelectorAll("#bar-view-row [aria-label='Parts you see'] button")].map((b) => b.getAttribute("aria-pressed")).join() === "false,false,false,true");
+  assert.ok(await part("Bass").isDisabled(), "one part always stays");
+  assert.deepEqual(await page.locator("#bar-hear-row .parts").first().locator("button").evaluateAll((b) => b.map((x) => x.getAttribute("aria-pressed"))), ["true", "true", "true", "true"]);
+  await page.locator(".sheet g.note .notehead").first().click();
+  assert.equal(await page.locator(".members tr[data-voice]").count(), 4);
+  // A word that moved is still the lead's.
+  await page.locator(".sheet g.syl").first().click();
+  assert.equal(await page.locator(".whose [aria-pressed=true]").innerText(), "Lead");
+  const { "score.musicxml": score } = unzipSync(await saved(page, "Save"));
+  assert.deepEqual(score, unzipSync(readFileSync(example))["score.musicxml"]);
+  await page.close();
+});
+
+test("a question about a hidden part brings that part back", async () => {
+  const page = await opened(`${sample}score.musicxml`, `${sample}reading.json`);
+  await page.locator("#bar-view-row >> text=Tenor").dblclick();
+  await page.waitForFunction(() => !document.querySelector('[id="n3R"]') && document.querySelector(".sheet .degree"));
+  await page.click("#tab-check");
+  await page.locator(".item", { hasText: "Measure 2, baritone" }).click();
+  await page.waitForSelector('[id="n3R"] .notehead');
+  await page.waitForSelector(".sheet .asking");
+  await page.close();
+});
+
+test("the buttons at the bottom stay in one row, and the bar keeps its height", async () => {
+  const page = await opened(example);
+  for (const width of [1920, 1440, 1100, 900]) {
+    await page.setViewportSize({ width, height: 640 });
+    const heights = new Set<number>();
+    for (const row of ["view", "hear", "control"]) {
+      await page.click(`#bar-${row}`);
+      if (row === "control" && width === 1920) { await page.click("[aria-label='Down a half step']"); await page.waitForSelector("#original-key"); }
+      const [tall, over, tops] = await page.evaluate(() => { const m = document.querySelector(".mixer:not([hidden])")!; return [document.querySelector<HTMLElement>(".transport")!.offsetHeight, m.scrollWidth - m.clientWidth, new Set([...m.children].filter((c) => c.getClientRects().length).map((c) => { const r = c.getBoundingClientRect(); return Math.round((r.top + r.bottom) / 2); })).size] as const; });
+      heights.add(tall);
+      assert.ok(over <= 0 && tops === 1, `${row} at ${width}: ${over} too wide, ${tops} rows`);
+    }
+    assert.equal(heights.size, 1, `at ${width}`);
+  }
+  await page.focus("#bar-control");
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await page.evaluate(() => document.activeElement!.id), "bar-view");
+  assert.ok(await page.locator("#bar-view-row").isVisible());
   await page.close();
 });
 
@@ -127,7 +190,7 @@ test("a click on a word opens the words of that singer's measure, and the order 
   const field = page.locator(".words input:focus");
   assert.equal(await field.inputValue(), "As");
   await field.fill("When");
-  await page.click("text=Commit these words");
+  await page.click("text=/^Commit measure .* and stay here$/");
   await page.waitForFunction(() => document.querySelector("g.syl")!.textContent!.trim() === "When");
   await page.click(".place >> text=Close");
 
@@ -331,7 +394,7 @@ test("a singer can get words of their own, or those of another singer", async ()
   assert.equal(await field.inputValue(), lead[0]);
   await field.fill("Doo");
   await page.locator(".words input").nth(1).fill("_");
-  await page.click("text=Commit these words");
+  await page.click("text=/^Commit measure .* and stay here$/");
   await page.waitForFunction(() => [...document.querySelectorAll("g.syl")].some((g) => g.textContent!.trim() === "Doo"));
   const edits = JSON.parse(strFromU8(unzipSync(await saved(page, "Save"))["corrections.json"])).edits as { noteId: string; field: string; after: string; by: { kind: string } }[];
   const doo = edits.find((e) => e.after === "Doo")!;

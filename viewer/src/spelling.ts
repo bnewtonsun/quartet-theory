@@ -1,6 +1,6 @@
 /** A basic spell check: finds sung words that no word list knows, because they are often misread on the page. */
 import type { Edit } from "./contract.ts";
-import { decisions } from "./edits.ts";
+import { decisions, isApplied, isPerson } from "./edits.ts";
 import { decide } from "./review.ts";
 import type { Note, Score } from "./score.ts";
 
@@ -178,4 +178,39 @@ export function settleWord(score: Score, edits: Edit[], doubt: WordDoubt, word: 
     const texts = word === null ? p.texts : word === "" ? p.texts.map(() => "") : respelled(p, word)!;
     return p.notes.reduce((so, n, i) => (word === null || texts[i] !== p.texts[i] ? decide(score, so, n.id, { field: "lyric", value: texts[i], verse: p.verse }) : so), all);
   }, edits);
+}
+
+/** Records the syllables that a person typed for a doubted word, everywhere that it stands with the same syllables. Nothing changes when they are as before. */
+export function settleSyllables(score: Score, edits: Edit[], doubt: WordDoubt, texts: string[]): Edit[] {
+  const was = doubt.places[0].texts;
+  if (texts.every((t, i) => t === was[i])) return edits;
+  return doubt.places.filter((p) => p.texts.join("/") === was.join("/"))
+    .reduce((all, p) => p.notes.reduce((so, n, i) => (texts[i] === was[i] ? so : decide(score, so, n.id, { field: "lyric", value: texts[i], verse: p.verse })), all), edits);
+}
+
+/** What a person decided about words: the same answer in all its places. */
+export interface WordAnswer { was: string; now: string; kept: boolean; places: { measure: number; voice: string; noteIds: string[] }[]; edits: string[] }
+
+/** Every word that a person changed or kept, in the order of the music. What they asked the assistant for is listed elsewhere. */
+export function wordAnswers(score: Score, edits: Edit[]): WordAnswer[] {
+  const mine = new Map<string, Edit[]>(), lines = new Map<string, { note: Note; edits: Edit[] }[]>(), out = new Map<string, WordAnswer>();
+  for (const e of edits) if (e.field === "lyric" && e.noteId && isApplied(e) && isPerson(e) && !e.by?.through) {
+    const key = `${e.noteId}/${e.verse ?? 1}`;
+    mine.set(key, [...(mine.get(key) ?? []), e]);
+  }
+  for (const note of score.notes) for (let verse = 1; verse < 10; verse++) {
+    const found = mine.get(`${note.id}/${verse}`), line = `${note.measure}/${note.voice}/${verse}`;
+    if (found) lines.set(line, [...(lines.get(line) ?? []), { note, edits: found }]);
+  }
+  for (const line of lines.values()) for (const kept of [false, true]) {
+    const some = line.filter((x) => ((x.edits[0].before ?? "") === (x.edits.at(-1)!.after ?? "")) === kept);
+    if (!some.length) continue;
+    const join = (of: (x: typeof some[number]) => string | undefined): string => some.map(of).filter(Boolean).join(" ");
+    const was = join((x) => x.edits[0].before), now = join((x) => x.edits.at(-1)!.after), key = JSON.stringify([was, now]);
+    const answer = out.get(key) ?? { was, now, kept, places: [], edits: [] };
+    answer.places.push({ measure: some[0].note.measure, voice: some[0].note.voice, noteIds: some.map((x) => x.note.id) });
+    answer.edits.push(...some.flatMap((x) => x.edits.map((e) => e.id)));
+    out.set(key, answer);
+  }
+  return [...out.values()];
 }

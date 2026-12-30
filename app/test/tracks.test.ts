@@ -55,6 +55,7 @@ test("the tracks are a fourth sound that keeps its own clock", async () => {
   const page = await opened(project);
   assert.deepEqual(await page.locator("#instrument option").allTextContents(), ["Voices", "Piano", "Organ", "Sung tracks"]);
   assert.equal(await page.locator("#instrument").inputValue(), "voices");
+  await page.click("#bar-hear");
   await page.selectOption("#instrument", "tracks");
   await page.waitForFunction(() => (document.getElementById("tempo") as HTMLInputElement).title.includes("was sung at"));
   assert.match(await page.locator(".where").innerText(), /0:12/);
@@ -69,7 +70,7 @@ test("the tracks are a fourth sound that keeps its own clock", async () => {
   // The lead holds A3 through the first two chords.
   const before = [await levelAt(53), await levelAt(57)];
   assert.ok(Math.min(...before) > -50, String(before));
-  await page.click(".parts >> text=Lead");
+  await page.click("#bar-hear-row >> text=Lead");
   await page.waitForTimeout(1000);
   const without = await levelAt(57);
   assert.ok(without < before[1] - 25, `the lead went from ${before[1]} to ${without} dB`);
@@ -79,6 +80,7 @@ test("the tracks are a fourth sound that keeps its own clock", async () => {
 
 test("a click plays one syllable, and the other sounds are as before", async () => {
   const page = await opened(project);
+  await page.click("#bar-hear");
   await page.selectOption("#instrument", "tracks");
   await page.waitForFunction(() => (document.getElementById("tempo") as HTMLInputElement).title.includes("was sung at"));
   await starts(page);

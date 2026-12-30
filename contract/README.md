@@ -271,7 +271,7 @@ The service can also get tracks from a website made with HarmonySite, through th
 | `POST /api/vocals/library/site` with `{"address"}` | 200 and the same, after a look at the website, without any login. 422 when it can't be reached |
 | `POST /api/vocals/library/site/sign-in` with `{"username", "password", "stay"}` | 200 and the same. 422 when the website refuses |
 | `POST /api/vocals/library/site/sign-out` | 200 and the same. Forgets the user name and the password |
-| `GET /api/vocals/library/site/tracks?title=<title>` | 200 with `songs`: each has a `title`, `tracks` with `id` and `name`, and `fits`, which is true for the open song and null when that is not certain. A track with a `link` can only be opened in the browser. The list is used again for ten minutes, except with `again=yes` |
+| `GET /api/vocals/library/site/tracks?title=<title>` | 200 with `songs`: each has a `title`, `tracks` with `id` and `name`, and `fits`, which is true for the open song and null for up to five close titles. The songs are in the order of the alphabet, without "The" or "A" at the start. The titles come from the website's table of songs, because its files only name the number of their song. A track with a `link` can only be opened in the browser. The list is used again for ten minutes, except with `again=yes` |
 | `POST /api/vocals/library/site/tracks/<id>?title=<title>&song=<song>` | 204. Downloads a track into the song's folder |
 | `POST /api/vocals/library/downloads` | 200 with `watching` and `files`. From now on, sound files that come into the Downloads folder are new |
 | `GET /api/vocals/library/downloads` | 200 and the same. `files` has the `id` and `name` of each new one |

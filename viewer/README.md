@@ -41,6 +41,7 @@ Each file names its score by hash.
 | `edits.ts`, `relay.ts` | Apply corrections. `relay.ts` lays a measure out again when a note is added or changes singer |
 | `transpose.ts` | Moves the song to the key that a person chose, and corrections back to the key of the page. `ui.ts` holds the song in both keys, and everything on the screen uses the chosen one |
 | `review.ts` | Lists what is worth checking, and records decisions |
+| `parts.ts` | Leaves hidden parts, and staves without a visible part, out of the drawn music. The song keeps them |
 | `shared.ts` | Whose words a singer without words of their own sings in a measure |
 | `spelling.ts` | The spell check of the sung words, for the Check tab. The host passes in the words as `wordList` |
 | `engrave.ts`, `circle.ts` | Draw the score and the circle of fifths |
@@ -74,7 +75,7 @@ best, and a note without a recording is made from the nearest one.
 ## Sung tracks
 
 A project with `vocals/tracks/` gets a fourth sound, "Sung tracks". All tracks run on one clock at their own tempo, and a click
-on a note plays that singer's syllable. With "Hear" off, the balance is taken out of the singing again.
+on a note plays that singer's syllable. With "Balance" off under "Hear", the balance is taken out of the singing again.
 
 Sung tracks play at any tempo of the slider with the pitch unchanged. `src/slow.ts` decides where every sound goes: beats stay
 even, vowels change their length and consonants do not. `src/stretch.ts` makes the slower singing in pieces of about 9 seconds, shortly

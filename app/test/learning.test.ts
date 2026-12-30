@@ -215,6 +215,7 @@ test("the chord and the words light up while a track plays, in the music and on 
 });
 
 test("tracks in another key than the music are named, and those of the same key come first", async () => {
+  await page.click("#bar-control");
   await page.click("[aria-label='Up a half step']");
   await page.waitForSelector("#track-key >> text=these tracks are in the original key, B♭ major. The music is in B major now.");
   const moved = join(library, "Aura Lee (B major)");

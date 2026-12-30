@@ -206,6 +206,7 @@ test("the ball follows the music from the phrase that is clicked, and transposin
   await page.waitForFunction(() => Number(document.querySelector(".now-ball")!.getAttribute("cx")) > 400);
   await page.locator(".transport [aria-label='Pause']").click();
   await page.waitForFunction(() => Number(document.querySelector(".now-ball")!.getAttribute("cx")) < 0);
+  await page.click("#bar-control");
   await page.click("[aria-label='Up a half step']");
   await page.waitForFunction(() => document.querySelector("#transposed small"));
   assert.equal(await page.locator(".map .card").count(), 2);

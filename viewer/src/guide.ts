@@ -61,9 +61,9 @@ export const GUIDE: Topic[] = [
         "**An orange ring** marks a note that the reader doubts. It waits for you in the Check tab.",
         "**A dashed blue ring** marks a note that was corrected, and blue words were corrected too.",
         "**Green behind a note** shows how loud it should be in its chord: the deeper the green, the louder."],
-      "Use **−** and **+** at the bottom to change the size of the music, or hold Ctrl and turn the mouse wheel over it. Drag the border of the panel to make it wider or narrower, and double-click the border for the usual width."] },
+      "Under **View** at the bottom, **−** and **+** change the size of the music, or hold Ctrl and turn the mouse wheel over it. **Tenor, Lead, Baritone, Bass** beside them hide a part and bring it back. See “See only some of the parts”. Drag the border of the panel to make it wider or narrower, and double-click the border for the usual width."] },
     { title: "Who has the melody", body: [
-      "The yellow line runs through the melody from the first note to the last, also where it goes to another part for a while. **Melody**, at the bottom, turns it on and off. A PDF that you save has the line when it is on.",
+      "The yellow line runs through the melody from the first note to the last, also where it goes to another part for a while. **Melody**, under **View** at the bottom, turns it on and off. A PDF that you save has the line when it is on.",
       ["A dotted line on the page that leads from one part to another counts most. The app finds these lines when it reads a PDF, though it can miss some on a worn scan.",
         "Without a dotted line, the app goes by the notes and the words. It notices when another part sings alone, or sings the words while the lead rests, holds a note or sings “doo”.",
         "When all four sing the same words together, the notes don't tell who has the melody. The line then stays on the lead, and that can be wrong."],
@@ -85,21 +85,30 @@ export const GUIDE: Topic[] = [
     { title: "Chord runs", body: [
       "“Chord runs in this song” lists places where the harmony follows a known pattern, such as several steps around the circle of fifths. Click one to hear it by itself and have it explained."] },
     { title: "Balance: how loud each note should be", body: [
-      "Some notes of a chord should be stronger than others, so that the chord rings and the melody stays clear. **Show** under Balance colors the notes by that, and the Chord tab says why. **Hear** plays them that way. The order comes from published barbershop advice, and the amounts are our own estimate. Your director and your ears decide."] },
+      "Some notes of a chord should be stronger than others, so that the chord rings and the melody stays clear. **Balance** under **View** at the bottom colors the notes by that, and the Chord tab says why. **Balance** under **Hear** plays them that way. The order comes from published barbershop advice, and the amounts are our own estimate. Your director and your ears decide."] },
     { title: "Change the name of a chord", body: [
       "The same notes can often have more than one name. The app chooses by the bass note, the key and the chords around it. If you know better, open **Change this name** in the Chord tab, and pick one of the other names or set the root and the kind yourself. The chords around it are then worked out again. You can go back to the app's name at any time."] },
   ] },
   { id: "play", title: "Playing a song", about: "Tempo, transposing, and repeating a few measures", entries: [
     { title: "The controls at the bottom", body: [
       ["**Play** starts and stops the song. Drag the slider to go to another place. While it plays, the chord and the words being sung light up.",
-        "**Tenor, Lead, Baritone, Bass** turn a part off and on. Double-click a part to hear it alone.",
-        "**Transpose** moves the whole song up or down. See “Transpose a song”.",
-        "**Tempo** sets the speed in beats a minute. The pitch stays the same. It goes from 20 to 240 with every sound. Sung tracks sound most natural near the tempo they were sung in.",
+        "The three tabs beside the slider choose what stands in the row below it.",
+        "**View** is for what you see: the line through the melody, the parts, the colors of the balance, and the size of the music.",
+        "**Hear** is for what you hear. **Tenor, Lead, Baritone, Bass** turn a part off and on. Double-click a part to hear it alone. **Balance** plays each note as loud as it should be.",
+        "**Sound**, also under **Hear**, chooses voices, piano or organ. **Sung tracks** is there too when Synthesizer V has sung the song.",
+        "**Control** has the tempo, the loop and the key. **Tempo** sets the speed in beats a minute. The pitch stays the same. It goes from 20 to 240 with every sound. Sung tracks sound most natural near the tempo they were sung in.",
         "**Loop** repeats a few measures. See “Practice a few measures over and over”.",
-        "**Sound** chooses voices, piano or organ. **Sung tracks** is there too when Synthesizer V has sung the song.",
+        "**Transpose** moves the whole song up or down. See “Transpose a song”.",
         "**Marks** follows printed signs such as rit., a tempo and mf. Turn it off for a steady tempo and loudness. It is there only when the song has such marks."]] },
+    { title: "See only some of the parts", body: [
+      "Under **View** at the bottom, click a part to hide it or bring it back. Double-click it to see it alone. A staff disappears when neither of its parts is shown, so more music fits on the screen. One part always stays.",
+      ["What you see and what you hear are separate. You can look at your own part and hear all four.",
+        "Words that are printed only for a hidden part move to one that you see.",
+        "Chord names and numbers still count all four parts.",
+        "If a question in the Check tab is about a hidden part, that part comes back.",
+        "PDF, MusicXML and MIDI files always have every part. A song that you open starts with all of them."]] },
     { title: "Transpose a song", body: [
-      "Under **Transpose** at the bottom, **−** and **+** move the whole song by a half step, up to an octave. The key that you get stands between them, and **Original key** takes you back. The song sounds the same, only higher or lower, as if you had started from another note on the pitch pipe.",
+      "Choose **Control** at the bottom. Under **Transpose**, **−** and **+** move the whole song by a half step, up to an octave. The key that you get stands between them, and **Original key** takes you back. The song sounds the same, only higher or lower, as if you had started from another note on the pitch pipe.",
       ["The music is written anew with the right key signature. Every note moves by the same number of letters and of half steps, so B up a whole step is C♯ and never D♭, and chords keep their shape on the page.",
         "Playing, the pitch pipe, new singing, and the clean copy, MusicXML and MIDI files all follow the new key.",
         "**Original page** and “Original pages with chords (PDF)” stay in the song's original key, because they show the printed page. The app says so there.",
@@ -107,9 +116,9 @@ export const GUIDE: Topic[] = [
         "Notes are easiest to compare with the printed page in the original key. Your corrections count in every key.",
         "Saving the project keeps the key you chose."]] },
     { title: "Practice a few measures over and over", body: [
-      "Press **Loop** at the bottom, and choose the first and last measure in the box that opens above it. They are shaded in the music, and **Play** repeats them without a gap. This works with every sound, sung tracks included.",
+      "Choose **Control** at the bottom, press **Loop**, and choose the first and last measure in the box that opens above it. They are shaded in the music, and **Play** repeats them without a gap. This works with every sound, sung tracks included.",
       ["Set a slower **Tempo** first if the place is hard. With “5% faster each time” or “10% faster each time”, the tempo then rises until it is back at the song's own.",
-        "Double-click your part to hear it alone, or turn it off and sing it yourself with the other three.",
+        "Under **Hear**, double-click your part to hear it alone, or turn it off and sing it yourself with the other three.",
         "If the song sings those measures more than once, the time through that you are in is repeated.",
         "The button left of **Play** goes back to the start of the loop.",
         "Press **Loop** again to play the whole song."]] },
@@ -126,11 +135,12 @@ export const GUIDE: Topic[] = [
       "“There is no note here” removes a note, and “Add a missing note” adds one. When a singer has no note in a chord, **Add** in the Chord tab does the same."] },
     { title: "Words that look misread", body: [
       "The Check tab also lists sung words that are not in the app's word list, such as “doyn” for “down”. They are orange in the music. No Claude key is needed for this.",
-      ["**Change to** puts in a likely word. What another singer has at the same moment comes first.", "**Compare with the page** shows the printed measure, so that you can type the word yourself. It is only about that word, and then takes you back to the list.", "**It is right** keeps a name or an unusual sound, and the app does not ask again."],
+      ["**Change to** puts in a likely word. What another singer has at the same moment comes first.", "**Compare with the page** goes through the words one at a time, beside the printed measure. Each button says what it does and what comes next. You can also type what is printed, or skip a word.", "**It is right** keeps a name or an unusual sound, and the app does not ask again."],
+      "After the last word the list says how many you changed, kept and skipped, and leads back to the skipped ones. **Words you changed or kept** lists every answer with an **Undo** button.",
       "An answer counts wherever the same word stands. A misread word that is a real word too, such as “own” for “down”, is not found."] },
     { title: "Correct the words", body: [
       "Click a word in the music, or choose **Fix the words** in the Chord tab. You see all the words of one singer in that measure, with a column for each verse. Write one syllable for each note, and leave a note empty when the syllable before it is held.",
-      "The printed words often stand there once for several singers. A singer who has none of their own sings them too, and the app says so. You don't have to copy them. If a singer sings the wrong ones, choose that singer at the top, choose to give that singer **words of their own** and write the right ones, or press the name of another singer beside **Same words as**. Then commit them. To make a singer hold a syllable while the others go on to a new word, type _ on that note. No Claude key is needed for any of this."] },
+      "The printed words often stand there once for several singers. A singer who has none of their own sings them too, and the app says so. You don't have to copy them. If a singer sings the wrong ones, choose that singer at the top, choose to give that singer **words of their own** and write the right ones, or press the name of another singer beside **Same words as**. Then commit them. Words that you typed and did not commit are kept, and the app offers to commit them or throw them away. To make a singer hold a syllable while the others go on to a new word, type _ on that note. No Claude key is needed for any of this."] },
     { title: "Correct repeats, tempo and loudness", body: [
       "Click a chord in the measure and choose **Repeats, tempo and loudness**. Tick the signs that are printed there. The app shows at once in which order the song is then sung. In the same place you can add or remove marks such as rit. or mf."] },
     { title: "A measure that doesn't add up", body: [
@@ -155,7 +165,7 @@ export const GUIDE: Topic[] = [
   ] },
   { id: "notes", title: "Notes for each part", about: "Your range, your landmarks and your own notes", entries: [
     { title: "Get to know your part", body: [
-      "Open the Notes tab, and choose a part. **Range** shows its lowest and highest note, and where most of the singing lies. All four parts share one scale, so you can compare them. When you transpose the song, the range moves with it.",
+      "Open the Notes tab, and choose a part. **Range** shows its lowest and highest note, and where most of the singing lies. Its two ends are named above the bar. Below it, each small tick is a half step, and each long one is a C, where a new octave begins. All four parts share one scale, so you can compare them. When you transpose the song, the range moves with it.",
       "**Landmarks** are places worth knowing before you get there: larger steps while the chord changes, one note that stays through many chords, your first note in a new key, and notes only a half step from another singer's. Each says why it is listed and gives a tip. Click one to see it larger and marked in the music, and click it again to let go. **Hear it** plays those measures. The same step later in the song is listed once, with “also” and its measure.",
       "The app chooses landmarks by advice from barbershop arrangers and research on singing, and the tips follow published advice by coaches and teachers, who are named under About. How it weighs them is our own estimate. Places with a note that the reader doubts are left out until you settle it in the Check tab."] },
     { title: "Write your own notes", body: [
@@ -204,7 +214,7 @@ export const GUIDE: Topic[] = [
       , ["**By the Synthesizer V plugin**: this is how it starts out. Press **Sing this song**, and the app does the rest. It takes a few minutes, depending on the song and your PC, and you can go on using the app. With about 9 GB of free memory, all four parts are sung at the same time.",
         "**In the Synthesizer V program**: choose this under **Settings** in the menu. It takes more steps, but you can make your own changes to the tracks, such as the timing, the pitch or the sound of a voice. The app writes the project and opens it there. Change what you like, then export the four tracks into the folder that is shown. The app picks them up by itself."]] },
     { title: "Listen and keep it", body: [
-      "The singing appears as **Sung tracks** under Sound. Save the song to keep it. If you correct notes later, press **Sing it again** so that the singing matches. **Tempo** at the bottom slows the tracks down for practice without singing again. For learning tracks in another tempo, sing the song again. The tempo stands beside that button. In the Synthesizer V program, send the song again instead. “About how it is sung” lists anything that could not be sung as written."] },
+      "The singing appears as **Sung tracks** under **Hear** at the bottom, beside Sound. Save the song to keep it. If you correct notes later, press **Sing it again** so that the singing matches. **Tempo**, under **Control** at the bottom, slows the tracks down for practice without singing again. For learning tracks in another tempo, sing the song again. The tempo stands beside that button. In the Synthesizer V program, send the song again instead. “About how it is sung” lists anything that could not be sung as written."] },
   ] },
   { id: "tracks", title: "Learning tracks", about: "Make, play and mix tracks for practice", entries: [
     { title: "Make them", body: [
@@ -222,7 +232,7 @@ export const GUIDE: Topic[] = [
     { title: "Get tracks from your chorus's website", body: [
       "Many choruses keep their tracks on a website made with HarmonySite. The app can list those of the open song, if the chorus lets programs read them.",
       { steps: ["Open “Get tracks from your chorus's website” at the bottom of the Tracks tab, enter the address of the website, and choose **Continue**.", "Sign in with the user name and password that you use there. You see what your login may see.", "Choose **Add** beside a track, or add all of them. They are copied into the folder of the song."] },
-      "If the title on the website is not the same, choose it under “Another title on the website”. Videos and files that are kept elsewhere open in your browser.",
+      "If the title on the website is only close, it stands under “Close matches” at the top of the list of songs. Below it are all songs from A to Z. Type a part of a title to make the list shorter. Videos and files that are kept elsewhere open in your browser.",
       "Your password goes only to that website, over a safe connection. With **Stay signed in on this computer**, your computer keeps it locked for your account. **Sign out** removes it.",
       "Tracks are for the members of the chorus. Ask before you pass them on."] },
     { title: "Get tracks from other websites", body: [
@@ -269,7 +279,7 @@ export const GUIDE: Topic[] = [
     { title: "The song was read badly", body: [
       ["Try a better scan, or a PDF straight from the notation program.", "Check that the page has two staves with two parts on each. Other layouts can end up with the wrong singers.", "If a few measures are wrong, correct them in Check. If many are, a check with Claude can save time."]] },
     { title: "There is no sound", body: [
-      ["Make sure that the parts at the bottom are turned on. A part that is off is crossed out.", "Look at the volume in Windows, and at which speaker or headphones it uses.", "If “Sung tracks” is chosen under Sound, try another sound."]] },
+      ["Choose **Hear** at the bottom, and make sure that the parts are turned on. A part that is off is crossed out.", "Look at the volume in Windows, and at which speaker or headphones it uses.", "If “Sung tracks” is chosen under Sound, try another sound."]] },
     { title: "There is no Sing tab", body: [
       "The app did not find Synthesizer V Studio 2 Pro, or its features are switched off. “About” in the menu says which. You can change it under **Settings**."] },
     { title: "The song can't be sung", body: [

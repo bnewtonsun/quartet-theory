@@ -147,13 +147,15 @@ async function practice(page) {
   await page.waitForSelector("g.note .degree");
   const value = (id) => page.$eval(id, (e) => Number(e.value));
   const tempo = (to) => page.$eval("#tempo", (e, v) => { e.value = String(v); e.dispatchEvent(new Event("input")); e.dispatchEvent(new Event("change")); }, to);
+  await page.click("#bar-hear");
   await page.selectOption("#instrument", "tracks");
-  await page.waitForSelector("#tempo[title*='was sung at']");
+  await page.waitForSelector("#tempo[title*='was sung at']", { state: "attached" });
   await tempo(40);
   await page.click(".play");
   await page.waitForFunction(() => Number(document.getElementById("position").value) > 1, null, { timeout: 60000 });
   picture("sung tracks at half their tempo");
   await page.click(".play");
+  await page.click("#bar-control");
   await page.click("#loop");
   await page.selectOption("#loop-from", { index: 1 });
   await page.selectOption("#loop-to", { index: 1 });
@@ -214,6 +216,7 @@ async function practice(page) {
 /** Changes the open song and saves it with Save, which must not ask for a name but for a permission at most. */
 async function saves(page, file) {
   const before = readFileSync(file), shown = await page.textContent("#transposed");
+  await page.click("#bar-control");
   await page.click("[aria-label='Up a half step']");
   await page.waitForFunction((was) => document.querySelector("#transposed").textContent !== was, shown);
   await page.click("#menu-button");

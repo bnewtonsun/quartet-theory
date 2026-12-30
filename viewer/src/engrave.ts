@@ -299,10 +299,11 @@ export function annotate(svg: Element, { labels, degrees, doubtful, corrected, r
   }
   // The melody is one broad line behind everything else, through each line of music.
   const lines = new Map<Element, string[]>();
-  let last: { layer: Element; note: Element; voice: string; x: number; y: number } | null = null;
+  let last: { layer: Element; note: Element; voice: string; x: number; y: number } | null = null, apart = false;
   for (const { id, voice } of melody ?? []) {
     const note = svg.querySelector(`g.note[id="${id}"]`), use = note?.querySelector(":scope > g.notehead use"), [x, y] = at(use ?? null);
-    if (!note || !use) continue;
+    // Where the singer of the melody is hidden, the line stops, and begins again with the next one in view.
+    if (!note || !use) { last = null; apart = true; continue; }
     const layer = back(note);
     if (!lines.has(layer)) {
       lines.set(layer, []);
@@ -314,12 +315,14 @@ export function annotate(svg: Element, { labels, degrees, doubtful, corrected, r
       }
     }
     last = { layer, note, voice, x: x + 110, y };
-    lines.get(layer)!.push(`${x + 110} ${y}`);
+    // A line between two gaps can be a single note, which still shows as a dot.
+    lines.get(layer)!.push(apart && lines.get(layer)!.length ? `M${x + 110} ${y}l1 0` : `${x + 110} ${y}`);
+    apart = false;
   }
   for (const [layer, places] of lines) {
     const line = doc.createElementNS(SVG, "path");
     // The drawing has rules of its own for every path, so this one carries its style itself. A single note still shows as a dot.
-    for (const [k, v] of Object.entries({ class: "melody", d: `M${places.length > 1 ? places.join("L") : `${places[0]}l1 0`}`, style: `fill:none;stroke:${MELODY};stroke-width:230;stroke-linecap:round;stroke-linejoin:round` })) line.setAttribute(k, String(v));
+    for (const [k, v] of Object.entries({ class: "melody", d: `M${places[0]}${places.length === 1 || places[1].startsWith("M") ? "l1 0" : ""}${places.slice(1).map((p) => (p.startsWith("M") ? p : `L${p}`)).join("")}`, style: `fill:none;stroke:${MELODY};stroke-width:230;stroke-linecap:round;stroke-linejoin:round` })) line.setAttribute(k, String(v));
     layer.prepend(line);
   }
   // The two singers on a staff can be a step apart, which is less than the height of a number, so such pairs move apart.

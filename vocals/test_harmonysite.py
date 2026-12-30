@@ -41,8 +41,8 @@ class Answer(io.BytesIO):
 class Pretend:
     """The site, as an opener for harmonysite.py."""
 
-    def __init__(self, api=True, headers=True, rows=(), way=0):
-        self.api, self.headers, self.rows, self.asked, self.page, self.way, self.visited = api, headers, list(rows), [], 500, way, False
+    def __init__(self, api=True, headers=True, rows=(), way=0, titles=False, songs=True):
+        self.api, self.headers, self.rows, self.asked, self.page, self.way, self.visited, self.titles, self.songs = api, headers, list(rows), [], 500, way, False, titles, songs
 
     def __call__(self): return self
 
@@ -66,10 +66,17 @@ class Pretend:
         if what["endpoint"] == "authorise": return OKAY | dict(token="T1") if (what["username"], what["password"]) == ("sam", SECRET) else wrong("Invalid login")
         if not (self.headers and login) and what.get("token") != "T1": return wrong("No token specified")
         if self.headers and login and login != f"sam:::{SECRET}": return wrong("Invalid username or password")
-        assert (what["table"], what["Category"], what["output"]) == ("repfiles", "learning", "json")
+        # As the real site does, it gives the number of a song and the short names of choices, unless told to be friendly.
+        names = list(dict.fromkeys(r["Song"] for r in self.rows))
+        if what["table"] == "rep":
+            if not self.songs: return wrong("You do not have access to this table")
+            everything = [dict(id=str(i + 11), Song=f"{n} ", Category="general") for i, n in enumerate(names)]
+        else:
+            assert (what["table"], what["Category"], what["output"]) == ("repfiles", "learning", "json")
+            everything = [{k: v for k, v in r.items() if k not in ("sound", "file", "type")} | ({} if self.titles else dict(Song=str(names.index(r["Song"]) + 11))) for r in self.rows]
         first = int(what["startrec"]) - 1
-        rows = [{k: v for k, v in r.items() if k not in ("sound", "file", "type")} for r in self.rows[first:first + min(int(what["n"]), self.page)]]
-        return OKAY | dict(records={"@attributes": dict(available=str(len(self.rows)), count=str(len(rows)))} | ({} if not rows else dict(record=rows if len(rows) > 1 else rows[0])))
+        rows = everything[first:first + min(int(what["n"]), self.page)]
+        return OKAY | dict(records={"@attributes": dict(available=str(len(everything)), count=str(len(rows)))} | ({} if not rows else dict(record=rows if len(rows) > 1 else rows[0])))
 
 
 def row(given, song, name, recording="", ending=".mp3", **more):
@@ -123,6 +130,31 @@ def test_the_tracks_of_the_open_song_are_listed(signed_in):
     assert len(there.asked) == asked, "the list is used again"
     site.songs("Home Song", again=True)
     assert len(there.asked) > asked
+
+
+@pytest.mark.parametrize("how,wanted", [(dict(), ["Aura Lee", "Home Song"]), (dict(titles=True), ["Aura Lee", "Home Song"]), (dict(songs=False), ["Aura Lee", "Song number 12"])])
+def test_songs_have_their_titles(tmp_path, how, wanted):
+    """The site gives numbers. The titles are in the table of songs, or, for a login that may not see it, in the names of the files."""
+    file = f"{HOME}/dbaction.php?action=DownloadFile&dbase=repfiles&fldname=Filename&api=1&id=1^Aura_Lee-Bari_Left_16585933469326.mp3"
+    site = Site(tmp_path, Safe(), Pretend(rows=[row(1, "Aura Lee", "Bari Left", "stereo", Filename=file), row(2, "Home Song", "Bass", "missing")], **how))
+    site.look(HOME)
+    site.sign_in("sam", SECRET, False)
+    songs = site.songs("Aura Lee")["songs"]
+    assert [s["title"] for s in songs] == wanted and [s["fits"] for s in songs] == [True, False]
+    path, name = site.download("1")
+    assert name == "Aura Lee - Bari Left.mp3" and [t["name"] for t in songs[1]["tracks"]] == ["Bass Missing"]
+
+
+def test_close_titles_are_suggested_and_all_are_in_order(tmp_path):
+    titles = ["The Sweet River", "Zebra Song", "An Apple", "river", "Sweet River (Smith)", "Old River Medley", "Évening", "Banana"]
+    site = Site(tmp_path, Safe(), Pretend(rows=[row(i, t, "Lead") for i, t in enumerate(titles)]))
+    site.look(HOME)
+    site.sign_in("sam", SECRET, False)
+    fits = lambda title: {s["title"]: s["fits"] for s in site.songs(title)["songs"]}
+    assert list(fits("")) == ["An Apple", "Banana", "Évening", "Old River Medley", "river", "The Sweet River", "Sweet River (Smith)", "Zebra Song"] and not any(f is not False for f in fits("").values())
+    found = fits("Sweet River")
+    assert found["The Sweet River"] is True and [t for t, f in found.items() if f is None] == ["river", "Sweet River (Smith)"]
+    assert [t for t, f in fits("Bananas").items() if f is None] == ["Banana"] and all(f is False for f in fits("The One of My").values())
 
 
 def test_long_lists_and_single_rows_are_read_whole(tmp_path):

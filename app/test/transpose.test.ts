@@ -119,6 +119,7 @@ test("the buttons move the song, what is saved follows, and the original page ke
   await page.waitForFunction(() => document.querySelector(".place") === null);
   await key(page, "C major, transposed up 2");
   assert.deepEqual(await names(page), after);
+  await page.click("#bar-control");
   await page.click("#original-key");
   await page.waitForFunction(() => !document.querySelector(".credits")!.textContent!.includes("transposed"));
   assert.deepEqual(await names(page), before);
@@ -128,6 +129,7 @@ test("the buttons move the song, what is saved follows, and the original page ke
 
 test("a note corrected in another key is right in the original one too", async () => {
   const page = await opened(example);
+  await page.click("#bar-control");
   for (let i = 1; i <= 4; i++) { await page.click("[aria-label='Up a half step']"); await key(page, `transposed up ${i} half`); }
   await key(page, "D major");
   const id = (await page.locator("g.note:has(.notehead)").nth(20).getAttribute("id"))!;
@@ -146,14 +148,18 @@ test("a note corrected in another key is right in the original one too", async (
 
 test("singing in the old key gives way to another sound and says so", async () => {
   const page = await opened(sung);
+  await page.click("#bar-hear");
   await page.selectOption("#instrument", "tracks");
   await page.waitForFunction(() => document.querySelector<HTMLInputElement>("#tempo")!.title.includes("was sung at"));
+  await page.click("#bar-control");
   await page.click("[aria-label='Down a half step']");
   await page.waitForSelector(".notice >> text=The sung tracks were sung in F major");
   assert.notEqual(await page.inputValue("#instrument"), "tracks");
   assert.equal(await page.locator("#instrument option[value=tracks]").textContent(), "Sung tracks (F major)");
+  await page.click("#bar-hear");
   await page.selectOption("#instrument", "tracks");
   await page.waitForSelector(".notice >> text=These tracks were sung in F major, and the music is in E major");
+  await page.click("#bar-control");
   await page.click("#original-key");
   await page.waitForFunction(() => document.querySelector("#instrument option[value=tracks]")?.textContent === "Sung tracks");
   await page.close();

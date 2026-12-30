@@ -538,7 +538,7 @@ export class Singer {
     const status = {
       waiting: sung?.state === "singing" ? "Synthesizer V is singing this song." : alone && !all ? "The song is ready to be sung." : s.received ? "Synthesizer V has the song. Waiting for your exported tracks." : "The song is ready for Synthesizer V.",
       mixing: "Checking and mixing your tracks. This takes about half a minute.",
-      done: this.offered ? "The singing for this song is ready." : "The singing is in this song, as Sung tracks under Sound. Save the project to keep it.",
+      done: this.offered ? "The singing for this song is ready." : "The singing is in this song, as Sung tracks under Hear at the bottom. Save the project to keep it.",
       failed: "These tracks can't be used yet:",
     }[s.state];
     const step = (done: boolean, title: string, ...more: (Node | string | false)[]): HTMLElement => h("li", { class: done ? "ticked" : undefined }, h("strong", {}, title), done && h("span", { class: "visually-hidden" }, " (done)"), ...more);

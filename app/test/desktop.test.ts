@@ -57,7 +57,7 @@ const read = async (name: string): Promise<Record<string, Uint8Array>> => unzipS
 const moved = async (name: string): Promise<number | undefined> => JSON.parse(strFromU8((await read(name))["corrections.json"])).transpose;
 const said = (words: string): Promise<unknown> => page.waitForFunction((w) => document.querySelector(".notice:not([hidden])")?.textContent?.includes(w), words);
 /** Changes the song, so that there is something to save. */
-const up = async (): Promise<void> => { await page.click("[aria-label='Up a half step']"); await page.waitForFunction(() => { const e = new Event("beforeunload", { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; }); };
+const up = async (): Promise<void> => { await page.click("#bar-control"); await page.click("[aria-label='Up a half step']"); await page.waitForFunction(() => { const e = new Event("beforeunload", { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; }); };
 
 test("a song opened from a folder arrives in the page", async () => {
   assert.deepEqual(await page.evaluate(() => (window as unknown as { said: string[] }).said), ["ready"]);

@@ -19,7 +19,7 @@ from test_harmonysite import Pretend, Safe, row
 ffmpeg("-f", "lavfi", "-i", "sine=440:duration=2", home / "tone.mp3")
 tone = (home / "tone.mp3").read_bytes()
 names = [("Full Mix", "full mix"), ("Tenor", "single part only"), ("Tenor Left", "stereo"), ("Lead Left", "stereo")]
-rows = [row(i, "Aura Lee", *n, sound=tone) for i, n in enumerate(names)] + [row(9, "Aura Lee", "Dance", Filename={}, Video="abcdefghijk"), row(10, "Home Song", "Bass", sound=tone)]
+rows = [row(i, "Aura Lee", *n, sound=tone) for i, n in enumerate(names)] + [row(9, "Aura Lee", "Dance", Filename={}, Video="abcdefghijk"), row(10, "Home Song", "Bass", sound=tone), row(11, "Aura Lee Medley", "Bass", sound=tone), row(12, "You're Home", "Lead", sound=tone)]
 sites = dict(on=Pretend(rows=rows), off=Pretend(api=None))
 class Which:
     def open(self, request, timeout): return sites["off" if "closed" in request.full_url else "on"].open(request, timeout)
@@ -82,6 +82,40 @@ test("tracks come with a click", async () => {
   await page.selectOption("select#web-song", "Home Song");
   await page.waitForSelector("[aria-label='Add Bass']");
   await keep("added");
+});
+
+/** What the list of songs shows, with its headings. */
+const shown = (): Promise<string[]> => page.locator("select#web-song").evaluate((el) => [...el.children].flatMap((c) => c.tagName === "HR" ? ["---"] : c.tagName === "OPTGROUP" ? [`# ${(c as HTMLOptGroupElement).label}`, ...[...c.children].map((o) => o.textContent!)] : [c.textContent!]));
+
+test("close titles come first in the list, and again in their place from A to Z", async () => {
+  assert.deepEqual(await shown(), ["Choose a song", "# Close matches", "Aura Lee Medley (1)", "---", "# All songs from A to Z", "Aura Lee Medley (1)", "Home Song (1)", "You're Home (1)"]);
+  await page.selectOption("select#web-song", { index: 1 });
+  await page.waitForSelector("[aria-label='Add Bass']");
+  await page.selectOption("select#web-song", { index: 2 });
+  await page.waitForSelector("[aria-label='Add Bass']");
+  await page.route("**/library/site/tracks?**", async (r) => { const url = new URL(r.request().url()); url.searchParams.set("title", "Sweet Aura Lee"); await r.continue({ url: url.href }); });
+  await page.click("#web-tracks >> text=Look again");
+  await page.waitForSelector("text=Close matches are at the top of the list.");
+  assert.deepEqual((await shown()).slice(0, 5), ["Choose a song", "# Close matches", "Aura Lee (5)", "Aura Lee Medley (1)", "---"]);
+  await keep("suggested");
+  await page.unroute("**/library/site/tracks?**");
+  await page.click("#web-tracks >> text=Look again");
+  await page.waitForSelector("text=Close matches are at the top of the list.", { state: "detached" });
+});
+
+test("a part of a title makes the list shorter", async () => {
+  await page.fill("#web-find", "home");
+  assert.deepEqual(await shown(), ["Choose a song", "Home Song (1)", "You're Home (1)"], "without headings when nothing in it is close");
+  await page.fill("#web-find", "home youre");
+  await page.waitForSelector("[aria-label='Add Lead']"); // the only one is chosen
+  await page.fill("#web-find", "medl");
+  assert.deepEqual((await shown()).length, 6);
+  await page.waitForSelector("[aria-label='Add Bass']");
+  await page.fill("#web-find", "zzz");
+  await page.waitForSelector("text=No title has “zzz” in it.");
+  assert.equal(await page.locator("[aria-label='Add Bass']").count(), 0);
+  await page.fill("#web-find", "");
+  assert.equal((await shown()).length, 8);
 });
 
 test("a site without the interface is opened in the browser, and what is downloaded there is offered", async () => {

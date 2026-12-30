@@ -2,11 +2,18 @@
   {
     "version": "0.28",
     "date": null,
-    "title": "Fewer needless questions about the words",
+    "title": "Tabs at the bottom, choosing the parts you see, and fewer needless questions about the words",
     "changes": [
+      "The buttons at the bottom of the window are in three tabs beside the progress bar: View, Hear and Control. Each tab has one row, so nothing wraps to another line anymore.",
+      "View: choose which parts you see. A staff disappears when neither of its parts is shown, so more music fits on the screen. What you see and what you hear are separate.",
       "Words: where one line of words is printed for several singers, the app now says whose words a singer sings, instead of showing empty boxes to fill in. There is nothing to copy.",
-      "Check: “Compare with the page” is only about the word in question, and takes you back to the list afterwards.",
-      "Check: the spell check no longer asks about a bass's “d” beside “dm”, about words such as “stopin'”, or about a word that two singers break off together to begin another one."
+      "Check: “Compare with the page” goes through the words that look misread one at a time. Each button says what it does and what comes next, and the app tells you what it just did, with a way to undo it.",
+      "Check: at the end you see how many words you changed, kept and skipped, and can go back to the skipped ones. “Words you changed or kept” lists all your answers.",
+      "Words: the buttons under “Fix the words” name the measure they commit and the one they open. Words that you typed but did not commit are no longer lost when you go somewhere else.",
+      "Check: the spell check no longer asks about a bass's “d” beside “dm”, about words such as “stopin'”, or about a word that two singers break off together to begin another one.",
+      "Tracks from your chorus's website: songs are listed by their titles instead of numbers, and the app finds the tracks of the open song by itself.",
+      "Tracks from your chorus's website: when no title is exactly the same, close ones are at the top of the list, under a heading of their own. Below them are all songs from A to Z, and typing a part of a title makes the list shorter.",
+      "Notes tab: the picture of a part's range now names its lowest and highest note, and has a small tick for each half step and a long one for each octave."
     ]
   },
   {

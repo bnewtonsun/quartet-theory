@@ -116,6 +116,7 @@ test("in a transposed song, Claude compares with the page in its key, and its co
     await page.goto(address);
     await page.setInputFiles("input[type=file]", example);
     await page.waitForSelector("g.note .degree");
+    await page.click("#bar-control");
     await page.click("[aria-label='Down a half step']");
     await page.waitForFunction(() => document.querySelector(".credits")!.textContent!.includes("A major, transposed down 1 half step"));
     await page.click("#tab-check");

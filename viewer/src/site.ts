@@ -24,6 +24,11 @@ export interface WebTracks {
   take(song: SongRef, download: string): Promise<NewDownloads>;
 }
 
+/** Letters and digits only, so that "youre" finds "You're". */
+const plain = (text: string): string => text.normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+/** Whether a title has every word that was typed, or a part of one. */
+const has = (title: string, typed: string): boolean => typed.split(/\s+/).every((w) => plain(title).includes(plain(w)));
+
 export class WebPanel {
   readonly view: HTMLDetailsElement;
   private readonly service: WebTracks;
@@ -39,6 +44,8 @@ export class WebPanel {
   private busy = "";
   private fault = "";
   private picked = "";
+  /** What was typed to shorten the list of titles. */
+  private typed = "";
   /** Goes up with every song that is opened, so that late answers for another one are dropped. */
   private turn = 0;
   private readonly body = h("div", { class: "web-body" });
@@ -53,7 +60,7 @@ export class WebPanel {
   opened(): void {
     this.turn++;
     this.songs = null;
-    [this.picked, this.fault, this.busy] = ["", "", ""];
+    [this.picked, this.typed, this.fault, this.busy] = ["", "", "", ""];
     this.here.clear();
     if (this.view.open) void this.start(); else this.site = null;
   }
@@ -93,7 +100,7 @@ export class WebPanel {
   }
 
   private async look(address: string): Promise<void> {
-    if (await this.work("Looking at the website", async () => { this.site = await this.service.look(address); this.songs = null; this.changing = false; }) && this.site?.signedIn) await this.list();
+    if (await this.work("Looking at the website", async () => { this.site = await this.service.look(address); this.songs = null; this.changing = false; [this.picked, this.typed] = ["", ""]; }) && this.site?.signedIn) await this.list();
   }
 
   private async signIn(username: string, password: string, stay: boolean): Promise<void> {
@@ -133,7 +140,7 @@ export class WebPanel {
     // What was typed stays when something goes wrong.
     const typed = [...this.body.querySelectorAll("input")].map((i) => [i.id, i.value] as const);
     this.body.replaceChildren(...(!site ? [] : !site.address || this.changing ? this.askAddress(site) : !site.answers ? this.closed(site) : !site.signedIn ? this.askLogin(site) : this.choices(site)));
-    for (const [id, value] of typed) { const field = id && this.body.querySelector<HTMLInputElement>(`#${id}`); if (field && field.type !== "checkbox" && !field.value) field.value = value; }
+    for (const [id, value] of typed) { const field = id && this.body.querySelector<HTMLInputElement>(`#${id}`); if (field && field.type !== "checkbox" && field.type !== "search" && !field.value) field.value = value; }
     for (const b of this.body.querySelectorAll("button")) if (this.busy) b.disabled = true;
     this.say();
     this.paintDownloads();
@@ -167,17 +174,31 @@ export class WebPanel {
     const foot = h("div", { class: "row" }, h("button", { class: "small", type: "button", onclick: () => void this.list(true) }, "Look again"), this.outside(site.address!, "Open the website", "small button"),
       h("button", { class: "small", type: "button", id: "web-out", onclick: () => void this.work("Signing out", async () => { this.site = await this.service.signOut(); this.songs = null; }) }, "Sign out"), this.other());
     if (!this.songs) return [foot];
-    const mine = this.songs.filter((s) => s.fits), maybe = this.songs.filter((s) => s.fits === null), rest = this.songs.filter((s) => s.fits === false), out: Node[] = mine.map((s) => this.tracks(s));
-    if (!mine.length) out.push(h("p", {}, `${site.name ?? site.address} has no tracks under the title “${this.song()?.title ?? ""}”.`));
-    if (!mine.length) out.push(...maybe.map((s) => this.tracks(s)));
-    const others = mine.length ? [...maybe, ...rest] : rest;
-    if (others.length) {
-      const pick = h("select", { id: "web-song", onchange: () => { this.picked = pick.value; this.paint(); } }, h("option", { value: "" }, "Choose"), ...others.map((s) => h("option", { value: s.title, selected: s.title === this.picked }, `${s.title} (${s.tracks.length})`)));
-      out.push(h("label", { class: "field", for: "web-song" }, "Another title on the website", pick));
-      const chosen = others.find((s) => s.title === this.picked);
-      if (chosen) out.push(this.tracks(chosen));
-    }
+    const mine = this.songs.filter((s) => s.fits), close = this.songs.filter((s) => s.fits === null), others = this.songs.filter((s) => !s.fits), out: Node[] = mine.map((s) => this.tracks(s));
+    if (!this.songs.length) return [h("p", {}, `There are no learning tracks on ${site.name ?? site.address} that your login may see.`), foot];
+    if (!mine.length) out.push(h("p", {}, `No song on ${site.name ?? site.address} has exactly the title “${this.song()?.title ?? ""}”.${close.length ? " Close matches are at the top of the list." : ""}`));
+    if (others.length) out.push(this.library(others, close, mine.length > 0));
     return [...out, foot];
+  }
+
+  /** The close titles first, and then all of them in the order of the alphabet, the close ones too. What is typed makes both fewer. Only the list changes while a person types. */
+  private library(songs: SiteSong[], close: SiteSong[], more: boolean): HTMLElement {
+    const field = h("input", { type: "search", id: "web-find", autocomplete: "off", spellcheck: "false", placeholder: "Part of a title", value: this.typed, oninput: () => { this.typed = field.value; draw(); } });
+    const pick = h("select", { id: "web-song", onchange: () => { this.picked = pick.value; show(); } }), place = h("div", {}), count = h("small", { class: "hint", role: "status", id: "web-count" });
+    const show = (): void => { const song = songs.find((s) => s.title === this.picked); place.replaceChildren(...(song ? [this.tracks(song)] : [])); };
+    const draw = (): void => {
+      const typed = plain(this.typed) ? this.typed.trim() : "", fit = typed ? songs.filter((s) => has(s.title, typed)) : songs;
+      if (typed) this.picked = fit.length === 1 ? fit[0].title : fit.some((s) => s.title === this.picked) ? this.picked : "";
+      const near = fit.filter((s) => close.includes(s)), option = (s: SiteSong): HTMLElement => h("option", { value: s.title }, `${s.title} (${s.tracks.length})`);
+      pick.replaceChildren(h("option", { value: "" }, fit.length ? "Choose a song" : "No song"),
+        ...(near.length ? [h("optgroup", { label: "Close matches" }, ...near.map(option)), h("hr"), h("optgroup", { label: "All songs from A to Z" }, ...fit.map(option))] : fit.map(option)));
+      pick.value = this.picked; // of a title that is there twice, the first
+      pick.disabled = !fit.length;
+      count.textContent = !typed ? `${songs.length} ${songs.length === 1 ? "song" : "songs"}, with the number of tracks after each title` : fit.length ? `${fit.length} of ${songs.length} songs` : `No title has “${typed}” in it.`;
+      show();
+    };
+    draw();
+    return h("div", { class: "web-library" }, h("label", { class: "field", for: "web-find" }, more ? "Find another song on the website" : "Find the song on the website", field), h("label", { class: "field", for: "web-song" }, "Songs on the website", pick), count, place);
   }
 
   private tracks(song: SiteSong): HTMLElement {

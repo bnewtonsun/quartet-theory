@@ -15,13 +15,16 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from difflib import SequenceMatcher
 from pathlib import Path
 
 from keeper import Keeper
 from library import SOUNDS, Refusal, alike, bare, what_it_is, words
 
-FILES = "repfiles"  # HarmonySite's table of the files that belong to songs
+FILES, SONGS = "repfiles", "rep"  # HarmonySite's tables of the files that belong to songs, and of the songs
 PAGE, MOST = 500, 20_000  # rows in one answer, and altogether
+SUGGESTED = 5  # titles, when none is that of the open song
+SMALL = set("a an and at by for from in i is it me my of on or our the to we with you your medley".split())  # words that say little about which song it is
 FRESH = 600  # seconds that a list is used again
 WAIT = 30  # seconds for an answer
 MAX_MEGABYTES = 300
@@ -89,6 +92,19 @@ def token_in(answer):
 
 
 def ending_of(name): return Path(name.rsplit("^", 1)[-1]).suffix.lower()
+
+
+def near(one, other):
+    """How close two titles are, or 0 when it is not worth asking. Goes further than `alike`, since here it only costs a look: "Caroline" and "Sweet Caroline"."""
+    a, b = ({w for w in words(t.replace("'", "").replace("’", "")) if w not in SMALL} for t in (one, other))
+    return SequenceMatcher(None, bare(one), bare(other)).ratio() if alike(one, other) or a and b and (a <= b or b <= a) else 0
+
+
+def title_in(address, name):
+    """The title in the name that HarmonySite gives to a file, such as "Home_Song-Tenor_16585933469326.mp3", or "" when there is none."""
+    file = address.rsplit("^", 1)[1] if "^" in address else ""
+    found = re.fullmatch(rf"(.+)-{re.escape(re.sub(r'\W+', '_', name))}_\d{{10,}}\.\w+", file)
+    return found[1].replace("_", " ").strip() if found else ""
 
 
 def label(name, recording):
@@ -223,15 +239,7 @@ class Site:
     def fetch(self):
         """Reads the list of learning tracks from the site."""
         if self.secret() is None: raise Refusal("Sign in to your chorus's site first.")
-        rows, start = [], 1
-        try:
-            while start <= MOST:
-                records = self.browse(table=FILES, Category="learning", n=PAGE, startrec=start).get("records") or {}
-                got = listed(records.get("record"))
-                rows += got
-                start += len(got)
-                there = str((records.get("@attributes") or {}).get("available", ""))
-                if not got or not there.isdigit() or start > int(there): break
+        try: rows = self.read(FILES, Category="learning")
         except NotSignedIn:
             self.password = self.token = None
             raise Refusal("The site did not accept this user name and password. Check both. If they work on the site itself, ask your administrator whether your login may use HarmonySite's API.") from None
@@ -239,7 +247,25 @@ class Site:
             self.kept["answers"] = False
             self.keep()
             raise Refusal("This site does not let programs read its tracks. You can download them in your browser instead.") from None
+        # A site names the song of a file by its number in the table of songs. One that gives the title right away is taken at its word.
+        if any(text_of(r.get("Song")) for r in rows) and all(text_of(r.get("Song")).isdigit() for r in rows if text_of(r.get("Song"))):
+            try: titles = {str(r.get("id")): text_of(r.get("Song")) for r in self.read(SONGS)}
+            except (NotSignedIn, Off): titles = {}  # this login may see the files and not the songs
+            for r in rows:
+                if number := text_of(r.get("Song")): r["Song"] = titles.get(number) or title_in(text_of(r.get("Filename")), text_of(r.get("Name"))) or f"Song number {number}"
         self.rows, self.read_at = {t["id"]: t for r in rows if (t := self.track(r))}, time.monotonic()
+
+    def read(self, table, **only):
+        """All rows of a table that the member may see."""
+        rows, start = [], 1
+        while start <= MOST:
+            records = self.browse(table=table, n=PAGE, startrec=start, **only).get("records") or {}
+            got = listed(records.get("record"))
+            rows += got
+            start += len(got)
+            there = str((records.get("@attributes") or {}).get("available", ""))
+            if not got or not there.isdigit() or start > int(there): break
+        return rows
 
     def track(self, row):
         """What is known about one row, or None when there is nothing to hear in it."""
@@ -265,7 +291,9 @@ class Site:
             if self.rows is None or again or time.monotonic() - self.read_at > FRESH: self.fetch()
             out = {}
             for t in self.rows.values(): out.setdefault(t["song"], []).append(t)
-            fits = lambda song: bool(title) and (True if bare(song) == bare(title) else None if alike(song, title) else False)
+            same = {song for song in out if title and bare(song) == bare(title)}
+            close = sorted((song for song in out if title and song not in same and near(song, title)), key=lambda song: -near(song, title))[:SUGGESTED]
+            fits = lambda song: True if song in same else None if song in close else False
             public = lambda t: dict(id=t["id"], name=t["name"], **({"link": t["link"]} if t["link"] else {}))
             return dict(songs=[dict(title=song, fits=fits(song), tracks=[public(t) for t in tracks]) for song, tracks in sorted(out.items(), key=lambda s: bare(s[0]))])
 

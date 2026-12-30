@@ -111,10 +111,18 @@ export class NotesTab {
   private range(part: PartNotes): HTMLElement {
     // All singers share one scale, so that the parts can be compared.
     const all = this.host.voices().flatMap((v) => { const p = this.host.part(v.id); return p ? [p.lowest, p.highest] : []; }).map((p) => midiOf(parsePitch(p)));
-    const low = Math.min(...all) - 1, high = Math.max(...all) + 1, at = (pitch: string): number => ((midiOf(parsePitch(pitch)) - low) / (high - low)) * 100;
+    const low = Math.min(...all) - 1, high = Math.max(...all) + 1, place = (midi: number): number => ((midi - low) / (high - low)) * 100, at = (pitch: string): number => place(midiOf(parsePitch(pitch)));
     const bar = (kind: string, from: string, to: string): HTMLElement => h("i", { class: kind, style: `left:${at(from)}%;width:${Math.max(1, at(to) - at(from))}%` });
+    // Labels of a very small range stand to the left and right of it, so that they don't cover each other.
+    const [least, most] = [part.lowest, part.highest].map((p) => midiOf(parsePitch(p))), close = most - least < 5;
+    const end = (pitch: string, side: string): HTMLElement => h("b", { class: close && most > least ? side : "", style: `left:${at(pitch)}%` }, pretty(pitch));
+    // A tick for every half step, and a longer one with its name for every C, where a new octave begins.
+    const ticks = Array.from({ length: high - low + 1 }, (_, i) => low + i).map((midi) => h("i", { class: midi % 12 ? "" : "octave", style: `left:${place(midi)}%` }, midi % 12 ? "" : `C${midi / 12 - 1}`));
     return h("div", { class: "range" },
-      h("div", { class: "range-bar", "aria-hidden": "true" }, bar("whole-range", part.lowest, part.highest), bar("usual", part.low, part.high)),
+      h("div", { class: "range-picture", "aria-hidden": "true" },
+        h("div", { class: "range-ends" }, end(part.lowest, "before"), most > least && end(part.highest, "after")),
+        h("div", { class: "range-bar" }, bar("whole-range", part.lowest, part.highest), bar("usual", part.low, part.high)),
+        h("div", { class: "range-ticks" }, ...ticks)),
       h("p", {}, "From ", h("strong", {}, pretty(part.lowest)), " to ", h("strong", {}, pretty(part.highest)), `, and mostly between ${pretty(part.low)} and ${pretty(part.high)}.`));
   }
 
