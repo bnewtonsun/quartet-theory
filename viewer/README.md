@@ -25,7 +25,7 @@ Save writes to the song file that is open, and Save as to a new one, when the ho
 | --- | --- |
 | Project | `score.musicxml` as the reader wrote it, `reading.json`, `corrections.json`, `original.pdf` (or `.png`, `.jpg`), and the corrected score with its analysis in `corrected/`. Entries from other programs are kept |
 | Original pages with chords | The original PDF with names and numbers written on it. Nothing printed is moved, covered or removed |
-| Clean new copy | The music drawn again, in the key that the song is transposed to, with everything printed around it on any page. Text of a scan is shown as a picture, because it can be misread. Then a list of what the app added and changed, and half a page of lines for notes by hand |
+| Clean new copy | The app asks first whether to show chord names, chord positions, balance and the melody line. The music is drawn again, in the key that the song is transposed to, with everything printed around it on any page. Text of a scan is shown as a picture, because it can be misread. Then a list of what the app added, what the person asked Claude to change and what they describe themselves, and half a page of lines for notes by hand |
 | MusicXML and MIDI | The corrected score, transposed in the same way. MIDI has one track for each part, with the words |
 
 `corrections.json` and `reading.json` describe the original score, and `corrected/analysis.json` describes the corrected one.
@@ -52,7 +52,7 @@ Each file names its score by hash.
 | `sing.ts` | The optional steps for Synthesizer V, shown when the host passes in `singSongs`, its service has found Synthesizer V and the person has not switched them off |
 | `first.ts`, `pipe.ts` | The "First pitch" tab and its pitch pipe, shown when the host passes in `firstPitch` |
 | `notes.ts` | The "Notes" tab: range and landmarks of each part, shown when the host passes in `partNotes`, and the notes people write, kept in `viewer/notes.json` |
-| `plan.ts`, `map.ts` | The song map: `plan.ts` holds the line, the sections and the notes, kept in `viewer/plan.json`, and `map.ts` draws them. `songForm`, passed in by the host, suggests the sections |
+| `plan.ts`, `map.ts` | The song map: `plan.ts` holds the line, the sections and the notes, kept in `viewer/plan.json`, `map.ts` draws them, and `mappdf.ts` puts the whole map on one page. `songForm`, passed in by the host, suggests the sections |
 | `wheel.ts` | The emotion wheel, which finds a word for a note of the song map |
 | `moment.ts` | What is sung at one moment: the words, and the place on the original page. It lights up during playback |
 | `learning.ts`, `deck.ts` | The "Learning tracks" tab with its player and mixer, shown when the host passes in `learningTracks` and its service answers |

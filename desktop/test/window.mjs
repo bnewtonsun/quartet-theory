@@ -62,9 +62,15 @@ async function save(page, what, target) {
   for (let i = 0; ; i++) {
     await page.click("#menu-button");
     if (what === "Save as") await page.click("#save-as");
-    else {
+    else if (what === "Song map") {  // it has a button of its own
+      await page.keyboard.press("Escape");
+      await page.click("#map-pdf");
+      await page.check("#paper-legal");
+      await page.click("dialog >> text=Export PDF");
+    } else {
       await page.click("#export-menu summary");
       await page.locator("#export-menu button", { hasText: what }).click();
+      if (what === "Clean new copy") await page.click("dialog >> text=Export PDF");  // the app asks first what to show
     }
     await pause(1000);
     // A slow PC may not be done with the file before, although it is there already. A person tries again.
@@ -209,6 +215,8 @@ async function practice(page) {
   const kept = unzipSync(await save(page, "Save as", join(results, "With a map.barbershop")));
   assert.ok(kept["viewer/plan.json"] && kept["viewer/notes.json"], Object.keys(kept).join(", "));
   assert.match(Buffer.from(kept["viewer/notes.json"]).toString("utf8"), /Bréathe here/);
+  assert.equal((await save(page, "Song map", join(results, "Song map.pdf"))).subarray(0, 4).toString(), "%PDF");
+  step("the song map is saved as a PDF");
   await page.click("#song-map");
   step("a song is transposed, and its notes and a line drawn with a finger are saved");
 }

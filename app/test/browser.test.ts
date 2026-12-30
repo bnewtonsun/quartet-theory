@@ -37,7 +37,11 @@ const words = async (page: Page, selector: string): Promise<string[]> => (await 
 async function saved(page: Page, name: string): Promise<Buffer> {
   await page.click("#menu-button");
   if (name !== "Save") await page.click("#export-menu summary");
-  const [file] = await Promise.all([page.waitForEvent("download"), page.click(name === "Save" ? "#save" : `#export-menu button:has-text("${name}")`)]);
+  const chosen = async (): Promise<void> => {
+    await page.click(name === "Save" ? "#save" : `#export-menu button:has-text("${name}")`);
+    if (name === "Clean new copy") await page.click("dialog >> text=Export PDF");
+  };
+  const [file] = await Promise.all([page.waitForEvent("download"), chosen()]);
   return readFileSync(await file.path());
 }
 
@@ -142,8 +146,14 @@ test("the logo stands before the first measure, halfway down the staves, and lea
 test("a line that is too full gives a measure to the next one, so that no words run into each other", async () => {
   const files = unzipSync(readFileSync(example)), long = strFromU8(files["score.musicxml"]).replace(/<syllabic>\w+<\/syllabic><text>[^<]*/g, "<syllabic>single</syllabic><text>strengthen");
   const page = await opened(example);
-  await page.setViewportSize({ width: 1280, height: 760 });
-  await page.evaluate(() => { const w = window as unknown as { drawn: number }; w.drawn = 0; new MutationObserver(() => w.drawn++).observe(document.querySelector(".sheet")!, { childList: true }); });
+  // At this width the words of the first line touch when the music is drawn for the first time.
+  await page.setViewportSize({ width: 1400, height: 760 });
+  await page.waitForTimeout(500);
+  await page.evaluate(() => {
+    const w = window as unknown as { lines: string[] }, sheet = document.querySelector(".sheet")!;
+    w.lines = [];
+    new MutationObserver(() => w.lines.push([...sheet.querySelectorAll("g.system")].map((s) => s.querySelectorAll("g.measure").length).join())).observe(sheet, { childList: true });
+  });
   await page.setInputFiles("input[type=file]", { name: "long.musicxml", mimeType: "application/xml", buffer: Buffer.from(long) });
   await page.waitForFunction(() => document.querySelector(".sheet g.syl")?.textContent?.includes("strengthen") && document.querySelector(".sheet .degree"));
   const gaps = await page.evaluate(() => [...document.querySelectorAll(".sheet g.system")].filter((s) => s.querySelectorAll("g.measure").length > 1).map((s) => {
@@ -151,7 +161,8 @@ test("a line that is too full gives a measure to the next one, so that no words 
     return Math.min(...boxes.slice(1).map((b, i) => b.left - boxes[i].right));
   }));
   assert.ok(gaps.every((g) => g > 3), gaps.join());
-  assert.ok(await page.evaluate(() => (window as unknown as { drawn: number }).drawn) > 1, "the first try was too full");
+  const tries = await page.evaluate(() => (window as unknown as { lines: string[] }).lines);
+  assert.ok(new Set(tries).size > 1, `the first try was too full: ${tries.join(" then ")}`);
   assert.equal(await page.locator(".sheet g.measure").count(), 16);
   await page.close();
 });

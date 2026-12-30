@@ -20,6 +20,8 @@ export interface MapHost {
   now(): number | null;
   /** Plays from here. */
   hear(at: number): void;
+  /** Saves the whole map as a PDF. */
+  print(): void;
 }
 
 const KINDS: Record<Kind, string> = { story: "Story", singing: "Singing" };
@@ -195,6 +197,7 @@ export class SongMap {
         this.drawTools();
         this.drawWorld();
       }, { "aria-pressed": String(this.telling), id: "map-telling", title: "Show what you wrote about each section under it" }),
+      button("PDF", () => { this.closeEditor(); this.host.print(); }, { id: "map-pdf", title: "Save the whole map on one page, to print or to study without the app" }),
       wheelButton(() => this.findWord(), "map-wheel"),
       Object.keys(this.sizes).length ? button("Usual sizes", () => { this.sizes = {}; this.keepSizes(); this.drawWorld(); }, { id: "map-usual", title: "Give the notes, the line, the melody and the words their usual space again" }) : "", this.hint);
     this.hint.textContent = this.placing ? `Tap the place on the map for “${this.placing.toLowerCase()}”.` : this.marking ? "Tap the place on the map." : "Draw with your finger, a pen or the mouse. Tap to write a note.";

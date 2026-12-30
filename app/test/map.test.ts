@@ -286,3 +286,44 @@ test("the bands of the map can be sized by mouse and keyboard, and go back to th
   assert.equal((await bands())[2], words0);
   await page.click("#map-usual");
 });
+
+test("the whole map is saved on one landscape page of the chosen size", async (t) => {
+  await opened(example);
+  const box = await plot();
+  await page.mouse.move(box.x + 60, box.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 500, box.y + 80, { steps: 10 });
+  await page.mouse.up();
+  await page.locator(".map-sections button").nth(1).click();
+  await page.fill("#map-happens", "The blackbird sings.");
+  await page.press("#map-happens", "Tab");
+  // A note that is still open is on the page too.
+  await page.mouse.click(box.x + 300, box.y + 150);
+  await page.locator(".map textarea").fill("Whisper this, 😢 as if nobody hears");
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("#map-telling, #map-pdf, #map-wheel")].map((e) => e.id)), ["map-telling", "map-pdf", "map-wheel"]);
+  await page.click("#map-pdf");
+  assert.ok(await page.isChecked("#paper-letter"));
+  await keep("map-paper");
+  await page.click("dialog >> text=Cancel");
+  assert.equal(await page.locator("dialog[open]").count(), 0);
+  const print = async (): Promise<string> => {
+    const [file] = await Promise.all([page.waitForEvent("download"), page.click("dialog >> text=Export PDF")]), path = join(folder, "map.pdf");
+    assert.match(file.suggestedFilename(), / song map\.pdf$/);
+    await file.saveAs(path);
+    return path;
+  };
+  await page.click("#map-pdf");
+  await page.check("#paper-a3");
+  const path = await print(), raw = readFileSync(path, "latin1");
+  assert.equal(raw.match(/\/Type \/Page\b/g)?.length, 1);
+  assert.match(raw, /\/MediaBox \[0 0 1190\.5\d* 841\.8\d*\]/);
+  // The size is remembered.
+  await page.click("#map-pdf");
+  assert.ok(await page.isChecked("#paper-a3"));
+  await page.check("#paper-letter");
+  await print();
+  let words: string;
+  try { words = execFileSync("pdftotext", ["-layout", path, "-"]).toString(); } catch { return t.skip("pdftotext is not installed"); }
+  for (const w of [/Aura Lee/, /Whisper this/, /if nobody hears/, /The blackbird sings/, /willow/, /Strong feeling/]) assert.match(words, w);
+  assert.deepEqual(problems, []);
+});

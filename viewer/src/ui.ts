@@ -2,14 +2,14 @@
 import { after } from "./clock.ts";
 import "./style.css";
 import GUIDE from "../../contract/barbershop-guide.json" with { type: "json" };
-import { aboutSong, afterwards, type Arguments, AssistantProblem, type Change, changesBy, explainChord, type Finding, inWords as wordsFor, listChanges, listDoubts, type OpenSong, placesOf, planChanges, planConfirm, planRewrite, planUndo, rangeIn, readMeasures, takeBack, type Version as MadeVersion, voicingInWords } from "./assistant.ts";
+import { aboutSong, afterwards, type Arguments, askedFor, AssistantProblem, type Change, changesBy, explainChord, type Finding, inWords as wordsFor, listChanges, listDoubts, type OpenSong, placesOf, planChanges, planConfirm, planRewrite, planUndo, rangeIn, readMeasures, takeBack, type Version as MadeVersion, voicingInWords } from "./assistant.ts";
 import { askToCheck, type CheckPages, type CheckReport, dollars, REPORT, runCheck } from "./check.ts";
 import { circleSvg, nextAt } from "./circle.ts";
 import { onMac } from "./computer.ts";
 import { type Analysis, type Box, type Chord, type Edit, type PageText, type Progression, type Reading, sha256, type VoiceName } from "./contract.ts";
 import logoUrl from "../assets/logo.svg?url";
 import { barIcon, h, icon } from "./dom.ts";
-import { isApplied, applyEdits, decisions, openProposals, type Proposal } from "./edits.ts";
+import { applyEdits, decisions, openProposals, type Proposal } from "./edits.ts";
 import { type FirstKey, type FirstPitch, FirstPitchTab } from "./first.ts";
 import { type ConnectClaude, helpWindows, type Version, versionLine } from "./help.ts";
 import { type LearningTracks, LearningTab } from "./learning.ts";
@@ -20,6 +20,7 @@ import { annotate, crowded, draw, placeLogo, type Label, type Marks, printedChor
 import { decideMelody, endOfWords, melodyNotes, type Passage, passageAt, passagesOf } from "./melody.ts";
 import { writeMidi } from "./midi.ts";
 import { type SungSection, SongMap } from "./map.ts";
+import { askPaper, mapPdf } from "./mappdf.ts";
 import { isMixedUp, linesOf, type Piece, sortOut, sortPrinted, spansOf } from "./printed.ts";
 import { blank, type Melody, melodyOf, moved, PLAN, type Plan, readPlan, type SungMeasure, sungMeasures, writePlan } from "./plan.ts";
 import { NOTES, NotesTab, type PartNotes, readNotes, type Spot, writeNotes } from "./notes.ts";
@@ -546,7 +547,8 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   const tune = (): Balanced[] => shaped(hearLevels ? music!.balanced : music!.performance.notes);
 
   /** What gets drawn on the score and in the PDFs. */
-  const drawn = (): Marks => ({ ...music!.marks, levels: showLevels ? levelsOf(music!.analysis.chords) : undefined, melody: showMelody ? melodyNotes(music!.score, music!.passages).map(({ id, voice }) => ({ id, voice })) : undefined });
+  const drawn = (): Marks => ({ ...music!.marks, levels: showLevels ? levelsOf(music!.analysis.chords) : undefined, melody: showMelody ? melodyLine() : undefined });
+  const melodyLine = (): Marks["melody"] => melodyNotes(music!.score, music!.passages).map(({ id, voice }) => ({ id, voice }));
 
   /** A name the analyzer does not know, such as one from a newer version, must not keep a song from opening. */
   async function nameChords(xml: string, p: Project, roots?: (string | null)[]): Promise<Analysis> {
@@ -2347,6 +2349,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
       follow(performance.timeIn(i, score.measures[performance.spans[i].measure].start + (at - bars[i].at) * score.ticksPerQuarter));
       void togglePlay();
     },
+    print: () => void attempt(saveMap),
   });
   work.prepend(songMap.el);
   /** Shows the song map in place of the music and the tabs, or puts them back. */
@@ -2659,7 +2662,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     const plan = await planRewrite(song, args, services.voicing?.ranges(song.analysis) ?? {}), old = project!, settings = old.extras[SETTINGS];
     // A note stays where it was as long as its measure is still there.
     const written = readNotes(old.extras[NOTES]).filter((n) => !n.measureId || plan.score.measures.some((m) => m.id === n.measureId)), ownNotes: Project["extras"] = written.length ? { [NOTES]: writeNotes(written) } : {};
-    if (old.extras[PLAN]) ownNotes[PLAN] = old.extras[PLAN];
+    for (const name of [PLAN, OWN_CHANGES]) if (old.extras[name]) ownNotes[name] = old.extras[name];
     const kept: Project["extras"] = settings && plan.score.measures.length === song.score.measures.length ? { [SETTINGS]: settings, ...ownNotes } : ownNotes;
     const next: Project = { name: song.version ? old.name : `${old.name} (${plan.version.name})`, xml: plan.xml, reading: plan.reading, voices: old.voices, edits: plan.edits, original: null, notes: [],
       extras: { ...kept, [VERSION]: new TextEncoder().encode(`${JSON.stringify(plan.version, null, 1)}\n`) } };
@@ -2832,17 +2835,52 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     const { analysis, marks: { labels, degrees } } = ownMusic!, levels = drawn().levels;
     await put(`${project!.name} with chords${shift ? " (original key)" : ""}.pdf`, await annotateOriginal(project!.original!, project!.reading as Reading, analysis.chords, labels, degrees, levels, drawn().melody, async (n) => { const c = await pages?.page(n, 1700); return c ? c.getContext("2d")!.getImageData(0, 0, c.width, c.height) : null; }), "application/pdf");
   }
+  async function saveMap(): Promise<void> {
+    const paper = await askPaper(root);
+    if (!paper) return;
+    const sheet = { title: title.textContent || project!.name, credits: subtitle.textContent ?? "", song: melodyNow(), plan: planNow() };
+    await put(`${nameInKey()} song map.pdf`, await mapPdf(sheet, paper), "application/pdf");
+  }
+  /** What the person says about changes they made on purpose, kept with the song as they typed it. */
+  const OWN_CHANGES = "viewer/changes.txt";
+  /** Asks what the clean copy shows beside the notes, always beginning with the same choices, and what the person changed on purpose. Gives null when they cancel. */
+  function askClean(): Promise<{ names: boolean; numbers: boolean; balance: boolean; melody: boolean; own: string } | null> {
+    return new Promise((resolve) => {
+      const box = (id: string, checked: boolean): HTMLInputElement => h("input", { type: "checkbox", id: `clean-${id}`, checked });
+      const names = box("names", true), numbers = box("numbers", true), balance = box("balance", false), melody = box("melody", true);
+      const own = h("textarea", { id: "clean-own", rows: 3, maxlength: 4000, "aria-describedby": "clean-own-about" });
+      own.value = new TextDecoder().decode(source!.extras[OWN_CHANGES]);
+      const choice = (input: HTMLInputElement, name: string, about: string): HTMLElement => h("label", { class: "tick" }, input, h("span", {}, h("strong", {}, name), h("small", {}, about)));
+      const dialog = h("dialog", { class: "ask", "aria-labelledby": "clean-title" }, h("h2", { id: "clean-title" }, "What should the clean copy show?"),
+        h("form", { method: "dialog" }, choice(names, "Chord names", "Above the music"), choice(numbers, "Chord positions", "The number beside each note, such as 1 for the root"),
+          choice(balance, "Balance", "Colors behind the notes for how loud to sing them"), choice(melody, "Melody line", "A yellow line that follows the melody from singer to singer"),
+          h("label", { class: "field", for: "clean-own" }, "Changes you made on purpose (optional)", own),
+          h("p", { class: "hint", id: "clean-own-about" }, "The PDF lists them under “Quartet Theory additions”. Start a new line for each one. They are kept with the song."),
+          h("div", { class: "row end" }, h("button", { class: "plain" }, "Cancel"), h("button", { class: "strong", value: "save", autofocus: true }, "Export PDF"))));
+      dialog.addEventListener("close", () => { dialog.remove(); resolve(dialog.returnValue === "save" ? { names: names.checked, numbers: numbers.checked, balance: balance.checked, melody: melody.checked, own: own.value.trim() } : null); });
+      root.append(dialog);
+      dialog.showModal();
+    });
+  }
   async function saveClean(): Promise<void> {
+    const show = await askClean();
+    if (!show) return;
+    const { [OWN_CHANGES]: was, ...others } = source!.extras;
+    if (show.own !== new TextDecoder().decode(was)) {
+      keepExtras(show.own ? { ...others, [OWN_CHANGES]: new TextEncoder().encode(show.own) } : others);
+      unsaved = true;
+    }
+    const all = drawn(), marks: Marks = { ...all, labels: show.names ? all.labels : [], degrees: show.numbers ? all.degrees : new Map(), levels: show.balance ? levelsOf(music!.analysis.chords) : undefined, melody: show.melody ? melodyLine() : undefined };
     const { cleanCopy } = await import("./pdf.ts"), name = title.textContent ?? "", { reading, edits, xml } = project!, sheets = pages;
     const words = [...new DOMParser().parseFromString(xml, "text/xml").querySelectorAll("lyric > text")].map((t) => t.textContent ?? "");
     const signs = [...new DOMParser().parseFromString(music!.xml, "text/xml").querySelectorAll("direction-type > words")].map((t) => t.textContent ?? "");
-    const real = edits.filter((e) => isApplied(e) && ["set", "insert", "delete"].includes(e.op) && (e.op === "delete" || (e.before ?? "") !== (e.after ?? "")));
-    // Several changes in one measure stand together.
-    const told = Map.groupBy(wordsFor(music!.score, project!.voices, real), (w) => /^measure [^,:]+/i.exec(w)?.[0] ?? "");
-    const changes = [...versionOf(project!)?.changes.map((c) => [c.reason, c.steps.join("; ")].filter(Boolean).join(" ")) ?? [],
-      ...[...told].flatMap(([where, all]) => (where ? [`${where[0].toUpperCase()}${where.slice(1)}: ${all.map((w) => w.slice(where.length).replace(/^[,:]\s*/, "")).join("; ")}`] : all))].map((w) => pretty2(w).replace(/[^.]$/, "$&."));
+    const asked = askedFor({ edits, score: music!.score, voices: project!.voices, version: versionOf(project!) }).map(({ reason, steps }) => {
+      const what = steps.join("; "), why = reason.trim().replace(/[^.!?]$/, "$&.");
+      return pretty2([why, what && `${what[0].toUpperCase()}${what.slice(1)}`].filter(Boolean).join(" ")).replace(/[^.!?]$/, "$&.");
+    });
+    const changes = [...asked, ...show.own.split("\n").map((w) => w.trim()).filter(Boolean)];
     const logo = `data:image/svg+xml;base64,${btoa(await (await fetch(logoUrl)).text())}`;
-    await put(`${nameInKey()} clean copy.pdf`, await cleanCopy({ xml: music!.xml, title: name, printed: sortPrinted(credits(), name, spansOf(reading), new Set(words), signs), marks: drawn(), moved: shift ? `Transposed from ${keyIn(0)} to ${keyIn()}` : "", changes, logo,
+    await put(`${nameInKey()} clean copy.pdf`, await cleanCopy({ xml: music!.xml, title: name, printed: sortPrinted(credits(), name, spansOf(reading), new Set(words), signs), marks, room: show.names || show.numbers ? all.labels : [], moved: shift ? `Transposed from ${keyIn(0)} to ${keyIn()}` : "", changes, logo,
       original: sheets && reading ? { picture: (n) => sheets.page(n, 2550), shape: (n) => sheets.shape(n), scanned: reading.source.kind !== "engraved-pdf" } : undefined }), "application/pdf");
   }
 

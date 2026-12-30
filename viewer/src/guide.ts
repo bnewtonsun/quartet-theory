@@ -59,11 +59,12 @@ export const GUIDE: Topic[] = [
         "**The blue number beside a note** is its place in the chord: 1 is the root, 3 the third, 5 the fifth, ♭7 the seventh of a barbershop seventh.",
         "**An orange name with a question mark** is a best guess. Click the chord to see what else it could be.",
         "**An orange ring** marks a note that the reader doubts. It waits for you in the Check tab.",
+        "**Orange words** look misread. They are listed in the Check tab too.",
         "**A dashed blue ring** marks a note that was corrected, and blue words were corrected too.",
         "**Green behind a note** shows how loud it should be in its chord: the deeper the green, the louder."],
       "Under **View** at the bottom, **−** and **+** change the size of the music, or hold Ctrl and turn the mouse wheel over it. **Tenor, Lead, Baritone, Bass** beside them hide a part and bring it back. See “See only some of the parts”. Drag the border of the panel to make it wider or narrower, and double-click the border for the usual width."] },
     { title: "Who has the melody", body: [
-      "The yellow line runs through the melody from the first note to the last, also where it goes to another part for a while. **Melody**, under **View** at the bottom, turns it on and off. A PDF that you save has the line when it is on.",
+      "The yellow line runs through the melody from the first note to the last, also where it goes to another part for a while. **Melody**, under **View** at the bottom, turns it on and off.",
       ["A dotted line on the page that leads from one part to another counts most. The app finds these lines when it reads a PDF, though it can miss some on a worn scan.",
         "Without a dotted line, the app goes by the notes and the words. It notices when another part sings alone, or sings the words while the lead rests, holds a note or sings “doo”.",
         "When all four sing the same words together, the notes don't tell who has the melody. The line then stays on the lead, and that can be wrong."],
@@ -91,7 +92,7 @@ export const GUIDE: Topic[] = [
   ] },
   { id: "play", title: "Playing a song", about: "Tempo, transposing, and repeating a few measures", entries: [
     { title: "The controls at the bottom", body: [
-      ["**Play** starts and stops the song. Drag the slider to go to another place. While it plays, the chord and the words being sung light up.",
+      ["**Play** starts and stops the song. The first button on the left goes back to the start. Drag the slider to go to another place. While it plays, the chord and the words being sung light up.",
         "**<** and **>** beside **Play** go back or on by one note, and you hear the chord there. The left and right arrow keys do the same. They stop wherever a part that is turned on under **Hear** begins a note, so with only your part on, you step through your own notes. While the song plays, it goes on from the new place.",
         "The three tabs above the player choose which buttons stand beside them.",
         "**View** is for what you see: the line through the melody, the parts, the colors of the balance, and the size of the music.",
@@ -121,7 +122,7 @@ export const GUIDE: Topic[] = [
       ["Set a slower **Tempo** first if the place is hard. With “5% faster each time” or “10% faster each time”, the tempo then rises until it is back at the song's own.",
         "Under **Hear**, double-click your part to hear it alone, or turn it off and sing it yourself with the other three.",
         "If the song sings those measures more than once, the time through that you are in is repeated.",
-        "The button left of **Play** goes back to the start of the loop.",
+        "The first button on the left goes back to the start of the loop.",
         "Press **Loop** again to play the whole song."]] },
     { title: "Order of singing", body: [
       "Repeats, endings, D.S., D.C., Coda and Fine are followed, and each verse gets its own words. If the song goes to the wrong place, correct it under “Repeats, tempo and loudness” (see “Checking and correcting”)."] },
@@ -136,7 +137,7 @@ export const GUIDE: Topic[] = [
       "“There is no note here” removes a note, and “Add a missing note” adds one. When a singer has no note in a chord, **Add** in the Chord tab does the same."] },
     { title: "Words that look misread", body: [
       "The Check tab also lists sung words that are not in the app's word list, such as “doyn” for “down”. They are orange in the music. No Claude key is needed for this.",
-      ["**Change to** puts in a likely word. What another singer has at the same moment comes first.", "**Compare with the page** goes through the words one at a time, beside the printed measure. Each button says what it does and what comes next. You can also type what is printed, or skip a word.", "**It is right** keeps a name or an unusual sound, and the app does not ask again."],
+      ["**Change to** puts in a likely word. What another singer has at the same moment comes first. **Remove them** is there when notes or signs were read as words.", "**Compare with the page** goes through the words one at a time, beside the printed measure. Each button says what it does and what comes next. You can also type what is printed, or skip a word.", "**It is right** keeps a name or an unusual sound, and the app does not ask again."],
       "After the last word the list says how many you changed, kept and skipped, and leads back to the skipped ones. **Words you changed or kept** lists every answer with an **Undo** button.",
       "An answer counts wherever the same word stands. A misread word that is a real word too, such as “own” for “down”, is not found."] },
     { title: "Correct the words", body: [
@@ -182,7 +183,9 @@ export const GUIDE: Topic[] = [
         "Look closer with **+** and **−**, with two fingers, or with Ctrl and the mouse wheel. Up close, each word stands under its note. Farther away, the words wrap by phrase and then by section, and notes without room become dots that open when you tap them.",
         "Drag the small handles at the right edge, between the sticky notes, the line, the melody and the words, to give each more or less space. The up and down arrow keys move a handle too. Double-click one for its usual size, or press **Usual sizes** for all.",
         "**Mark the high point** puts a flag where you tap next.",
-        "Click the melody to hear the song from that phrase. A ball rides along your line while it plays."],
+        "**Undo** and **Redo** above the map take back a change to it, or bring it back.",
+        "Click the melody to hear the song from that phrase. A ball rides along your line while it plays.",
+        "**PDF** above the map saves the whole map on one landscape page, to print or to send to people who don't have the app. It asks for the page size first. Every note and everything you wrote about the sections is on the page in full. A long song is easier to read on a larger page, such as Tabloid or A3. A map without a line prints too, so that you can draw on paper."],
       "The melody is the one that the yellow line in the music follows. See “Who has the melody”."] },
     { title: "Make an interpretive plan", body: [
       "The panel beside the map, or under it in a narrow window, has two tabs. **Seven steps** is about the whole song, from finding the sections to writing down what the line means. Do them in any order, and leave out what you don't need. **By section** is about one section at a time. Click a section under the line to open it there and give it a name, to say what happens there and what is new when it comes back, to mark the hook, or to join it with the one before. **Start a new section here**, under a phrase, divides it at that phrase.",
@@ -223,7 +226,8 @@ export const GUIDE: Topic[] = [
       ["**Solo**: the part by itself.", "**Missing**: only the other three, so that you can sing yours.", "**Predominant**: the part louder than the others.", "**Left**: the part in the left ear and the others in the right."],
       "Each track begins with the key note on a pitch pipe. If it is the wrong note, choose the key in the First pitch tab first, and make the tracks again."] },
     { title: "Play them", body: [
-      "The Tracks tab lists the tracks of the open song. Click one to play it. When you change to another, it goes on from the same place. The slider between left and right changes how much you hear of each ear's channel. The chord and the words light up in the music while a track plays."] },
+      "The Tracks tab lists the tracks of the open song. Click one to play it. When you change to another, it goes on from the same place. The slider between left and right changes how much you hear of each ear's channel. The chord and the words light up in the music while a track plays.",
+      "If the song has more than one set of tracks, choose one under “Folder”. The app remembers your choice for this song, and a separate one for each key."] },
     { title: "Mix your own", body: [
       "Under “Mix your own”, each voice has a slider that you can move while it plays. This needs the four solo tracks, or the singing in the song."] },
     { title: "Use tracks that you already have", body: [
@@ -264,10 +268,11 @@ export const GUIDE: Topic[] = [
       "Songs are not saved by themselves. The app warns you before you open another song or close the window."] },
     { title: "Export for other programs", body: [
       "**Export**, in the same menu, always makes a new file and leaves the song file alone:",
-      ["**Original pages with chords (PDF)**: the pages as they were, with chord names and numbers added. Nothing that is printed is covered or removed.",
-        "**Clean new copy (PDF)**: the music drawn again, with everything that is printed around it: title, credits, copyright, and notes from any page. At the end it says what Quartet Theory added and what was changed, and half a page is ruled for your own notes.",
+      ["**Original pages with chords (PDF)**: the pages as they were, with chord names and numbers added. The line through the melody and the colors of the balance are there if they are turned on under **View**. Nothing that is printed is covered or removed.",
+        "**Clean new copy (PDF)**: the music drawn again. The app first asks whether to show chord names, chord positions, balance and the melody line. The copy has everything that is printed around the music: title, credits, copyright, and notes from any page. At the end it says what Quartet Theory added, and lists what you asked Claude to change and a new key. Your own corrections count as what the original says, so they are not listed. If you changed something on purpose, describe it in the box of that question. It is listed too, and kept with the song. Below that, half a page is ruled for your own notes.",
         "**MusicXML**: for notation programs such as MuseScore.",
-        "**MIDI**: one track for each part, with the words."]] },
+        "**MIDI**: one track for each part, with the words."],
+      "The song map has a PDF of its own, with the button **PDF** above the map. See “Draw the story of the song”."] },
     { title: "Before you share", body: [
       "Saving a copy does not give you the right to pass it on. If a song or an arrangement is under copyright, ask the owner before you share it. See “Copyright and AI”."] },
   ] },

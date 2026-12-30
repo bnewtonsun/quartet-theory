@@ -56,6 +56,9 @@ const put = (name: string, data: string): Promise<void> => page.evaluate(async (
 const read = async (name: string): Promise<Record<string, Uint8Array>> => unzipSync(Uint8Array.from(await page.evaluate(async (n) => [...new Uint8Array(await (await (await (await navigator.storage.getDirectory()).getFileHandle(n)).getFile()).arrayBuffer())], name)));
 const moved = async (name: string): Promise<number | undefined> => JSON.parse(strFromU8((await read(name))["corrections.json"])).transpose;
 const said = (words: string): Promise<unknown> => page.waitForFunction((w) => document.querySelector(".notice:not([hidden])")?.textContent?.includes(w), words);
+/** Marks the music on the screen, so that `arrived` waits for the next song and not for this one. */
+const expected = async (): Promise<void> => { await page.waitForSelector("g.note .degree"); await page.evaluate(() => document.querySelector(".sheet svg")!.setAttribute("data-before", "")); };
+const arrived = async (): Promise<void> => { await page.waitForSelector(".sheet svg:not([data-before]) g.note .degree"); await pause(200); };
 /** Changes the song, so that there is something to save. */
 const up = async (): Promise<void> => { await page.click("#bar-control"); await page.click("[aria-label='Up a half step']"); await page.waitForFunction(() => { const e = new Event("beforeunload", { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; }); };
 
@@ -71,11 +74,11 @@ test("a song opened from a folder arrives in the page", async () => {
 test("Save writes to the file that was opened, and Save as goes on in the new one", async () => {
   await put("Aura Lee.barbershop", example);
   await answer("Aura Lee.barbershop");
+  await expected();
   await menu("#menu >> text=Open");
   await page.waitForFunction(() => (window as unknown as Stand).asked.length === 1);
   assert.deepEqual(await asked(), ["open"]);
-  await pause(500);
-  await page.waitForSelector("g.note .degree");
+  await arrived();
   await up();
   await menu("#save");
   await said("Saved in Aura Lee.barbershop.");
@@ -109,14 +112,14 @@ test("Save writes to the file that was opened, and Save as goes on in the new on
 });
 
 test("a song opened from a folder is saved there, once the person allows it", async () => {
+  await expected();
   await page.evaluate((data) => {
     const w = window as unknown as Stand & { allow: boolean; kept: Blob | null }, bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
     Object.assign(w, { allow: false, kept: null });
     w.send({ type: "open" }, [{ name: "From a folder.barbershop", getFile: async () => new File([bytes], "From a folder.barbershop"), queryPermission: async () => "prompt", requestPermission: async () => (w.allow ? "granted" : "denied"),
       createWritable: async () => { let all: Blob; return { write: async (b: Blob) => { all = b; }, close: async () => { w.kept = all; }, abort: async () => {} }; } }]);
   }, example);
-  await pause(1000);
-  await page.waitForSelector("g.note .degree");
+  await arrived();
   await up();
   await menu("#save");
   await said("may not change From a folder.barbershop");

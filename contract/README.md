@@ -191,6 +191,10 @@ An app keeps entries it does not know when it saves again, so that other subsyst
 - The app finds each singer's range and landmarks again whenever it opens a song, and does not save them.
 - What the app says about a part never calls a place hard. Singers who expect trouble are more likely to have it.
 
+## Changes on purpose
+
+`viewer/changes.txt` holds what a person says about changes they made on purpose, as plain text in UTF-8 with a line for each. The clean copy prints them. It is left out while there are none.
+
 ## The song map
 
 `viewer/plan.json` holds the interpretive plan that the singers make together. It is left out while they have added nothing of their own.
@@ -323,5 +327,5 @@ An assistant such as the Claude app reads and changes the open song through the 
 `rewrite_song` goes beyond corrections: another key, new notes, more or fewer measures. It never touches the song it starts from. It makes a new song from the corrected score, with a new `score.musicxml`, so its corrections start empty apart from names of chords and keys that still fit.
 
 - Notes that were not rewritten keep their id. The song has no original page. Its `reading.json` names every sung note, without places on a page, and says again which of them were doubtful in the first song.
-- `assistant/version.json` in the song file tells how it was made: `name`, `madeFrom` (the `title`, `scoreSha256` and number of `doubtful` places of the first song, and the `ranges` of its singers) and `changes`, each with a `reason` and its `steps` in words. Other programs can leave it out.
+- `assistant/version.json` in the song file tells how it was made: `name`, `madeFrom` (the `title`, `scoreSha256` and number of `doubtful` places of the first song, and the `ranges` of its singers) and `changes`, each with a `reason` and its `steps` in words. `carried` lists in the same way what the person had asked for before the rewriting, such as a swap or a transposition. Other programs can leave it out.
 - `barbershop-guide.json` holds what an assistant should know about barbershop before it rewrites anything. The analyzer then lists notes out of range, crossed parts and incomplete chords.

@@ -410,6 +410,10 @@ a.plain { text-decoration: none; }
 .choice { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; cursor: pointer; }
 .choice span, .choice small { display: block; }
 .choice input { width: 18px; height: 18px; accent-color: var(--red); }
+.tick { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; cursor: pointer; }
+.tick input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--red); }
+.tick strong, .tick small { display: block; }
+.tick small { color: var(--muted); }
 .ask .field { display: block; margin-top: 10px; font-weight: 600; }
 .ask .field input { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; padding: 9px; font: inherit; font-weight: 400; border: 1px solid #8a969e; border-radius: 6px; }
 .row.end { justify-content: flex-end; margin-top: 18px; }

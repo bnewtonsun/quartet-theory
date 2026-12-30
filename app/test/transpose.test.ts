@@ -41,10 +41,17 @@ async function opened(file: string): Promise<Page> {
   await page.waitForSelector("g.note .degree");
   return page;
 }
-async function saved(page: Page, name: string): Promise<{ name: string; bytes: Buffer; path: string }> {
+/** `ticks` are the boxes to press in the question before a clean copy. */
+async function saved(page: Page, name: string, ticks: string[] = [], own = ""): Promise<{ name: string; bytes: Buffer; path: string }> {
   await page.click("#menu-button");
   if (name !== "Save") await page.click("#export-menu summary");
-  const [file] = await Promise.all([page.waitForEvent("download"), page.click(name === "Save" ? "#save" : `#export-menu button:has-text("${name}")`)]) as [Download, void];
+  const chosen = async (): Promise<void> => {
+    await page.click(name === "Save" ? "#save" : `#export-menu button:has-text("${name}")`);
+    if (name === "Clean new copy") for (const box of ticks) await page.click(`#clean-${box}`);
+    if (own) await page.fill("#clean-own", own);
+    if (name === "Clean new copy") await page.click("dialog >> text=Export PDF");
+  };
+  const [file] = await Promise.all([page.waitForEvent("download"), chosen()]) as [Download, void];
   const path = await file.path();
   return { name: file.suggestedFilename(), bytes: readFileSync(path), path };
 }
@@ -105,10 +112,27 @@ test("the buttons move the song, what is saved follows, and the original page ke
     assert.match(text(clean.path), /Aura Lee[^]*Quartet Theory additions[^]*Transposed from B♭ major[^]*Notes/);
     assert.match(text(pages.path), /B♭/);
     assert.doesNotMatch(text(clean.path), /B♭7?\s+(E♭|F7)/);
+    // What the person chose before the export is drawn, whatever the screen shows.
+    assert.match(text(clean.path), /Chord names above[^]*Numbers beside the notes/);
+    assert.doesNotMatch(text(clean.path), /Colors behind the notes/);
+    assert.match(text(clean.path), /yellow line/);
+    const other = text((await saved(page, "Clean new copy", ["names", "numbers", "balance", "melody"], "The bass sings an octave lower in measure 2.\n\nNew last word: “home”")).path);
+    assert.match(other, /Changed on purpose[^]*• The bass sings an octave lower in measure 2\.\s*• New last word: “home”/);
+    assert.match(other, /Colors behind the notes/);
+    assert.doesNotMatch(other, /Chord names above|Numbers beside|yellow line|C7/);
   }
+  await page.click("#menu-button");
+  await page.click("#export-menu summary");
+  await page.click("#export-menu button:has-text('Clean new copy')");
+  assert.deepEqual(await page.locator("dialog input").evaluateAll((all) => all.map((x) => (x as HTMLInputElement).checked)), [true, true, false, true], "it begins with the usual answers again");
+  if (canRead) assert.match(await page.inputValue("#clean-own"), /^The bass sings[^]*“home”$/, "the song keeps what the person wrote");
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/clean.png` });
+  await page.click("dialog >> text=Cancel");
+  assert.equal(await page.locator("dialog").count(), 0);
 
   const project = await saved(page, "Save"), inside = unzipSync(new Uint8Array(project.bytes)), own = unzipSync(new Uint8Array(readFileSync(example)));
   assert.equal(project.name, "aura-lee.barbershop");
+  if (canRead) assert.match(strFromU8(inside["viewer/changes.txt"]), /^The bass sings/);
   assert.deepEqual(inside["score.musicxml"], own["score.musicxml"], "the reading itself is untouched");
   assert.equal(JSON.parse(strFromU8(inside["corrections.json"])).transpose, 2);
   execFileSync(process.env.PYTHON ?? "python3", [at("../../contract/validate.py"), project.path], { stdio: "pipe" });

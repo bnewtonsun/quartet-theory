@@ -148,6 +148,14 @@ export async function annotateOriginal(original: Uint8Array, reading: Reading, c
 
 const base64 = (bytes: Uint8Array): string => { let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s); };
 
+/** Gives a new PDF the app's font. */
+export async function addFonts(pdf: import("jspdf").jsPDF): Promise<void> {
+  for (const [url, style] of [[regularUrl, "normal"], [boldUrl, "bold"]]) {
+    pdf.addFileToVFS(`${style}.ttf`, base64(await font(url)));
+    pdf.addFont(`${style}.ttf`, "Barbershop Sans", style);
+  }
+}
+
 /** Points on US letter paper. */
 const PAPER = { width: 612, height: 792, side: 42, top: 40, bottom: 40 };
 
@@ -157,9 +165,11 @@ export interface CleanCopy {
   /** Everything printed around the music, as `sortPrinted` gives it. */
   printed: Sorted;
   marks: Marks;
+  /** The chord names to leave room for, also when `marks` has none. The numbers beside the notes need that room too. */
+  room: Label[];
   /** Said under the credits, such as the key that the song was transposed from. */
   moved: string;
-  /** What was changed in the music, for the section about the app's additions. */
+  /** What the person asked to have changed in the music, for the section about the app's additions. */
   changes: string[];
   logo: string;
   /** A page of the original and the height of a page divided by its width. Left out for music that was not read from a page. */
@@ -191,13 +201,10 @@ function cutOut(page: HTMLCanvasElement, [x, y, w, h]: Box): { url: string; box:
 const RULES = 24;
 
 /** Draws the music again on new pages, with everything that is printed around it, what the app added, and room for notes by hand. */
-export async function cleanCopy({ xml, title, printed, marks, moved, changes, logo, original }: CleanCopy): Promise<Uint8Array<ArrayBuffer>> {
+export async function cleanCopy({ xml, title, printed, marks, room, moved, changes, logo, original }: CleanCopy): Promise<Uint8Array<ArrayBuffer>> {
   const [{ jsPDF }, { svg2pdf }] = await Promise.all([import("jspdf"), import("svg2pdf.js")]);
   const pdf = new jsPDF({ unit: "pt", format: "letter", compress: true });
-  for (const [url, style] of [[regularUrl, "normal"], [boldUrl, "bold"]]) {
-    pdf.addFileToVFS(`${style}.ttf`, base64(await font(url)));
-    pdf.addFont(`${style}.ttf`, "Barbershop Sans", style);
-  }
+  await addFonts(pdf);
   const write = (style: "normal" | "bold", size: number, gray = 0): void => { pdf.setFont("Barbershop Sans", style); pdf.setFontSize(size); pdf.setTextColor(gray); };
   const inner = PAPER.width - 2 * PAPER.side, low = PAPER.height - PAPER.bottom;
   let y = PAPER.top, pageNumber = 1;
@@ -278,11 +285,12 @@ export async function cleanCopy({ xml, title, printed, marks, moved, changes, lo
     const both = new DOMParser().parseFromString(xml, "text/xml").querySelectorAll("part").length > 1;
     // As on the screen, a line that is too full gives its last measure to the next one.
     for (let lines: number[] | null = [], left = 30; lines; left--) {
-      holder.innerHTML = await draw(xml, { width: 1000, scale: 46, labels: marks.labels, logo: both, lines });
+      holder.innerHTML = await draw(xml, { width: 1000, scale: 46, labels: room, logo: both, lines });
       lines = left ? crowded(holder) : null;
     }
     const svg = holder.querySelector("svg")!;
     uprightSigns(svg);
+    if (!marks.labels.length) for (const g of svg.querySelectorAll("g.harm")) g.remove();
     if (both) placeLogo(svg, logo);
     for (const t of svg.querySelectorAll("g.label tspan:not(:has(*))")) t.textContent = t.textContent!.trim(); // wide spaces kept the room for the logo
     annotate(svg, { ...marks, doubtful: new Set(), corrected: new Set(), reworded: undefined, misread: undefined });
@@ -373,9 +381,9 @@ export async function cleanCopy({ xml, title, printed, marks, moved, changes, lo
   for (const words of additions) item(words);
   y += 4;
   if (changes.length) {
-    paragraph("Changed in the music and the words, compared with what the app read from the original:", 9);
+    paragraph("Changed on purpose, so the music or the words differ from the original here:", 9);
     for (const words of changes) item(words);
-  } else paragraph("No notes or words were changed by hand.", 9);
+  } else paragraph("The notes and words are meant to be those of the original, as the app read them and the user corrected them.", 9);
 
   // ---- Half a page of lines to write on
 

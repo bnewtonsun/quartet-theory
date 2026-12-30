@@ -155,7 +155,7 @@ test("every button and tab that the guide names in bold is in the app", async ()
   const { GUIDE } = await import("../../viewer/src/guide.ts"), { readFile, readdir } = await import("node:fs/promises");
   const folder = new URL("../../viewer/src/", import.meta.url);
   const code = (await Promise.all((await readdir(folder)).filter((f) => f.endsWith(".ts") && !["guide.ts", "about.ts"].includes(f)).map((f) => readFile(new URL(f, folder), "utf8")))).join("\n");
-  const plain = new Set(["Ctrl and S", "Ctrl, Shift and S", "The name above the staff", "The blue number beside a note", "An orange name with a question mark", "An orange ring", "A dashed blue ring", "Green behind a note", "About the music", "A folder", "A songbook", "Claude", "PDF files", "Pictures of a page", "Songs you saved", "MusicXML files", "−", "+", "Tenor, Lead, Baritone, Bass", "Space", "Left and right arrow", "Enter", "Escape", "Tab"]);
+  const plain = new Set(["Ctrl and S", "Ctrl, Shift and S", "The name above the staff", "The blue number beside a note", "An orange name with a question mark", "An orange ring", "Orange words", "A dashed blue ring", "Green behind a note", "About the music", "A folder", "A songbook", "Claude", "PDF files", "Pictures of a page", "Songs you saved", "MusicXML files", "−", "+", "Tenor, Lead, Baritone, Bass", "Space", "Left and right arrow", "Enter", "Escape", "Tab"]);
   const bold = GUIDE.flatMap((t) => t.entries).flatMap((e) => e.body).flatMap((b) => (typeof b === "string" ? [b] : Array.isArray(b) ? b : b.steps)).flatMap((s) => s.split("**").filter((_, i) => i % 2));
   assert.ok(bold.length > 80);
   // Bold sentences that begin a list describe something and are no labels.
