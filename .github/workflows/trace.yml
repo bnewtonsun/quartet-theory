@@ -1,0 +1,110 @@
+# Records which files the installed app opens when it starts on a real Windows PC, and starts it again while some of them are refused.
+name: Trace
+on:
+  push:
+    paths: [".github/workflows/trace.yml"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  trace:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: installer, run-id: "52846084630", github-token: "${{ github.token }}" }
+      - name: Install
+        shell: powershell
+        run: |
+          $setup = Start-Process "./Quartet Theory Setup.exe" -ArgumentList "/S" -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "The installer gave $($setup.ExitCode)." }
+          Invoke-WebRequest https://download.sysinternals.com/files/ProcessMonitor.zip -OutFile pm.zip -UseBasicParsing
+          Expand-Archive pm.zip pm
+          if ((Get-AuthenticodeSignature pm/Procmon64.exe).Status -ne "Valid") { throw "Process Monitor is not signed." }
+      - name: Folders like those on a PC with AI tools
+        shell: powershell
+        run: |
+          $app = "$env:LOCALAPPDATA/Programs/Barbershop Chords"
+          foreach ($f in ".claude", ".codex", ".cursor", ".gemini", ".openclaw", "AppData/Roaming/Claude", "AppData/Roaming/Cursor/User", "AppData/Local/Claude") {
+            New-Item -ItemType Directory "$HOME/$f" -Force | Out-Null
+            Set-Content "$HOME/$f/settings.json" "{}"; Set-Content "$HOME/$f/CLAUDE.md" "x"; Set-Content "$HOME/$f/.credentials.json" "{}"
+          }
+          Set-Content "$HOME/.claude.json" "{}"
+          $plugin = "$HOME/.claude/plugins/quartet-theory/server"
+          New-Item -ItemType Directory $plugin -Force | Out-Null
+          Copy-Item "$app/assistant/server.py" $plugin
+          Set-Content "$plugin/version.txt" "test"; Set-Content "$plugin/tools.json" '{"tools":[]}'
+          $synth = "$env:APPDATA/Dreamtonics/Synthesizer V Studio 2"
+          New-Item -ItemType Directory "$synth/settings", "$synth/recovery", "$synth/databases/meta", "$HOME/Documents/Projects" -Force | Out-Null
+          Set-Content "$HOME/Documents/Projects/song.svp" "{}"; Set-Content "$synth/recovery/old.svp" "{}"
+          Set-Content "$synth/settings/settings.xml" "<S><FileItem path=`"$HOME\Documents\Projects\song.svp`"/></S>"
+      - name: Record a start
+        shell: powershell
+        run: |
+          $app = "$env:LOCALAPPDATA/Programs/Barbershop Chords"
+          Start-Process pm/Procmon64.exe -ArgumentList "/AcceptEula /Quiet /Minimized /BackingFile $PWD\t.pml"
+          Start-Process pm/Procmon64.exe -ArgumentList "/WaitForIdle" -Wait
+          $began = Get-Date
+          $w = Start-Process "$app/Barbershop.exe" -PassThru
+          $up = $false
+          for ($i = 0; $i -lt 180 -and -not $up; $i++) { Start-Sleep 1; try { $up = (Invoke-WebRequest http://127.0.0.1:8765/api/app -UseBasicParsing -TimeoutSec 5).StatusCode -eq 200 } catch {} }
+          if (-not $up) { throw "The app did not start." }
+          Write-Host "Up after $(((Get-Date) - $began).TotalSeconds) s"
+          Start-Sleep 45
+          $start = New-Object Diagnostics.ProcessStartInfo "$app/python/python.exe", "-I `"$HOME/.claude/plugins/quartet-theory/server/server.py`""
+          $start.UseShellExecute = $false; $start.RedirectStandardInput = $true; $start.RedirectStandardOutput = $true
+          $server = [Diagnostics.Process]::Start($start)
+          $server.StandardInput.WriteLine('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}')
+          Start-Sleep 5
+          $server.StandardInput.Close(); $server.WaitForExit(10000) | Out-Null
+          $w.CloseMainWindow() | Out-Null; $w.WaitForExit(20000) | Out-Null
+          Start-Process pm/Procmon64.exe -ArgumentList "/Terminate" -Wait
+          Start-Process pm/Procmon64.exe -ArgumentList "/AcceptEula /Quiet /OpenLog $PWD\t.pml /SaveAs $PWD\t.csv" -Wait
+          (Get-Item t.pml, t.csv | Select-Object Name, Length | Format-Table | Out-String)
+      - name: What was opened
+        shell: python
+        run: |
+          import csv, collections, os, re
+          home = os.path.expanduser("~").lower(); app = home + r"\appdata\local\programs\barbershop chords"
+          names, seen = {}, collections.defaultdict(collections.Counter)
+          for r in csv.DictReader(open("t.csv", encoding="utf-8-sig", newline="")):
+              n = r["Process Name"].lower()
+              if n not in ("python.exe", "barbershop.exe", "msedgewebview2.exe"): continue
+              who = n + ("" if n != "python.exe" else " " + r["PID"])
+              if r["Operation"] == "Process Start": names[who] = r["Detail"][:300]
+              if r["Operation"] in ("CreateFile", "QueryDirectory", "ReadFile", "QueryOpen", "QueryNetworkOpenInformationFile"):
+                  seen[who][(r["Path"].lower(), r["Result"])] += 1
+          AI = re.compile(r"claude|codex|cursor|gemini|openclaw|anthropic|credential|\\\.ssh|mcp", re.I)
+          for who, paths in seen.items():
+              print("==", who, names.get(who, ""), len(paths), "paths")
+              print("  -- names like those of AI tools or credentials")
+              for (p, res), k in sorted(paths.items()):
+                  if AI.search(p): print("    ", p, res, k)
+              if who.startswith("msedge"): continue
+              print("  -- in the user's folder, outside the app's own")
+              for (p, res), k in sorted(paths.items()):
+                  if p.startswith(home) and not p.startswith(app): print("    ", p, res, k)
+              print("  -- elsewhere, by folder")
+              for f, k in collections.Counter("\\".join(p.split("\\")[:4]) for p, _ in paths if not p.startswith(home)).most_common(60): print("    ", f, k)
+          if not any(w.startswith("python") for w in seen): raise SystemExit("Nothing was recorded.")
+      - name: Start and sing while those folders are refused
+        shell: powershell
+        run: |
+          $app = "$env:LOCALAPPDATA/Programs/Barbershop Chords"
+          foreach ($f in "$HOME/.claude", "$env:APPDATA/Claude", "$env:LOCALAPPDATA/Claude", "$HOME/.codex", "$HOME/.cursor", "$env:APPDATA/Dreamtonics", "$HOME/Documents/Projects") {
+            icacls (Resolve-Path $f).Path /deny "${env:USERNAME}:(OI)(CI)(R)" | Out-Null
+            $refused = $false; try { Get-ChildItem $f -ErrorAction Stop | Out-Null } catch { $refused = $true }
+            Write-Host "$f refused: $refused"
+            if (-not $refused) { throw "The folder is still open, so this would test nothing." }
+          }
+          $w = Start-Process "$app/Barbershop.exe" -PassThru
+          $up = $false
+          for ($i = 0; $i -lt 180 -and -not $up; $i++) { Start-Sleep 1; try { $up = (Invoke-WebRequest http://127.0.0.1:8765/api/app -UseBasicParsing -TimeoutSec 5).StatusCode -eq 200 } catch {} }
+          if (-not $up) { throw "The app did not start." }
+          Start-Sleep 20
+          if ($w.HasExited -or -not $w.Responding) { throw "The app did not stay open." }
+          Write-Host "The app started with the folders refused."
+          $w.CloseMainWindow() | Out-Null; $w.WaitForExit(20000) | Out-Null
+          Get-Content "$env:LOCALAPPDATA/BarbershopReader/desktop-log.txt" -ErrorAction SilentlyContinue
+          desktop/test/plugin.ps1 "$app/Barbershop.exe"
