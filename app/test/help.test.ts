@@ -205,3 +205,16 @@ test("on a Mac, the help speaks of a Mac and its keys", async () => {
   for (const words of [guide, about]) assert.doesNotMatch(words, /\bPCs?\b|Ctrl|Windows|WebView2|right-click/);
   await mac.close();
 });
+
+test("a part of the app that arrives cut off is loaded again, and a white window never stays", async () => {
+  const other = await browser.newPage();
+  let cut = 2;
+  await other.route("**/assets/index-*.js", (r) => cut-- > 0 ? r.abort("connectionreset") : r.continue());
+  await other.goto(server.resolvedUrls!.local[0]);
+  await other.waitForSelector(".intro", { timeout: 15000 });
+  assert.equal(await other.evaluate(() => sessionStorage.length), 0, "the next fault gets all its tries");
+  cut = Infinity;
+  await other.goto(server.resolvedUrls!.local[0]);
+  await other.waitForSelector("text=A part of the app did not load", { timeout: 25000 });
+  await other.close();
+});

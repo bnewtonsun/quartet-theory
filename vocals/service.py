@@ -189,7 +189,7 @@ class Vocals:
     def installed(self):
         """Every copy of the script that Synthesizer V finds, since a person may have put it in a folder of their own."""
         folder = self.scripts()
-        return sorted(folder.rglob(SCRIPT.name)) if folder and folder.is_dir() else []
+        return sorted(folder.rglob(SCRIPT.name)) if folder and os.path.isdir(folder) else []  # is_dir fails when a virus scanner refuses the folder
 
     def install(self):
         folder = self.scripts()

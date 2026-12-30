@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.30",
+    "date": null,
+    "title": "No more white window at the start",
+    "changes": [
+      "On some computers, large parts of the app arrived cut off and its window stayed white. They now arrive whole, and so do sung tracks. If a part is missing all the same, the app loads it again by itself.",
+      "The Sing tab also works when a virus scanner keeps the app out of the folder of Synthesizer V."
+    ]
+  },
+  {
     "version": "0.29",
     "date": "2026-12-30",
     "title": "A simple view for learning your part, corrections of the key, tempo and swing, and your own balance of a chord",
