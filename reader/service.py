@@ -7,7 +7,7 @@ import argparse, http.client, http.server, json, os, pathlib, queue, secrets, sh
 
 HERE = pathlib.Path(__file__).resolve().parent
 BOOKS, SEARCHING = "0.25", "0.26"  # the versions of the contract that added songbooks, and what a job says while it looks through one
-CONTRACT, NAME, VERSION = "0.4", "barbershop reader (homr 1.0.0)", "0.9"  # the same as in score.py and read.py, which take long to load
+CONTRACT, NAME, VERSION = "0.4", "barbershop reader (homr 1.0.0)", "0.10"  # the same as in score.py and read.py, which take long to load
 ACCEPTS = {"application/pdf": (".pdf", b"%PDF"), "image/png": (".png", b"\x89PNG"), "image/jpeg": (".jpg", b"\xff\xd8")}
 MAX_MEGABYTES = 50
 MAX_BOOK_MEGABYTES = 500  # a book is only looked through, and the app cuts out the pages of one song

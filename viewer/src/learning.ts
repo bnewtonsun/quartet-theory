@@ -79,6 +79,10 @@ const lastOf = (folder: string): string => folder.split(/[\\/]/).filter(Boolean)
 /** The name of the song's folder. Earlier tracks are two folders further in. */
 const songFolder = ({ folder, earlier }: TrackSet): string => (earlier ? folder.split(/[\\/]/).filter(Boolean).at(-3) ?? "" : lastOf(folder));
 
+const SOUNDS = [".mp3", ".m4a", ".aac", ".wav", ".flac", ".ogg", ".opus"];
+/** Whether this is a file that can be a learning track. */
+export const isSound = (name: string): boolean => SOUNDS.some((s) => name.toLowerCase().endsWith(s));
+
 export class LearningTab {
   private readonly service: LearningTracks;
   private readonly host: LearningHost;
@@ -102,6 +106,9 @@ export class LearningTab {
   private readonly state = h("div", { class: "making", role: "status" });
   private readonly list = h("div", { class: "track-list" });
   private readonly foot = h("div", { class: "track-foot" });
+  /** The window for choosing files. It stays the same while the buttons around it are drawn again. */
+  private readonly files: HTMLInputElement = h("input", { type: "file", id: "track-files", multiple: true, hidden: true, accept: SOUNDS.join(), onchange: () => { const chosen = [...(this.files.files ?? [])]; this.files.value = ""; void this.bring(chosen); } });
+  private readonly chords: HTMLElement;
   private readonly player: HTMLElement;
   private readonly mixer: HTMLElement;
   private readonly body: HTMLElement;
@@ -124,8 +131,8 @@ export class LearningTab {
     try { const kept = JSON.parse(localStorage.getItem(KEPT) ?? "{}") as Record<string, unknown>; for (const v of VOICES) if (typeof kept[v] === "number") this.sliders[v] = Math.min(100, Math.max(0, kept[v])); } catch { /* The usual levels. */ }
     for (const v of VOICES) this.deck.setLevel(v, loudness(this.sliders[v]));
     [this.player, this.mixer] = [this.drawPlayer(), this.drawMixer()];
-    const chords = h("p", { class: "hint", id: "track-chords" }, "To set how loud each voice is inside a chord, use ", h("button", { class: "link", onclick: () => this.host.balance() }, "Adjust the balance"), " in the Chord tab.");
-    this.body = h("div", { class: "tracks" }, this.state, this.player, this.list, this.mixer, chords, this.foot);
+    this.chords = h("p", { class: "hint", id: "track-chords" }, "To set how loud each voice is inside a chord, use ", h("button", { class: "link", onclick: () => this.host.balance() }, "Adjust the balance"), " in the Chord tab.");
+    this.body = h("div", { class: "tracks" }, this.state, this.player, this.list, this.mixer, this.chords, this.foot);
     this.web = service.web ? new WebPanel(service.web, () => this.song, () => this.look()) : null;
     if (this.web) { this.web.view.hidden = true; this.body.append(this.web.view); }
     addEventListener("focus", () => { if (this.body.isConnected) { void this.look(); void this.web?.back(); } }); // files may have come into the folder
@@ -166,6 +173,21 @@ export class LearningTab {
 
   /** The key of a set. Tracks that the app did not make for another key are taken to be in that of the page. */
   private keyOf(set: TrackSet): string { return keyIn(songFolder(set)) ?? this.host.key().original; }
+
+  /** Adds sound files to the tracks of the open song, and shows the folder that they went to. */
+  async bring(files: File[]): Promise<void> {
+    await this.host.attempt(async () => {
+      const song = await this.host.song();
+      if (!song) return;
+      await this.look();
+      const turn = this.turn, before = new Set(this.found?.sets.flatMap((s) => s.tracks.map((t) => t.id)));
+      try { for (const f of files) await this.service.add(song, f); } finally { await this.look(); }
+      const got = (s?: Library["sets"][number]): boolean => s?.tracks.some((t) => !before.has(t.id)) ?? false, to = this.found?.sets.find(got);
+      if (turn !== this.turn || !to || got(this.shown())) return;
+      this.chosen = to.id;
+      this.paint();
+    });
+  }
 
   pause(): void { if (this.deck.playing) { this.deck.pause(); this.paint(); } }
 
@@ -330,7 +352,7 @@ export class LearningTab {
     this.player.hidden = !any && (!mixes || this.mine !== null);
     this.mixer.hidden = this.mine !== null || !any && !mixes;
     this.leaning.hidden = this.mine !== null;
-    this.foot.hidden = this.mine !== null && any;
+    this.chords.hidden = this.mine !== null;
     this.heading.textContent = this.loading ? `Loading ${own ? "the four voices" : now ? this.nameOf(now) : ""}` : own ? "Your own mix" : now ? this.nameOf(now) : any ? "Choose a track" : "Your own mix";
     this.button.replaceChildren(icon(playing ? "pause" : "play"));
     this.button.setAttribute("aria-label", playing ? "Pause the track" : "Play the track");
@@ -389,10 +411,19 @@ export class LearningTab {
   private none(): HTMLElement {
     const { possible, missing } = this.host.making();
     return h("div", { class: "nothing" }, h("p", {}, "There are no learning tracks of this song yet."),
-      possible ? h("button", { class: "strong", onclick: () => this.host.make() }, "Make learning tracks") : h("p", { class: "hint" }, "Do you have some? Add them, get them from your chorus's website, or choose the folder where you keep them, also one in the cloud."),
-      !possible && missing && h("section", { id: "why-synthesizer" }, h("h3", {}, "Can the app make them?"),
+      possible && h("button", { class: "strong", onclick: () => this.host.make() }, "Make learning tracks"),
+      h("h3", {}, "Do you have some already?"),
+      h("p", {}, "Add the sound files, or drop them on this window. If you keep your tracks in one folder, also in the cloud, the app can look there."),
+      h("div", { class: "row" }, ...this.adders(!possible)),
+      !possible && missing && h("details", { id: "why-synthesizer", open: this.list.querySelector<HTMLDetailsElement>("#why-synthesizer")?.open ?? false }, h("summary", {}, "Can the app make them?"),
         h("p", {}, "Yes, together with Synthesizer V Studio 2 Pro. That is a singing program for your computer, sold separately by ", h("a", { href: SYNTHESIZER, target: "_blank", rel: "noopener" }, "Dreamtonics"), ". With it, the app has all four parts of this song sung with their words, and makes a full set of learning tracks, such as your part alone or everyone but you."),
-        h("p", {}, "You don't need it for anything else. Without it, you can still hear any part with the sounds under Hear at the bottom.")));
+        h("p", {}, "You don't need it for anything else. Without it, you can still hear any part with the buttons beside Hear at the bottom.")));
+  }
+
+  /** The two ways to bring in tracks that were made elsewhere. */
+  private adders(first = false): Node[] {
+    return [h("button", { class: first ? "strong" : "small", id: "track-add", onclick: () => this.files.click() }, "Add tracks"), this.files,
+      h("button", { class: "small", id: "track-elsewhere", onclick: () => void this.elsewhere() }, "Look in another folder")];
   }
 
   private question(s: TrackSet): HTMLElement {
@@ -418,21 +449,19 @@ export class LearningTab {
   private extras(): Node[] {
     const { found, song } = this, set = this.shown();
     if (!found || !song) return [];
-    const files = h("input", { type: "file", id: "track-files", multiple: true, hidden: true, accept: ".mp3,.m4a,.aac,.wav,.flac,.ogg,.opus", onchange: () => {
-      const chosen = [...(files.files ?? [])];
-      void this.host.attempt(async () => { try { for (const f of chosen) await this.service.add(song, f); } finally { await this.look(); } });
-    } });
     const open = this.foot.querySelector("details")?.open ?? false, making = this.host.making();
     const other = h("select", { id: "track-others" }, ...found.others.map((s) => h("option", { value: s.id }, `${s.title} (${s.count})`)));
-    return [
-      h("div", { class: "row" }, set && h("button", { class: "small", onclick: () => void this.host.attempt(() => this.service.openFolder(set.id)) }, "Open their folder"), h("button", { class: "small", id: "track-add", onclick: () => files.click() }, "Add tracks"), files, h("button", { class: "small", id: "track-elsewhere", onclick: () => void this.elsewhere() }, "Look in another folder"),
-        set && making.possible && making.count === null && h("button", { class: "small", onclick: () => this.host.make() }, "Make them again")),
+    const out = [
+      // Without any tracks, the buttons for adding them stand at the top.
+      (set || making.count !== null || this.fault) && h("div", { class: "row" }, set && h("button", { class: "small", onclick: () => void this.host.attempt(() => this.service.openFolder(set.id)) }, "Open their folder"), ...this.adders(),
+        set && this.mine === null && making.possible && making.count === null && h("button", { class: "small", onclick: () => this.host.make() }, "Make them again")),
       h("details", { open }, h("summary", {}, "Not the right tracks?"),
         set && h("p", {}, h("button", { class: "small", onclick: () => void this.say(set.id, false) }, "These are not for this song")),
         found.others.length > 0 && h("div", { class: "row" }, h("label", { class: "field", for: "track-others" }, "Other tracks", other), h("button", { class: "small", onclick: () => void this.say(other.value, true) }, "Use for this song")),
-        h("p", { class: "hint" }, `The app looks in ${[found.folder, ...found.also.map((a) => a.path)].join(" and ")}. You can change that under Settings.`),
+        h("p", { class: "hint" }, `The app looks in ${[found.folder, ...found.also.map((a) => a.path)].join(" and ")}. You can change that under Settings${this.mine === null ? "" : " in the full view"}.`),
         !found.complete && h("p", { class: "doubt" }, "These folders hold too many files to look at all of them. Choose a folder that holds only learning tracks.")),
     ];
+    return out.filter((x) => x instanceof Node);
   }
 
   /** Adds a folder to look in, such as one in the cloud, without the way through Settings. */

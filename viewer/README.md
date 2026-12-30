@@ -46,7 +46,7 @@ Each file names its score by hash.
 | `review.ts` | Lists what is worth checking, and records decisions |
 | `printed.ts` | Sorts the text around the music for the clean copy, and puts credits right that a reader before 0.9 mixed up |
 | `parts.ts` | Leaves hidden parts, and staves without a visible part, out of the drawn music. The song keeps them |
-| `shared.ts` | Whose words a singer without words of their own sings in a measure |
+| `shared.ts` | Whose words a singer without words of their own sings in a measure, one line of words for all, and which lines somebody wrote twice |
 | `spelling.ts` | The spell check of the sung words, for the Check tab. The host passes in the words as `wordList` |
 | `engrave.ts`, `circle.ts` | Draw the score and the circle of fifths |
 | `check.ts` | The dialogs of the optional AI check, shown when the host passes in `checkPages` |
@@ -68,7 +68,8 @@ Each file names its score by hash.
 `tools/voice` recorded every phrase that an explanation can hold, and `cut.ts` finds the longest phrases that make up a sentence.
 A sentence with a word that was never recorded is read by the computer's own voice.
 `app/test/voice.test.ts` fails when the analyzer says something new. Add it to `tools/voice/phrases.mjs`, then run
-`npm install && npm run record` there. A full recording takes about 40 minutes.
+`npm install && npm run record` there. A full recording takes about 40 minutes. `ONLY` takes a pattern and
+`OUT` another folder, to record a few new phrases and add them to the index under new file numbers.
 
 ## The pitch pipe
 

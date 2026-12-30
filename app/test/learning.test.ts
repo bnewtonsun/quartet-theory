@@ -266,7 +266,8 @@ test("the simple view lists only the tracks of the chosen part", async () => {
   await page.waitForSelector(".own-tracks");
   assert.deepEqual(await names(), ["Only me", "Me louder", "Me on the left", "All but me"]);
   assert.ok(await page.locator(".own-tracks button").evaluateAll((all) => all.every((b) => /Bari/.test((b as HTMLElement).title))));
-  for (const gone of [".grid", ".own-mix", ".lean", ".track-foot"]) assert.equal(await page.locator(`${gone}:visible`).count(), 0, gone);
+  for (const gone of [".grid", ".own-mix", ".lean", "#track-chords"]) assert.equal(await page.locator(`${gone}:visible`).count(), 0, gone);
+  for (const there of ["#track-add", "#track-elsewhere"]) assert.ok(await page.isVisible(there), `${there} stays when there are tracks`);
   await page.click(".own-tracks >> text=All but me");
   await page.waitForSelector("[aria-label='Pause the track']");
   assert.deepEqual((await heard()).flat().includes("Baritone"), false);
@@ -276,6 +277,19 @@ test("the simple view lists only the tracks of the chosen part", async () => {
   await page.click("#tab-tracks");
   await page.waitForSelector(".grid");
   assert.ok(await page.isVisible(".own-mix"));
+});
+
+test("sound files that are dropped on the window become tracks of the open song", async () => {
+  await page.click("#tab-chord");
+  await page.evaluate(() => {
+    const data = new DataTransfer(), bytes = new Uint8Array(4000);
+    bytes.set([0x49, 0x44, 0x33, 4]);
+    data.items.add(new File([bytes], "Rehearsal take.mp3", { type: "audio/mpeg" }));
+    document.querySelector(".viewer")!.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true }));
+  });
+  await page.waitForSelector("text=Rehearsal take");
+  assert.equal(await page.locator("#tab-tracks").getAttribute("aria-selected"), "true");
+  assert.equal(await page.locator("h1").innerText(), "Aura Lee", "the song stays open");
 });
 
 test("all six tabs fit in the narrowest panel", async () => {

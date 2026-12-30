@@ -80,6 +80,9 @@ a confidence of 1, and works out the rest around them. `xml` must already contai
 | Notes outside the chord are as soft as a third | -3 | Our choice |
 
 - Sources: the Barbershop Harmony Society's [Singing category description](https://files.barbershop.org/PDFs/Contests-Judging/CJBook-07-SNG-Cat-Description1.pdf) (2018, "Volume relationships") and [directors' manual](https://www.barbershop.org/files/documents/education/4053%20Directing%20a%20BBS.pdf) (chapter 9), and a [baritone guide](https://members.northwestsound.org/system/files/attachments/429/How%20to%20be%20a%20great%20baritone.pdf).
+- The note-by-note advice is in the 2018 edition. The handbook of August 2025 (version 17, Singing II.C.3) keeps only the principle behind it: the melody comes first, consonant
+  intervals predominate over less consonant ones, and low notes need more energy. For ninths and chords with a missing note, the 2018 edition wants the root or the fifth to lead and the rest even, as here.
+- The guide says nothing about suspended chords, the plain diminished chord, or sevenths with a flat or raised fifth. Those levels follow the table's general rules and are our choice.
 - **No source gives amounts.** They say "louder" and "somewhat softer". The decibels are in one table, `LEVELS`, so they are easy to
   change after listening.
 - A person can put their own numbers in place of the first six rows for one kind of chord (`Rule`), and can switch off the rows about
@@ -120,7 +123,9 @@ left out, and the messages never say that a place is hard.
 
 ## Where the rules come from
 
-- The chord list and its order of consonance: Barbershop Harmony Society, [Contest and Judging Handbook](https://files.barbershop.org/PDFs/Contests-Judging/Contest-and-Judging-Handbook_v17.0.pdf), Music category. Suspended and thirteenth chords are added.
+- The chord list and its order of consonance: Barbershop Harmony Society, [Contest and Judging Handbook](https://files.barbershop.org/PDFs/Contests-Judging/Contest-and-Judging-Handbook_v17.0.pdf), Musicality category, III.A.8 (version 17, August 2025). All its chords are here. The two ninths it lists, without the root and without the fifth, are one type.
+  Newer arrangements use more, so these are added: suspended, thirteenth, major and minor ninth, six-nine, minor with an added ninth, minor with a major seventh, and sevenths with a flat or raised ninth.
+  Their low `prior` keeps the names of other chords as they were. A suspended second has the notes of a suspended fourth on its fifth, so it gets its own name only from a person.
 - Rootless ninths, doubling, and secondary dominants: Carole Prietto, [Arranging Barbershop Harmony](https://sweetadelines.co.nz/sites/sweetadelines.co.nz/files/Arranging/prietto_arranging_barbershop_2nd_ed_20230704%20(2).pdf), and Nancy Bergman, [Hurdling the Hazards of the Beginning Arranger](https://singunited.org/sites/default/files/2019-01/Hurdling%20the%20Hazards%20of%20the%20Beginning%20Arranger%20-%20Bergman%202008.pdf).
 - The seventh on the fourth step that does not fall a fifth: [Roots of Barbershop Harmony](https://files.barbershop.org/PDFs/Harmonizer/Roots-of-Barbershop-Harmony.pdf).
 - Preference rules for chords and keys: the [Temperley-Sleator harmonic analyzer](https://www.cs.cmu.edu/~sleator/harmonic-analysis). This is a new implementation and uses none of its code.

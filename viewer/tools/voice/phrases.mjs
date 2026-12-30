@@ -11,9 +11,11 @@ const DEGREES = {
   root: [0, 0], second: [1, 2], "flat third": [2, 3], third: [2, 4], fourth: [3, 5], "flat fifth": [4, 6], fifth: [4, 7], "raised fifth": [4, 8], sixth: [5, 9],
   "double flat seventh": [6, 9], "flat seventh": [6, 10], seventh: [6, 11], "flat ninth": [1, 1], ninth: [1, 2], "raised ninth": [1, 3], eleventh: [3, 5], thirteenth: [5, 9],
 };
-const CHORDS = ["minor", "seventh", "ninth", "thirteenth", "sixth", "minor sixth", "minor seventh", "major seventh", "half diminished seventh", "diminished", "diminished seventh", "augmented", "augmented seventh", "added ninth", "suspended fourth", "seventh suspended fourth", "seventh flat five"];
+const CHORDS = ["minor", "seventh", "ninth", "thirteenth", "sixth", "minor sixth", "minor seventh", "major seventh", "half diminished seventh", "diminished", "diminished seventh", "augmented", "augmented seventh", "added ninth", "suspended fourth", "seventh suspended fourth", "seventh flat five",
+  "suspended second", "sixth ninth", "major ninth", "minor ninth", "minor added ninth", "minor major seventh", "seventh flat nine", "seventh sharp nine"];
 /** What the analyzer calls the chord that comes next. */
-const NEXT = ["major chord", "barbershop seventh", "barbershop ninth", "minor sixth", "half diminished seventh", "minor chord", "major chord with an added ninth", "minor seventh", "major sixth", "diminished seventh", "major seventh", "augmented chord", "diminished chord", "augmented seventh", "seventh with a flat fifth", "thirteenth", "suspended fourth", "seventh with a suspended fourth"];
+const NEXT = ["major chord", "barbershop seventh", "barbershop ninth", "minor sixth", "half diminished seventh", "minor chord", "major chord with an added ninth", "minor seventh", "major sixth", "diminished seventh", "major seventh", "augmented chord", "diminished chord", "augmented seventh", "seventh with a flat fifth", "thirteenth", "suspended fourth", "seventh with a suspended fourth",
+  "suspended second", "major sixth with a ninth", "major ninth", "minor ninth", "minor chord with an added ninth", "minor chord with a major seventh", "seventh with a flat ninth", "seventh with a raised ninth"];
 const VOICES = ["tenor", "lead", "baritone", "bass"];
 const groups = [["tenor", "lead"], ["tenor", "baritone"], ["tenor", "bass"], ["lead", "baritone"], ["lead", "bass"], ["baritone", "bass"], ["tenor", "lead", "baritone"], ["tenor", "lead", "bass"], ["tenor", "baritone", "bass"], ["lead", "baritone", "bass"], VOICES];
 const list = (items) => `${items.slice(0, -1).join(", ")}${items.length > 2 ? "," : ""} and ${items.at(-1)}`;

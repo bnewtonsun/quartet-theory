@@ -82,3 +82,39 @@ test("words that were typed and left behind are not lost, and each commit says w
   await page.waitForFunction(() => document.querySelector("g.syl")!.textContent!.trim() === "As");
   await page.close();
 });
+
+test("one line of words for all singers, written at once or singer by singer", async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  page.setDefaultTimeout(20000);
+  await page.goto(address);
+  await page.setInputFiles("input[type=file]", new URL("./aura-lee.barbershop", import.meta.url).pathname);
+  await page.waitForSelector("g.note .degree");
+  const words = (): Promise<number> => page.locator("g.syl").count(), printed = await words();
+  await page.locator("g.syl").first().click();
+  await page.locator(".words input:focus").waitFor();
+  const lead = await page.locator(".words input").evaluateAll((all) => all.map((x) => (x as HTMLInputElement).value));
+  await page.locator(".whose button", { hasText: "Tenor" }).click();
+  await page.getByText("Give the tenor words of their own").click();
+  await page.locator(".words input").first().fill("Slowly");
+  await page.getByText("Commit measure 1 and stay here").click();
+  await page.locator(".said").waitFor();
+  assert.equal(await words(), printed + 1);
+  await page.locator(".words input").evaluateAll((all, lead) => all.forEach((x, i) => { (x as HTMLInputElement).value = lead[i] ?? ""; }), lead);
+  await page.getByText("Commit measure 1 and stay here").click();
+  await page.waitForFunction((n) => document.querySelectorAll("g.syl").length === n, printed);
+  assert.match(await page.locator(".shared").innerText(), /The tenor sings the words of the lead here/);
+
+  await page.getByText("Give the tenor words of their own").click();
+  await page.locator(".words input").first().fill("Slowly");
+  await page.getByText("Commit measure 1 and stay here").click();
+  await page.waitForFunction((n) => document.querySelectorAll("g.syl").length > n, printed);
+  await page.getByRole("button", { name: "All together" }).click();
+  assert.match(await page.locator(".words").innerText(), /Tenor now: Slowly/);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/together.png` });
+  await page.locator(".words input").first().fill("When");
+  await page.getByText("Commit these words for all in measure 1").click();
+  assert.match(await page.locator(".said").innerText(), /all singers sing one line of words in measure 1 now/);
+  await page.waitForFunction((n) => document.querySelectorAll("g.syl").length === n, printed);
+  assert.equal((await page.locator("g.syl").first().textContent())!.trim(), "When");
+  await page.close();
+});

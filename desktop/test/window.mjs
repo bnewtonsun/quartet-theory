@@ -466,6 +466,14 @@ try {
   await page.waitForSelector("g.note .degree");
   assert.equal(await page.locator(".simple").count(), 0);
   step("the simple view follows one part, and everything comes back");
+  await page.locator("g.syl").first().click();
+  await page.getByRole("button", { name: "All together" }).click();
+  await page.locator(".words input").first().fill("Slowly");
+  await page.getByText(/^Commit these words for all in measure/).click();
+  await page.waitForFunction(() => document.querySelector("g.syl")?.textContent.trim() === "Slowly");
+  assert.match(await page.locator(".said").innerText(), /all singers sing one line of words/);
+  picture("one line of words for all singers");
+  step("words typed once are sung by all singers");
   if (mac) mac.kill(); else execFileSync("taskkill", ["/F", "/IM", "Barbershop.exe"]);
   await ended();
   step("nothing is left behind when the window's program is ended by force");

@@ -28,6 +28,8 @@ export interface ConnectClaude {
 }
 export interface HelpHost {
   root: HTMLElement;
+  /** Whether the simple view is on. The guide then begins with what is in it. */
+  simple(): boolean;
   versions: Version[];
   /** A code for exactly what is in this copy, or null when it was not packed. */
   build(): Promise<string | null>;
@@ -65,7 +67,7 @@ export function helpWindows(host: HelpHost): { guide(): void; whatsNew(): void; 
     dialog.showModal();
   }
 
-  const guide = (): void => openGuide(root);
+  const guide = (): void => openGuide(root, host.simple());
 
   function whatsNew(): void {
     show("help-title", "What's new", ...versions.map((v, i) => h("section", { class: "version" }, h("h3", {}, `${v.version}  ${v.title}`),

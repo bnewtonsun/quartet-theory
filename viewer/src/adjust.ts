@@ -186,7 +186,7 @@ export function kindsView(host: KindsHost, at?: string): HTMLElement {
     const pick = (id: string, name: string, about: string, changed: boolean, whole = false): HTMLElement => h("button", { type: "button", class: whole ? "whole-group" : undefined, id: `kind-${id}`, "aria-pressed": String(open === id), onclick: () => { open = id; draw(`kind-${id}`); } },
       h("span", {}, name, about && h("small", {}, about)), changed && h("b", {}, "Changed"));
     const list = h("div", { class: "kinds-list" }, ...[...groups].map(([group, kinds]) => h("div", { role: "group", "aria-label": group }, h("h3", {}, group),
-      ...kinds.map((k) => { const n = host.count(k.id); return pick(k.id, capital(k.name), n ? `${n} in this song` : "", k.id in rules); }),
+      ...kinds.map((k) => { const n = host.count(k.id); return pick(k.id, capital(k.name), `${k.tones.map((t) => pretty(t.degree)).join(" ")}${n ? `, ${n} in this song` : ""}`, k.id in rules); }),
       group !== "Other chords" && pick(group, "All of these together", "", false, true))));
     const chosen = groups.get(open) ?? all.filter((k) => k.id === open), together = groups.has(open), example = chosen.find((k) => k.id in rules) ?? chosen[0];
     const now = chosen.map((k) => [k, ruleOf(k)] as const), touched = chosen.filter((k) => k.id in rules).length, changed = Object.keys(rules).length;
@@ -201,7 +201,7 @@ export function kindsView(host: KindsHost, at?: string): HTMLElement {
         return levelSlider(id, role, new Set(levels).size > 1 ? "differs now" : "", levels[0], (to) => set(id, (d) => roleOf(d) === role, to));
       });
     const singers = h("input", { type: "checkbox", id: "balance-singers", checked: now.every(([, r]) => r.singers), onchange: () => put({ ...rules, ...Object.fromEntries(now.map(([k, r]) => [k.id, { ...r, singers: singers.checked }])) }, "balance-singers") });
-    box.replaceChildren(h("p", { class: "hint" }, "These settings count in every song that you open on this computer. A chord that you set by hand in the Chord tab keeps its own balance."),
+    box.replaceChildren(h("p", { class: "hint" }, `All ${all.length} chord types that the app can name are in this list. These settings count in every song that you open on this computer. A chord that you set by hand in the Chord tab keeps its own balance.`),
       h("div", { class: "kinds-both" }, list, h("section", { class: "adjust levels-set", "aria-label": together ? open : capital(example.name) },
         h("h3", {}, together ? open : capital(example.name)), ...sliders,
         h("label", { class: "check", for: "balance-singers" }, singers, h("span", {}, "Bring out the melody and the lowest note", h("small", { class: "hint" }, "Notes above the melody get softer. Without the check mark, singers follow only the sliders."))),

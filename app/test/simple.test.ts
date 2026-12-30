@@ -109,6 +109,29 @@ test("the line about doubtful places leads to the questions, and there is a way 
   assert.equal(await page.locator("#view-mode").innerText(), "Show everything");
 });
 
+test("the guide begins with what the simple view has, and marks the rest", async () => {
+  await page.click("#menu-button");
+  await page.click("#menu >> text=User guide");
+  const guide = page.locator("dialog.guide"), group = guide.locator(".guide-overview section").last();
+  assert.equal(await group.locator("h3").innerText(), "Only in the full view");
+  assert.deepEqual(await group.locator("strong").allInnerTexts(), ["The song map", "Singing with Synthesizer V", "Checking and correcting", "Check with Claude", "Connect Claude"]);
+  await shot("guide");
+  await guide.locator(".guide-overview >> text=Learning tracks").click();
+  assert.deepEqual(await guide.locator(".entry:visible:has(.needs-full) h4").evaluateAll((all) => all.map((e) => e.firstChild!.textContent)), ["Make them", "Mix your own"]);
+  await shot("guide-tracks");
+  await guide.locator("nav >> text=The song map").click();
+  assert.ok(await guide.locator("p.needs-full:visible").isVisible());
+  await guide.locator(".guide-all").click();
+  await page.click("dialog.guide form button");
+  await page.click("#view-mode");
+  await page.click("#menu-button");
+  await page.click("#menu >> text=User guide");
+  assert.equal(await guide.locator(".needs-full").count(), 0);
+  assert.equal(await guide.locator("text=Only in the full view").count(), 0);
+  await page.click("dialog.guide form button");
+  await page.click("#view-mode");
+});
+
 test("it fits a narrow window", async () => {
   await page.setViewportSize({ width: 400, height: 800 });
   await page.waitForTimeout(500);

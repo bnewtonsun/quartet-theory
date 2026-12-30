@@ -335,6 +335,9 @@ a.plain { text-decoration: none; }
 .guide-main h3 { margin: 0 0 10px; font-size: 22px; }
 .guide-main .guide-overview h3 { margin-bottom: 4px; padding: 0 10px 4px; border-bottom: 1px solid var(--line); font-size: 18px; }
 .viewer .guide-main h4 { margin: 0 0 4px; }
+.needs-full { border-radius: 5px; background: var(--blue-soft); }
+.guide-main p.needs-full { max-width: 40em; margin: 0 0 16px; padding: 8px 12px; }
+h4 .needs-full { display: inline-block; margin-left: 10px; padding: 1px 8px; font-size: 13px; font-weight: 400; vertical-align: 1px; }
 ::highlight(guide-search) { background-color: #ffd592; color: #1c2126; text-decoration: underline; }
 .viewer dialog.book { width: min(1040px, calc(100vw - 32px)); max-width: none; height: min(760px, calc(100dvh - 32px)); max-height: none; }
 .viewer dialog.book[open] { display: flex; flex-direction: column; }
@@ -578,7 +581,7 @@ a.plain { text-decoration: none; }
 .viewer dialog.settings { width: min(820px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px); box-sizing: border-box; overflow-y: auto; }
 .settings-body { padding-top: 14px; }
 .kinds-both { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 18px; align-items: start; margin: 12px 0; }
-.kinds-list { display: grid; gap: 14px; max-height: min(460px, 52dvh); padding: 4px; overflow-y: auto; }
+.kinds-list { display: grid; gap: 14px; max-height: min(460px, 52dvh); padding: 8px 4px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; scrollbar-width: thin; }
 .kinds-list > div { display: grid; gap: 2px; }
 .chord-kinds h3 { margin: 0; font-size: 16px; }
 .kinds-list h3 { padding: 0 10px 4px; color: var(--muted); font-size: 14px; }
@@ -826,4 +829,4 @@ a.plain { text-decoration: none; }
 .map-handle:hover::after, .map-handle:focus-visible::after, .map-handle.held::after { border-color: var(--blue); background: linear-gradient(#fff, #fff) center / 12px 2px no-repeat var(--blue); }
 .map-handle:focus-visible { outline: 2px solid var(--blue); outline-offset: 0; border-radius: 6px; }
 @media (pointer: coarse) { .map-handle { width: 44px; height: 22px; margin-top: -11px; } .map-handle::after { inset: 5px 6px; } }
-#why-synthesizer { margin-top: 18px; } #why-synthesizer p { margin: 4px 0 10px; } #why-synthesizer a { color: var(--blue); }
+#why-synthesizer { margin-top: 8px; } .nothing h3 { margin: 8px 0 -6px; } #why-synthesizer summary { cursor: pointer; font-weight: 700; min-height: 32px; } #why-synthesizer p { margin: 4px 0 10px; } #why-synthesizer a { color: var(--blue); }

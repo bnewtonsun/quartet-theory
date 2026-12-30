@@ -37,3 +37,10 @@ export const toXml = (doc: Document): string => {
   const out = new XMLSerializer().serializeToString(doc);
   return out.startsWith("<?xml") ? out : `<?xml version="1.0" encoding="UTF-8"?>\n${out}`;
 };
+
+/** A copy of the score without the words of these notes. */
+export function withoutWords(xml: string, notes: Set<string>): string {
+  const doc = parseXml(xml);
+  for (const part of kids(doc.documentElement, "part")) for (const m of kids(part, "measure")) for (const n of kids(m, "note")) if (notes.has(n.getAttribute("id") ?? "")) for (const l of kids(n, "lyric")) drop(l);
+  return toXml(doc);
+}
