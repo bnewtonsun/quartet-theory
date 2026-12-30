@@ -169,17 +169,18 @@ test("every button and tab that the guide names in bold is in the app", async ()
 });
 
 test("one menu holds everything, with saving only when a song is open", async () => {
+  const simple = ["Simple view", "Learn one part, with fewer buttons"];
   const shown = async (): Promise<string[]> => (await page.locator("#menu").innerText()).split("\n").map((t) => t.trim()).filter(Boolean);
   await page.goto(server.resolvedUrls!.local[0]);
   await page.waitForSelector("#menu-button");
   await page.click("#menu-button");
-  assert.deepEqual(await shown(), ["Open", "User guide", "What's new", "About"]);
+  assert.deepEqual(await shown(), ["Open", ...simple, "Settings", "User guide", "What's new", "About"]);
   await page.keyboard.press("Escape");
   await page.setInputFiles("input[type=file]", new URL("./aura-lee.barbershop", import.meta.url).pathname);
   await page.waitForSelector("g.note .degree");
-  assert.deepEqual(await page.locator(".top button:visible").evaluateAll((all) => all.map((b) => b.getAttribute("aria-label") ?? b.textContent)), ["Song map", "Original page", "Menu"]);
+  assert.deepEqual(await page.locator(".top button:visible").evaluateAll((all) => all.map((b) => b.getAttribute("aria-label") ?? b.textContent)), ["Song details", "Song map", "Original page", "Menu"]);
   await page.click("#menu-button");
-  assert.deepEqual(await shown(), ["Open", "Save", "Everything, with your corrections", "Export", "User guide", "What's new", "About"]);
+  assert.deepEqual(await shown(), ["Open", "Save", "Everything, with your corrections", "Export", "Song details", "Correct the title, arranger, key, tempo or style", ...simple, "Settings", "User guide", "What's new", "About"]);
   for (let i = 0; i < 3; i++) await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   assert.equal(await page.locator("#export-menu button:visible").count(), 4);

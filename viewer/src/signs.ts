@@ -138,14 +138,23 @@ export function writeMark(doc: Document, parts: Element[], index: number, at: nu
   if (old) drop(old.el);
   if (!after) return "";
   const part = parts.find((p) => p.getAttribute("id") === old?.part) ?? parts[0];
-  let divisions = 1;
+  let divisions = 1, half = false;
   const measures = kids(part, "measure");
-  for (const m of measures.slice(0, index + 1)) for (const a of kids(m, "attributes")) divisions = num(child(a, "divisions")) || divisions;
+  for (const m of measures.slice(0, index + 1)) for (const a of kids(m, "attributes")) { divisions = num(child(a, "divisions")) || divisions; if (child(a, "time")) half = num(child(a, "time", "beat-type")) === 2; }
   const el = make(doc, "direction", "", { placement: "above" }), type = make(doc, "direction-type");
+  const speed = /^([\w .,'-]*?) ?= (\d{2,3})$/.exec(after);
   const wedge = Object.keys(WEDGES).find((k) => WEDGES[k] === after);
   if (wedge) type.appendChild(make(doc, "wedge", "", { type: wedge }));
-  else if (LOUDNESS_SIGNS.includes(after)) { const d = make(doc, "dynamics"); d.appendChild(make(doc, after)); type.appendChild(d); } else type.appendChild(make(doc, "words", after));
-  el.appendChild(type);
+  else if (LOUDNESS_SIGNS.includes(after)) { const d = make(doc, "dynamics"); d.appendChild(make(doc, after)); type.appendChild(d); } else if (speed?.[1]) type.appendChild(make(doc, "words", speed[1]));
+  else if (!speed) type.appendChild(make(doc, "words", after));
+  if (kids(type).length) el.appendChild(type);
+  if (speed) { // drawn as a note and a number, with a half note where halves are counted
+    const beats = Number(speed[2]), inHalves = half && beats % 2 === 0, inside = make(doc, "direction-type"), metronome = make(doc, "metronome");
+    metronome.appendChild(make(doc, "beat-unit", inHalves ? "half" : "quarter"));
+    metronome.appendChild(make(doc, "per-minute", String(inHalves ? beats / 2 : beats)));
+    inside.appendChild(metronome);
+    el.appendChild(inside);
+  }
   if (at) el.appendChild(make(doc, "offset", String(Math.round(at * divisions))));
   measures[index].insertBefore(el, firstMusic(measures[index]));
   return "";
@@ -189,6 +198,17 @@ export function playOrder(signs: string[][]): number[] {
 // ---- Speed and loudness
 
 const meaning = (words: string, group: "pace" | "feel" | "loudness"): Rule | undefined => (RULES[group] as Rule[]).find((r) => new RegExp(r.pattern, "i").test(words));
+/** The speed that a mark names itself, such as "Slowly" or "= 92", or nothing for others such as "rit.". */
+export function namedSpeed(words: string, cut: boolean): number | undefined {
+  const rule = meaning(words, "pace");
+  return rule?.kind === "number" || rule?.kind === "steady" ? speedOf(rule, words, cut) : undefined;
+}
+/** Whether a mark asks for swing or for straight eighths, or nothing when it is about something else. */
+export const swingOf = (words: string): boolean | undefined => meaning(words, "feel")?.swing;
+/** The same mark with another speed. Its words stay. */
+export const withSpeed = (words: string, bpm: number): string => `${words.replace(/\S*\s*= ?\d{2,3}\b/, "").trim()} = ${bpm}`.trim();
+/** The same mark with another feel. What it says about the speed stays. */
+export const withSwing = (words: string, swing: boolean): string => `${swing ? "Swing" : "Straight"} ${words.replace(/\b(straight|swing|shuffle)\w*( eighths)?|\beven eighths/gi, "").replace(/\s+/g, " ").replace(/^[\s,]+|[\s,]+$/g, "")}`.trim();
 export const isKnown = (words: string): boolean => Boolean(meaning(words, "pace") ?? meaning(words, "feel") ?? meaning(words, "loudness")) || words.split(" ").some((w) => LOUDNESS_SIGNS.includes(w));
 const speedOf = (rule: Rule, words: string, cut: boolean): number => (rule.kind === "number" ? Number(/= ?(\d{2,3})/.exec(words)![1]) : rule.bpm! * (cut ? RULES.cutTime : 1));
 

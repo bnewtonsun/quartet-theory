@@ -149,6 +149,32 @@ export async function annotateOriginal(original: Uint8Array, reading: Reading, c
 const base64 = (bytes: Uint8Array): string => { let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s); };
 
 /** Gives a new PDF the app's font. */
+/** The notes in a tempo such as "♩ = 96" come from a music font that the PDF doesn't have. This draws them instead, and keeps the words where they are. */
+function drawNotes(text: SVGTextElement): void {
+  const runs = [...text.querySelectorAll("tspan")].filter((t) => !t.children.length && t.textContent);
+  if (!runs.some((t) => t.getAttribute("font-family") === "Leipzig")) return;
+  const make = (name: string, attributes: Record<string, string | number>): SVGElement => { const el = document.createElementNS("http://www.w3.org/2000/svg", name); for (const [k, v] of Object.entries(attributes)) el.setAttribute(k, String(v)); return el; };
+  const parts = runs.flatMap((run) => {
+    const { x, y } = run.getStartPositionOfChar(0), style = getComputedStyle(run), size = parseFloat(run.getAttribute("font-size") ?? style.fontSize);
+    if (run.getAttribute("font-family") !== "Leipzig") {
+      const words = make("text", { x, y, "font-size": size, "font-weight": style.fontWeight, "font-style": style.fontStyle, "font-family": "times" });
+      words.textContent = run.textContent;
+      return [words];
+    }
+    const space = size / 4, at = (i: number): number => run.getStartPositionOfChar(i).x;
+    return [...run.textContent!].flatMap((c, i) => {
+      const point = c.codePointAt(0)!, code = point - (point >= 0xeca0 ? 0xeca0 : 0xe1d0), left = at(i), stem = left + 1.13 * space;
+      if (code === 0x17) return [make("circle", { cx: left + 0.25 * space, cy: y, r: 0.2 * space })];
+      if (code < 3 || code > 9) return [];
+      const open = code === 3, head = make("ellipse", { cx: left + 0.6 * space, cy: y, rx: (open ? 0.5 : 0.62) * space, ry: (open ? 0.3 : 0.42) * space, transform: `rotate(-24 ${left + 0.6 * space} ${y})`, fill: open ? "none" : "#000", stroke: "#000", "stroke-width": open ? 0.17 * space : 0 });
+      const lines = [make("path", { d: `M${stem} ${y - 0.15 * space}V${y - 3.4 * space}`, stroke: "#000", "stroke-width": 0.13 * space, fill: "none" })];
+      if (code >= 7) lines.push(make("path", { d: `M${stem} ${y - 3.4 * space}q${0.1 * space} ${0.8 * space} ${0.8 * space} ${1.3 * space}`, stroke: "#000", "stroke-width": 0.2 * space, fill: "none" }));
+      return [head, ...lines];
+    });
+  });
+  text.replaceWith(...parts);
+}
+
 export async function addFonts(pdf: import("jspdf").jsPDF): Promise<void> {
   for (const [url, style] of [[regularUrl, "normal"], [boldUrl, "bold"]]) {
     pdf.addFileToVFS(`${style}.ttf`, base64(await font(url)));
@@ -223,7 +249,7 @@ export async function cleanCopy({ xml, title, printed, marks, room, moved, chang
   const everything = [...printed.head, ...printed.foot, ...printed.rest.flatMap((r) => r.lines)];
   for (const page of new Set(everything.map((t) => t.page))) heights.set(page, PAPER.width * (await original?.shape(page).catch(() => null) ?? PAPER.height / PAPER.width));
   write("normal", 10);
-  const asPicture = new Set(original ? everything.filter((t) => original.scanned || !known(t.text) || /(^|\s)[a-z]\.?\s?=/.test(t.text)) : []);
+  const asPicture = new Set(original ? everything.filter((t) => !t.typed && (original.scanned || !known(t.text) || /(^|\s)[a-z]\.?\s?=/.test(t.text))) : []);
   const cuts = new Map<Printed, { url: string; box: Box }>();
   for (const t of asPicture) {
     if (!pictures.has(t.page)) { pictures.clear(); pictures.set(t.page, await original!.picture(t.page)); }
@@ -297,6 +323,7 @@ export async function cleanCopy({ xml, title, printed, marks, room, moved, chang
     for (const t of svg.querySelectorAll(".chord-name")) t.setAttribute("fill", "#6b1a29");
     for (const t of svg.querySelectorAll(".degree")) t.setAttribute("fill", "#175499");
     const drawing = svg.querySelector<SVGSVGElement>("svg.definition-scale")!;
+    for (const t of drawing.querySelectorAll<SVGTextElement>("text")) drawNotes(t);
     const systems = [...drawing.querySelectorAll<SVGGElement>("g.system")].map((g) => { const b = g.getBBox(); return { top: b.y - 130, bottom: b.y + b.height + 330 }; });
     const full = drawing.viewBox.baseVal.width, scale = inner / full;
 

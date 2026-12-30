@@ -456,6 +456,16 @@ try {
   step(`a saved song has the app's icon, and a double-click opens it, also while the app runs: ${title}, then ${await page.title()}`);
   assert.equal(await page.evaluate(() => localStorage.getItem("barbershop.trial")), "kept");
   step("a project opened from a folder starts the app with it, and settings are kept");
+  const otherView = async () => { await page.click("#menu-button"); await page.click("#view-entry"); };
+  await otherView();
+  await page.waitForSelector(".simple .sheet .my-part");
+  await page.selectOption("#i-sing", "B");
+  await page.waitForFunction(() => document.querySelector(".sheet .my-part")?.id.endsWith("B"));
+  picture("the simple view");
+  await otherView();
+  await page.waitForSelector("g.note .degree");
+  assert.equal(await page.locator(".simple").count(), 0);
+  step("the simple view follows one part, and everything comes back");
   if (mac) mac.kill(); else execFileSync("taskkill", ["/F", "/IM", "Barbershop.exe"]);
   await ended();
   step("nothing is left behind when the window's program is ended by force");

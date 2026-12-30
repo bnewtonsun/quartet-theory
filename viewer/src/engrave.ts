@@ -1,6 +1,6 @@
 /** Draws the score with Verovio and adds chord names and note numbers. */
 import type { Chord } from "./contract.ts";
-import { respellMeasure } from "./edits.ts";
+import { respellMeasure } from "./accidentals.ts";
 import { shade, strength } from "./balance.ts";
 import { pretty } from "./pitch.ts";
 import { after, child, drop, insertBefore, kids, make, num, parseXml, text, toXml } from "./xml.ts";

@@ -37,8 +37,11 @@ Each file names its score by hash.
 | --- | --- |
 | `ui.ts` | The screen. Rebuilds everything after a correction |
 | `score.ts`, `performance.ts` | Read the score and time the notes |
+| `adjust.ts` | The balance that a person sets, for one chord or for a kind of chord |
 | `signs.ts` | Repeats, segno and coda, tempo and loudness: what is printed and what it does. Follows `contract/performance.json` |
 | `edits.ts`, `relay.ts` | Apply corrections. `relay.ts` lays a measure out again when a note is added or changes singer |
+| `details.ts` | The window for the title, arranger, key, tempo and style, and the edits that it makes |
+| `signature.ts` | Puts right a misread key signature and the notes under it, by the rules in `contract/README.md` |
 | `transpose.ts` | Moves the song to the key that a person chose, and corrections back to the key of the page. `ui.ts` holds the song in both keys, and everything on the screen uses the chosen one |
 | `review.ts` | Lists what is worth checking, and records decisions |
 | `printed.ts` | Sorts the text around the music for the clean copy, and puts credits right that a reader before 0.9 mixed up |
@@ -90,7 +93,7 @@ and changes no note. The song map takes the same melody.
 
 ## Limits
 
-- Chord names can be changed only when the host passes in `chordNames`, the names that the analyzer knows. Keys cannot be changed.
+- Chord names can be changed only when the host passes in `chordNames`, the names that the analyzer knows.
 - Two singers can exchange notes only when both notes start together and last equally long.
 - A fermata is held 1.8 times as long as written, and the notes under it are not shaped in any other way.
 - What "rit.", "freely" or "f" do in numbers is an estimate, in `contract/performance.json`. "Marks" switches it off.

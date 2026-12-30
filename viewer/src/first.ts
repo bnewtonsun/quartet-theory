@@ -74,6 +74,7 @@ export class FirstPitchTab {
   /** Which of the two ways from the key note is shown: 0 is the nearer one. */
   private route = 0;
   private without = false;
+  private simple = false;
   private body: HTMLElement | null = null;
   private turn = 0;
   private pause = PAUSES.find(([s]) => String(s) === read("firstPause"))?.[0] ?? 5;
@@ -88,6 +89,20 @@ export class FirstPitchTab {
     h("button", { class: "strong", id: "first-go-on", onclick: () => this.goOn?.() }, "I have it"), h("button", { class: "plain", onclick: () => { this.stop(); this.host.redraw(); } }, "Stop")));
 
   constructor(host: FirstHost) { this.host = host; }
+
+  /** The part whose note is looked for. */
+  get singer(): string { return this.voice; }
+  /** With a part, the tab shows only the direct way to its first note. Null brings everything back. */
+  simplify(voice: string | null): void {
+    this.stop();
+    this.simple = voice !== null;
+    this.route = 0;
+    if (voice === null) return;
+    this.key = undefined;
+    this.voice = voice;
+    write("firstVoice", voice);
+  }
+  private get open(): Way { return this.simple ? "straight" : this.way; }
 
   /** Forgets what belonged to the song before. */
   opened(): void { this.stop(); this.key = undefined; this.route = 0; }
@@ -111,7 +126,7 @@ export class FirstPitchTab {
   /** The measure up to which the music matters for the chosen way. */
   reach(): string | null {
     const found = this.host.find(this.key);
-    return found && (this.way === "home" && found.home ? found.home : found.first).measureId;
+    return found && (this.open === "home" && found.home ? found.home : found.first).measureId;
   }
 
   /** The key note of the song, or the one a person chose here, and its recording. It is a note of the E-to-E pipe,
@@ -310,11 +325,11 @@ export class FirstPitchTab {
       ...choices.map((k, i) => h("option", { value: i, selected: same(k, key) }, keyName(k))));
 
     const body = h("div", { class: "first" }, h("div", { class: "setup" }, h("h2", {}, "Find your first note"), pipe,
-      h("div", { class: "row" }, h("label", { class: "field", for: "first-key" }, "Key", keyPick), h("label", { class: "field", for: "pipe-model" }, "Pipe", model)),
-      this.parts(found.singers.map((s) => s.voice))),
-      h("div", { class: "technique" }, this.ways(),
-      h("div", { class: "way", role: "tabpanel", id: "way-body", "aria-labelledby": `way-${this.way}` },
-        ...(this.way === "build" ? this.buildView(found, note) : this.way === "home" ? this.homeView(found, note) : this.routeView(found, me, note)))));
+      !this.simple && h("div", { class: "row" }, h("label", { class: "field", for: "first-key" }, "Key", keyPick), h("label", { class: "field", for: "pipe-model" }, "Pipe", model)),
+      !this.simple && this.parts(found.singers.map((s) => s.voice))),
+      h("div", { class: "technique" }, !this.simple && this.ways(),
+      h("div", { class: "way", id: "way-body", ...(this.simple ? {} : { role: "tabpanel", "aria-labelledby": `way-${this.way}` }) },
+        ...(this.open === "build" ? this.buildView(found, note) : this.open === "home" ? this.homeView(found, note) : this.routeView(found, me, note)))));
     this.body = body;
     return [body];
   }
@@ -395,7 +410,7 @@ export class FirstPitchTab {
         h("li", {}, h("p", {}, "Hum your note, then check it."), h("div", { class: "row" }, this.button("Hear my note", () => this.perform([{ length: 2.1, notes: [me.noteId], tones: [this.tone(voice, me.first, 2)] }])),
           r.direction !== "same" && this.listen(voice, r, "mine", me.noteId, triad))),
         h("li", {}, h("p", {}, "Sing it together."), this.all(found.first))),
-      ...(others.length ? [h("h3", {}, "The other singers"), this.table(others, "straight", triad)] : []),
+      ...(others.length && !this.simple ? [h("h3", {}, "The other singers"), this.table(others, "straight", triad)] : []),
     ];
   }
 

@@ -9,6 +9,7 @@ from lxml import etree
 
 from edits import apply_edits, apply_marks, named_places, read_voices, semis
 from performance import read_marks
+from signature import correct
 from song import check_song
 from transpose import move_name, move_pitch, read_shifts, signatures
 
@@ -65,7 +66,8 @@ def check_harmony(a):
             bad.append(f"analysis: {c['id']} gives a nonChordKind to a chord tone")
         levels = [x.get("level") for x in c["members"]]
         if None in levels and (set(levels) != {None} or "balance" in c): bad.append(f"analysis: {c['id']} needs a level for every note, or for none")
-        elif levels and None not in levels and max(levels) != 0: bad.append(f"analysis: the loudest note of {c['id']} must have the level 0")
+        if "balanceFrom" in c and (None in levels or "balance" in c): bad.append(f"analysis: {c['id']} has levels from a person, so it needs all of them and no reason")
+        elif levels and None not in levels and "balanceFrom" not in c and max(levels) != 0: bad.append(f"analysis: the loudest note of {c['id']} must have the level 0")
         after = c["root"] and next((n for n in chords[i + 1:] if n["root"] and n["name"] != c["name"]), None)
         want = None
         if after:
@@ -171,10 +173,11 @@ def check_marks(wanted, found):
     bad = [f"corrected score: the signs in {m} should be {' '.join(s) or 'none'}" for m, s in wanted[0].items() if s != found[0].get(m)]
     return bad + [f"corrected score: the marks in {m} do not follow from the corrections" for m, w in wanted[1].items() if plain(w) != plain(found[1].get(m, []))]
 
-def check_signatures(original, corrected, moved):
-    """In a transposed song, each key signature moves as far as the notes under it."""
-    parts = lambda path: [signatures(p) for p in etree.parse(str(path)).getroot().iter("part")]
-    return [f"corrected score: the key signature in {m} does not follow from transposing" for old, new in zip(parts(original), parts(corrected))
+def check_signatures(original, corrected, moved, edits):
+    """Each key signature follows from the corrections, and in a transposed song it moves as far as the notes under it."""
+    parts = lambda path: list(etree.parse(str(path)).getroot().iter("part"))
+    wanted = [{m: [said[m]] for m in said} if (said := correct(p, edits)[0]) else signatures(p) for p in parts(original)]
+    return [f"corrected score: the key signature in {m} does not follow from the corrections" for old, new in zip(wanted, map(signatures, parts(corrected)))
             for m, held in old.items() if m in moved and new.get(m) != [k + moved[m] for k in held]]
 
 def check_tracks(folder):
@@ -198,6 +201,21 @@ def check_notes(path, singers):
     ids = [n["id"] for n in data["notes"]]
     bad = ["notes: two notes have the same id"] * (len(set(ids)) < len(ids))
     return bad + [f"notes: {n['id']} is for an unknown singer {n['voice']}" for n in data["notes"] if n["voice"] not in singers]
+
+def check_balance(path, singers, analysis):
+    """The chords that a person balanced by hand. The analysis has to follow them. A chord may be gone after a correction."""
+    if not path.exists(): return []
+    data = json.loads(path.read_text(encoding="utf-8"))
+    bad = schema_problems("balance", data)
+    if bad: return bad
+    places = [(c["measureId"], c["offset"]) for c in data["chords"]]
+    bad = ["balance: two entries are for the same chord"] * (len(set(places)) < len(places))
+    wanted = {(c["measureId"], c["offset"]): c["levels"] for c in data["chords"]}
+    for c in analysis["chords"]:
+        hand = wanted.get((c["measureId"], c["offset"]))
+        if hand and (c.get("balanceFrom") != "chord" or any(m["level"] != hand.get(m["voice"], m["level"]) for m in c["members"])):
+            bad.append(f"balance: the analysis of {c['id']} does not follow what a person set")
+    return bad + [f"balance: {c['measureId']} has an unknown singer {v}" for c in data["chords"] for v in c["levels"] if v not in singers]
 
 def check_plan(path):
     """The song map. Measures may be gone after a rewriting, so only what the file says about itself counts."""
@@ -243,13 +261,18 @@ def check_project(folder, song=None):
     notes, lengths = read_score(folder / "score.musicxml")
     voices = read_voices(notes, docs.get("reading"))
     if "reading" in docs: bad += check_reading(docs["reading"], notes, lengths)
-    problems, wanted = apply_edits(docs["corrections"]["edits"], notes, lengths, voices)
+    edits = docs["corrections"]["edits"]
+    fixes = [correct(p, edits) for p in etree.parse(str(folder / "score.musicxml")).getroot().iter("part")]
+    for _, pitches in fixes:
+        for k, pitch in pitches.items(): notes[k]["pitch"] = pitch
+    bad += [f"corrections: {e['id']} names a measure the score does not have" for e in edits if e.get("field") == "key-signature" and e["at"]["measureId"] not in lengths]
+    problems, wanted = apply_edits(edits, notes, lengths, voices)
     have, _ = read_score(fixed / "score.musicxml")
     semitones = docs["corrections"].get("transpose", 0)
-    moved = read_shifts(folder / "score.musicxml", semitones)
+    moved = read_shifts(folder / "score.musicxml", semitones, fixes[0][0])
     for n in wanted.values():
         if n["pitch"] and n["measure"] in moved: n["pitch"] = move_pitch(n["pitch"], moved[n["measure"]], semitones)
-    if semitones: bad += check_signatures(folder / "score.musicxml", fixed / "score.musicxml", moved)
+    if semitones or any(said for said, _ in fixes): bad += check_signatures(folder / "score.musicxml", fixed / "score.musicxml", moved, edits)
     ties = () if docs["corrections"]["contractVersion"] in ("0.1", "0.2", "0.3", "0.4") else ("tie",)
     singing = apply_edits([], have, lengths, voices)[1]
     wanted, found = sung(wanted, *ties), sung(singing, *ties)
@@ -261,7 +284,8 @@ def check_project(folder, song=None):
     more, held = named_places(docs["corrections"]["edits"], starts)
     held = [(field, start, stop, {**e, "after": move_name(field, e["after"], moved[e["at"]["measureId"]])}) for field, start, stop, e in held]
     return (bad + problems + more + check_chords(corrected["analysis"], have) + check_names(corrected["analysis"], held, starts)
-            + check_vocals(folder, song, singing, lengths) + check_notes(folder / "viewer/notes.json", set(voices.values())) + check_plan(folder / "viewer/plan.json"))
+            + check_vocals(folder, song, singing, lengths) + check_notes(folder / "viewer/notes.json", set(voices.values()))
+            + check_balance(folder / "viewer/balance.json", set(voices.values()), corrected["analysis"]) + check_plan(folder / "viewer/plan.json"))
 
 def check(path, song=None):
     path = pathlib.Path(path)

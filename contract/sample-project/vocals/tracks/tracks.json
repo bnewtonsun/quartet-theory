@@ -1,6 +1,6 @@
 {
   "contractVersion": "0.8",
-  "songSha256": "cf00a850ebcd12788636f8628f2c04b61fb3d4e4846a0c327c06f6999f6e206e",
+  "songSha256": "3c2f1c7bab1dde4a65875e3cd779595b970dbfffa85bdaf707c6a13ed17a7fd0",
   "parts": {
     "T": {
       "file": "T.wav",

@@ -25,7 +25,7 @@ from song import Slight, clock, fits, placed  # noqa: E402
 
 from pronounce import BEATS, HUMS, SINGABLE, VOWELS, begins_with_vowel, clean, look_up, shape, spelled, syllables, work_out  # noqa: E402
 
-VERSION, SLIDING, BENDING = "0.7", "0.12", "0.31"  # only a song with slides, or with notes that are tuned again while they are held, needs a newer script
+VERSION, SLIDING, BENDING, BALANCED = "0.7", "0.12", "0.31", "0.34"  # only a song with slides, with notes that are tuned again while they are held, or with a balance that a person chose, needs a newer script
 BPM = 80  # when neither the score nor the settings give a tempo
 FERMATA, BREATH = 2, 0.3
 
@@ -386,6 +386,7 @@ def tune(parts, notes, analysis, follow, printed):
             found = [x for k in n["noteIds"] for x in under[k]]
             if found and all("level" in m for _, m in found):
                 n["level"] = float(sum(m["level"] * length[c["id"]] for c, m in found) / sum(length[c["id"]] for c, _ in found))
+                if any("balanceFrom" in c for c, _ in found): n["balance"] = round(n["level"], 1) + 0.0
         if any(printed(voice, n) for n in sung):
             for n in sung: n.setdefault("level", 0)
         known = [n for n in sung if "level" in n]
@@ -570,7 +571,7 @@ def place_sounds(parts, adjustments, seconds):
 
 # The whole song
 
-FIELDS = ("id", "noteIds", "at", "duration", "pitch", "cents", "bends", "word", "syllable", "wordFrom", "extends", "phonemes", "loudness", "phraseEnd", "gap", "slideTo")
+FIELDS = ("id", "noteIds", "at", "duration", "pitch", "cents", "bends", "word", "syllable", "wordFrom", "extends", "phonemes", "loudness", "balance", "phraseEnd", "gap", "slideTo")
 
 
 def make(folder):
@@ -634,7 +635,7 @@ def make(folder):
             if "cents" in a: n.pop("bends", None)
         if not found and "skip" not in a: report["settings that fit no note"].append(json.dumps(a["where"]))
     for n in everything: n.update(at=number(n["start"]), duration=number(n["stop"] - n["start"]))
-    song = dict(contractVersion=BENDING if any("bends" in n for n in everything) else SLIDING if any("slideTo" in n for n in everything) else VERSION, scoreSha256=sha256(fixed / "score.musicxml"))
+    song = dict(contractVersion=BALANCED if any("balance" in n for n in everything) else BENDING if any("bends" in n for n in everything) else SLIDING if any("slideTo" in n for n in everything) else VERSION, scoreSha256=sha256(fixed / "score.musicxml"))
     if analysis["chords"]: song["analysisSha256"] = sha256(fixed / "analysis.json")
     if path.exists(): song["settingsSha256"] = sha256(path)
     song.update(order=[dict(measureId=m, at=number(t)) for m, t in zip(order, places)], tempo=tempo,

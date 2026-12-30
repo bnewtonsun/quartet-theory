@@ -157,12 +157,8 @@ export class Singer {
       one(false, "In the Synthesizer V program", "You open each song there, can make your own changes to the tracks, and export them."));
   }
 
-  settings(): void {
-    const dialog = h("dialog", { class: "ask", "aria-labelledby": "settings-title", onclose: () => dialog.remove() }, h("h2", { id: "settings-title" }, "Settings"),
-      h("form", { method: "dialog" }, this.choice(), this.about?.synthesizer.plugin && this.shown && this.who(), this.host.moreSettings(),
-        h("div", { class: "row end" }, h("button", { class: "strong" }, "Done"))));
-    this.host.root.append(dialog);
-    dialog.showModal();
+  settings(): Node[] {
+    return [this.choice(), this.about?.synthesizer.plugin && this.shown && this.who(), this.host.moreSettings()].filter((x) => x instanceof Node);
   }
 
   // ---- The learning tracks

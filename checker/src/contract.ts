@@ -18,7 +18,7 @@ export interface Edit {
   at?: { measureId: string; offset: string };
   duration?: string;
   voice?: string;
-  field?: "pitch" | "duration" | "voice" | "lyric" | "tie" | "chord-name" | "key" | "signs" | "mark" | "melody";
+  field?: "pitch" | "duration" | "voice" | "lyric" | "tie" | "chord-name" | "key" | "signs" | "mark" | "melody" | "title" | "arranger" | "key-signature";
   /** For a lyric: the verse, when it is not the first. */
   verse?: number;
   before?: string;

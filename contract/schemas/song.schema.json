@@ -9,7 +9,8 @@
         "0.7",
         "0.8",
         "0.12",
-        "0.31"
+        "0.31",
+        "0.34"
       ]
     },
     "scoreSha256": {
@@ -195,6 +196,12 @@
                   "minimum": -24,
                   "maximum": 24,
                   "description": "Decibels above or below this singer's average over the song. Printed loudness marks and accents are counted in."
+                },
+                "balance": {
+                  "type": "number",
+                  "minimum": -24,
+                  "maximum": 0,
+                  "description": "The level from the analysis that loudness was made from. Only where a person chose the balance of a chord under the note, so that a program can tell which balance is in the singing. From version 0.34."
                 },
                 "phraseEnd": {
                   "enum": [

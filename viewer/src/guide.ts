@@ -9,7 +9,7 @@ export interface Topic { id: string; title: string; about: string; entries: Entr
 
 /** The overview of the guide, and the order of its topics. Every topic stands in one group. */
 export const GROUPS: { title: string; topics: string[] }[] = [
-  { title: "First steps", topics: ["start", "open", "screen", "save"] },
+  { title: "First steps", topics: ["start", "simple", "open", "screen", "save"] },
   { title: "Learn a song", topics: ["chords", "play", "first", "notes", "map"] },
   { title: "Hear it sung", topics: ["sing", "tracks"] },
   { title: "Correct the music", topics: ["check", "claude-check", "connect"] },
@@ -35,6 +35,20 @@ export const GUIDE: Topic[] = [
       ["**Claude**, an AI made by Anthropic, can compare the notes with the printed page, or make changes that you ask for. See “Check with Claude” and “Connect Claude”.",
         "**Synthesizer V Studio 2 Pro**, a singing program that you buy separately, can sing the four parts and make learning tracks. See “What Synthesizer V adds”. The Sing tab appears only when it is found on your PC.",
         "Everything else works without either of them."]] },
+  ] },
+  { id: "simple", title: "The simple view", about: "Learn your part with fewer buttons", entries: [
+    { title: "Switch it on and off", body: [
+      "The simple view has only what helps you learn one part. Choose **Simple view** on the start screen or in the menu. **Show everything** at the top brings all the tools back. The app remembers your choice, and nothing in the song changes when you switch.",
+      "This guide describes the full view. If it names something that you don't see, choose **Show everything**."] },
+    { title: "What it has", body: [
+      ["**I sing** at the top is your part. Its notes are blue in the music, and the tabs are about it.",
+        "**Chord** plays a chord and shows who sings what. **First pitch** goes straight to your first note. **My part** has your range, your landmarks and your notes; in the full view this tab is called Notes.",
+        "**Tracks** lists only the learning tracks for your part. The tab is there when the app can look for tracks on your PC.",
+        "**All four**, **Only me** and **All but me**, at the bottom, choose whom you hear. Choose the last one to sing your part with the other three.",
+        "**Tempo**, **Loop** and **Zoom** stand beside them and work as in the full view."],
+      "Doubtful notes and words stay orange. If there are any, a line at the bottom of the panel says so, and **Look at them** opens the Check tab in the full view."] },
+    { title: "What it leaves out", body: [
+      "The circle of fifths, the numbers beside the notes, the colors for the balance, the melody line, the song map, corrections, adjusting the balance, transposing, singing with Synthesizer V, export and the settings. What was done with them in the full view still counts: a corrected or transposed song stays that way."] },
   ] },
   { id: "open", title: "Opening music", about: "PDFs, scans, songbooks, and how to get a good reading", entries: [
     { title: "What you can open", body: [
@@ -86,7 +100,14 @@ export const GUIDE: Topic[] = [
     { title: "Chord runs", body: [
       "“Chord runs in this song” lists places where the harmony follows a known pattern, such as several steps around the circle of fifths. Click one to hear it by itself and have it explained."] },
     { title: "Balance: how loud each note should be", body: [
-      "Some notes of a chord should be stronger than others, so that the chord rings and the melody stays clear. **Balance** under **View** at the bottom colors the notes by that, and the Chord tab says why. **Balance** under **Hear** plays them that way. The order comes from published barbershop advice, and the amounts are our own estimate. Your director and your ears decide."] },
+      "Some notes of a chord should be stronger than others, so that the chord rings and the melody stays clear. **Balance** under **View** at the bottom colors the notes by that, and the Chord tab says why. **Balance** under **Hear** plays them that way. The order comes from published barbershop advice, and the amounts are our own estimate. Your director and your ears decide, and you can change the amounts. See “Adjust the balance yourself”."] },
+    { title: "Adjust the balance yourself", body: [
+      ["One chord: click it and choose **Adjust the balance** in the Chord tab. There is a slider for each singer. The same chord sung several times in a row changes together. The song keeps these settings when you save it.",
+        "Every chord of a type: press **Adjust** beside **Balance** under **Hear** at the bottom, or choose **Settings** in the menu and then **Balance**. The Chord tab has a link to the same place. All chord types are there, in groups such as major and minor chords. Each has a slider for the root, the third, the fifth and so on. **All of these together** changes a whole group. These settings count in every song that you open on this computer, but a chord that you set by hand keeps its own balance."],
+      "Each slider goes from full volume down to 12 decibels softer. When you let go, you hear the chord. **Back to automatic** returns to the app's own balance at any time.",
+      "In the settings, **Bring out the melody and the lowest note** makes those two a little louder than the sliders say, and notes above the melody a little softer. Take the check mark away if you want all voices to be exactly as loud as the sliders say, for example the same.",
+      "The colors in the music, playing, and PDF and MIDI files follow your balance. Sung tracks follow it at once when you play them under **Hear**. Learning tracks are finished recordings, so they follow only after you have the song sung again and make them again.",
+      "This is not the same as “Mix your own” in the Tracks tab, which sets how loud a whole part is in your learning tracks."] },
     { title: "Change the name of a chord", body: [
       "The same notes can often have more than one name. The app chooses by the bass note, the key and the chords around it. If you know better, open **Change this name** in the Chord tab, and pick one of the other names or set the root and the kind yourself. The chords around it are then worked out again. You can go back to the app's name at any time."] },
   ] },
@@ -96,7 +117,7 @@ export const GUIDE: Topic[] = [
         "**<** and **>** beside **Play** go back or on by one note, and you hear the chord there. The left and right arrow keys do the same. They stop wherever a part that is turned on under **Hear** begins a note, so with only your part on, you step through your own notes. While the song plays, it goes on from the new place.",
         "The three tabs above the player choose which buttons stand beside them.",
         "**View** is for what you see: the line through the melody, the parts, the colors of the balance, and the size of the music.",
-        "**Hear** is for what you hear. **Tenor, Lead, Baritone, Bass** turn a part off and on. Double-click a part to hear it alone. **Balance** plays each note as loud as it should be.",
+        "**Hear** is for what you hear. **Tenor, Lead, Baritone, Bass** turn a part off and on. Double-click a part to hear it alone. **Balance** plays each note as loud as it should be. **Adjust** beside it opens the settings for that.",
         "**Sound**, also under **Hear**, chooses voices, piano or organ. **Sung tracks** is there too when Synthesizer V has sung the song.",
         "**Control** has the tempo, the loop and the key. **Tempo** sets the speed in beats a minute. The pitch stays the same. It goes from 20 to 240 with every sound. Sung tracks sound most natural near the tempo they were sung in.",
         "**Loop** repeats a few measures. See “Practice a few measures over and over”.",
@@ -147,6 +168,21 @@ export const GUIDE: Topic[] = [
       "Click a chord in the measure and choose **Repeats, tempo and loudness**. Tick the signs that are printed there. The app shows at once in which order the song is then sung. In the same place you can add or remove marks such as rit. or mf."] },
     { title: "A measure that doesn't add up", body: [
       "If a singer's notes are longer or shorter than the measure, Check asks about it. Choose the lengths until the line below says that they add up. This matters most if you want the song sung, because the four parts would drift apart there."] },
+    { title: "Correct the title, arranger, key, tempo or style", body: [
+      "Choose the pencil beside the title at the top, or **Song details** in the menu. Everything about the whole song is there in one place. Change what is wrong and choose **Commit these details**.",
+      ["**Title** and **Arranger** appear at the top of the screen, on the clean copy and in MusicXML files.",
+        "**Key signature** is what is printed at the start of each line. If a flat or a sharp was missed, choose the right signature. The app then corrects every note under it and works out the chords again. Notes with a sign of their own stay as they are. If the signature changes later in the song, use **Add a key change**.",
+        "The app can't always tell that a ♮ is printed before a note. After you change the signature, it says which measures have new notes, so compare those with the page.",
+        "The name of the **key** beside it, such as F major or D minor, is what the app hears. Choose another one if you know better.",
+        "**Tempo** is how fast the song begins. You can count quarter notes, half notes or dotted quarters.",
+        "**Style** is straight eighths or swing. With swing, the first of two eighth notes lasts twice as long as the second, as in “doo-ba, doo-ba”. The page still shows even eighths."],
+      "To move the song to another key, use “Transpose a song” instead. Song details always speak of the key on the page."] },
+    { title: "Change the tempo partway through", body: [
+      "Click a chord where the new tempo begins, open **Repeats, tempo and loudness** in the Chord tab, and choose **Change the tempo from here on**. Type the new tempo and commit it. You can also use **Add a tempo change** in “Song details”, and choose the measure and the beat there.",
+      ["The new tempo holds until the next one. To take it away, choose **Remove** beside it.",
+        "The **Tempo** slider under **Control** still makes the whole song slower or faster, and the changes keep their proportion.",
+        "Tempo changes and swing are heard while **Marks** is on under **Control**. The app turns it on when you change them.",
+        "New singing by Synthesizer V follows them too. Tracks that were sung before keep their tempo until you sing the song again."]] },
     { title: "Undo", body: [
       "Open **Settled** at the end of the Check tab, choose the place, and press **Undo my answer**. Changes by Claude have lists of their own there, each with an **Undo** button. The reading of the page itself is always kept, so nothing is lost."] },
   ] },
@@ -239,7 +275,7 @@ export const GUIDE: Topic[] = [
       "The Tracks tab lists the tracks of the open song. Click one to play it. When you change to another, it goes on from the same place. The slider between left and right changes how much you hear of each ear's channel. The chord and the words light up in the music while a track plays.",
       "If the song has more than one set of tracks, choose one under “Folder”. The app remembers your choice for this song, and a separate one for each key."] },
     { title: "Mix your own", body: [
-      "Under “Mix your own”, each voice has a slider that you can move while it plays. This needs the four solo tracks, or the singing in the song."] },
+      "Under “Mix your own”, each voice has a slider that you can move while it plays. This needs the four solo tracks, or the singing in the song. Without them, the sliders are gray. To change how loud the voices are inside one chord, see “Adjust the balance yourself”."] },
     { title: "Use tracks that you already have", body: [
       "Tracks that others made work too. Choose **Add tracks**, or name the folder where you keep them under **Settings**. The app goes by the title and the file name, and asks when it is not sure. If it chose the wrong ones, open “Not the right tracks?”. Changing a folder never moves or deletes a file.",
       "**Look in another folder** adds a folder without a way through Settings. If OneDrive, Google Drive, Dropbox, Box or iCloud keeps a folder on this PC, it is listed there. Go to the folder with your tracks and choose **Use this folder**. A track that is only in the cloud is downloaded by that service when you play it.",

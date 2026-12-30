@@ -8,7 +8,7 @@ const names = (a: Analysis): string[] => a.chords.map((c) => c.name);
 const functions = (a: Analysis): string[] => a.chords.map((c) => c.function);
 const kinds = (a: Analysis): string[] => a.progressions.map((p) => p.kind);
 /** What has one right answer. The sample's levels are made up, so they are left out with the wording and the confidence. */
-const facts = (a: Analysis) => JSON.parse(JSON.stringify(a.chords, (key, value) => (["confidence", "alternatives", "explanation", "level", "balance"].includes(key) ? undefined : value)));
+const facts = (a: Analysis) => JSON.parse(JSON.stringify(a.chords, (key, value) => (["confidence", "alternatives", "explanation", "level", "balance", "balanceFrom"].includes(key) ? undefined : value)));
 
 test("agrees with the contract's hand-made sample", async () => {
   const folder = new URL("../../contract/sample/", import.meta.url);

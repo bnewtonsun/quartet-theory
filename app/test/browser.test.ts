@@ -94,6 +94,65 @@ test("the balance of a chord can be seen and switched off, and the choice is rem
   await page.close();
 });
 
+test("a chord's balance is set by hand and saved with the song, and a kind of chord keeps its rule in every song", async () => {
+  const page = await opened(example), levels = (): Promise<string[]> => words(page, "#adjust output"), slide = (id: string, to: number): Promise<void> => page.locator(`[id="${id}"]`).evaluate((el, v) => { (el as HTMLInputElement).value = String(v); el.dispatchEvent(new Event("input")); el.dispatchEvent(new Event("change")); }, to);
+  await page.click("#bar-hear");
+  await page.click("#bar-hear-row >> text=Balance");
+  await page.locator("g.note .notehead").first().click();
+  await page.click("#adjust-balance");
+  const usual = await levels(), why = await words(page, "#balance-why");
+  assert.equal(usual.length, 4);
+  assert.ok(await page.locator("#balance-back").isDisabled());
+  await slide("level-T", -9);
+  assert.deepEqual(await levels(), ["−9 dB", ...usual.slice(1)]);
+  assert.equal(await page.locator("#bar-hear-row >> text=Balance").getAttribute("aria-pressed"), "true", "the change can be heard");
+  assert.deepEqual(await words(page, "#balance-why"), ["Balance: You set the balance of this chord by hand."]);
+  assert.equal(await page.evaluate(() => document.activeElement?.id), "level-T");
+  // In the settings, every chord of the kind changes, except the one that was set by hand.
+  await page.click("#to-kinds");
+  const kind = await page.locator(".kinds-list [aria-pressed=true]").getAttribute("id");
+  await slide("tone-1", -6);
+  await page.uncheck("#balance-singers");
+  assert.match(await page.locator(`#${kind}`).innerText(), /Changed/);
+  await page.click(".settings >> text=Done");
+  assert.equal((await levels())[0], "−9 dB");
+  await page.click("#balance-back");
+  assert.match((await words(page, "#balance-why"))[0], /This follows your setting for every /);
+  await slide("level-T", -9);
+  const project = await saved(page, "Save"), files = unzipSync(project), kept = JSON.parse(strFromU8(files["viewer/balance.json"])), analysis = JSON.parse(strFromU8(files["corrected/analysis.json"]));
+  assert.equal(kept.chords[0].levels.T, -9);
+  assert.equal(analysis.contractVersion, "0.34");
+  assert.deepEqual([analysis.chords[0].balanceFrom, analysis.chords[0].members[0].level], ["chord", -9]);
+  assert.ok(analysis.chords.some((c: { balanceFrom?: string }) => c.balanceFrom === "kind"));
+  await page.reload();
+  await page.setInputFiles("input[type=file]", { name: "again.barbershop", mimeType: "application/zip", buffer: project });
+  await page.waitForSelector("g.note .degree");
+  await page.locator("g.note .notehead").first().click();
+  await page.click("#adjust-balance");
+  assert.equal((await levels())[0], "−9 dB");
+  await page.click("#balance-back");
+  await page.click("#menu-button");
+  await page.click("#menu >> text=Settings");
+  await page.click(".settings >> text=Done");
+  // The button beside Balance leads to the same place.
+  await page.click("#bar-hear");
+  await page.click("#adjust-kinds");
+  assert.match(await page.locator(`#${kind}`).innerText(), /Changed/);
+  // A whole group changes together, and all can go back at once.
+  await page.locator(".whole-group").first().click();
+  await slide("tone-Root", -3);
+  assert.ok(await page.locator(".kinds-list b").count() >= 4);
+  await page.click("#kinds-back");
+  assert.equal(await page.locator(".kinds-list b").count(), 0);
+  await page.click("#kinds-undo");
+  assert.ok(await page.locator(".kinds-list b").count() >= 4);
+  await page.click("#kinds-back");
+  await page.click(".settings >> text=Done");
+  assert.deepEqual(await levels(), usual);
+  assert.deepEqual(await words(page, "#balance-why"), why);
+  await page.close();
+});
+
 test("hidden parts leave the music, an empty staff goes with them, and the sound stays", async () => {
   const page = await opened(example), part = (name: string) => page.locator("#bar-view-row").getByRole("button", { name, exact: true });
   const staves = (n: number) => page.waitForFunction((want) => [...document.querySelectorAll(".sheet g.measure")].every((m) => m.querySelectorAll(":scope > g.staff").length === want) && document.querySelector(".sheet .degree"), n);

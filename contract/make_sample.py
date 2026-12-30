@@ -10,7 +10,9 @@ SONG = pathlib.Path(__file__).parent / "sample-song.json"
 VERSION = "0.8"
 NOTES = "0.27"
 PLAN = "0.28"
-BENDS = "0.31"  # a song in which a held note is tuned again when the chord changes
+DETAILS = "0.35"  # corrections that also hold the title, the arranger or a key signature
+BALANCE = "0.34"  # a song in which a person balanced a chord by hand
+HAND = dict(T=-2, L=0, R=-2, B=-1)  # what the person chose for the third chord
 MELODY, LINES = "0.29", "0.30"  # the versions of the files that say who has the melody, and where the lines for it are on the page
 # name, start (measure, beat offset in quarters), length in quarters, lyric, {voice: printed pitch}
 CHORDS = [
@@ -95,8 +97,9 @@ def write(folder, xml, **files):
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "score.musicxml").write_text(xml)
     sha = hashlib.sha256(xml.encode()).hexdigest()
+    details = any(e.get("field") in ("title", "arranger", "key-signature") for e in files.get("corrections", {}).get("edits", []))
     for name, data in files.items():
-        (folder / f"{name}.json").write_text(json.dumps(dict(contractVersion=LINES if name == "reading" else MELODY, scoreSha256=sha, **data), indent=2) + "\n")
+        (folder / f"{name}.json").write_text(json.dumps({**dict(contractVersion=LINES if name == "reading" else DETAILS if name == "corrections" and details else MELODY, scoreSha256=sha), **data}, indent=2) + "\n")
 
 def reading():
     notes = {}
@@ -132,9 +135,9 @@ def analysis():
 
 def project():
     """The reader missed the baritone in measure 3 and a tie in the tenor. A person added the note, named that chord and
-    settled the key. An AI then proposed the tie, which the person accepted, and a new rhythm, which the person rejected.
+    settled the key, and balanced a chord by hand. An AI then proposed the tie, which the person accepted, and a new rhythm, which the person rejected.
     The person also added a word for a second verse, a "Fine" and, through Claude, a "rit." in the last measure, and gave
-    the melody back to the lead there."""
+    the melody back to the lead there, and corrected the title, which the scores keep as it was read."""
     person, ai = dict(by=dict(kind="person")), dict(by=dict(kind="ai", name="sample-model"), status="proposed")
     edits = [
         dict(id="e1", op="insert", noteId="x1", at=dict(measureId="m3", offset="0"), duration="4", voice="R", after="Db3", **person),
@@ -150,13 +153,18 @@ def project():
         dict(id="e10", op="set", field="signs", at=dict(measureId="m4", offset="0"), before="", after="fine", **person),
         dict(id="e11", op="set", field="mark", at=dict(measureId="m4", offset="0"), before="", after="rit.",
              group="g2", reason="Slow down at the end.", by=dict(kind="person", through="Claude")),
-        dict(id="e12", op="set", field="melody", at=dict(measureId="m4", offset="0"), duration="4", before="B", after="L", **person)]
+        dict(id="e12", op="set", field="melody", at=dict(measureId="m4", offset="0"), duration="4", before="B", after="L", **person),
+        dict(id="e13", op="set", field="title", before="Contract Test Tag", after="Contract Sample Tag", **person)]
     read = reading()
     del read["notes"]["n5R"]
     read["issues"].append(dict(kind="missing-voice", noteIds=[], measureId="m3", message="No baritone note or rest was found in this measure."))
     result = analysis()
     result["chords"][4].update(fromCorrection="e2", confidence=1)
     next(m for m in result["chords"][4]["members"] if m["voice"] == "R")["noteId"] = "x1"
+    result["chords"][2]["balanceFrom"] = "chord"
+    del result["chords"][2]["balance"]
+    for m in result["chords"][2]["members"]: m["level"] = HAND[m["voice"]]
+    result["contractVersion"] = BALANCE
     result["keys"][0].update(fromCorrection="e3", confidence=1)
     result["melody"].append(dict(measureId="m4", offset="0", voice="L", source="person", fromCorrection="e12"))
     write(PROJECT, score(missed="n5R"), reading=read, corrections=dict(edits=edits))
@@ -179,13 +187,14 @@ def song():
         notes, total = [], 0
         for i, ((_, m, off, dur, word, printed), (*_, members, _, _)) in enumerate(zip(CHORDS, THEORY)):
             degree, beat = members[v][0], 4 * (m - 1) + off
-            total += LEVELS[degree] * dur
+            level = HAND[v] if i == 2 else LEVELS[degree]
+            total += level * dur
             if (i, v) == (4, "T"):  # tied to the note before, so it only makes that one longer
                 notes[-1].update(noteIds=["n4T", "n5T"], beats=6, bends=[dict(at=str(beat), cents=CENTS[v][i])], sum=notes[-1]["sum"] + LEVELS[degree] * dur)
                 continue
             nid = "x1" if (i, v) == (4, "R") else note_id(i, v)
             notes.append(dict(id=f"{nid}.1", noteIds=[nid], at=str(beat), beats=dur, pitch=printed[v], cents=CENTS[v][i],
-                              word=word, syllable=1, **({} if v == "L" else dict(wordFrom="L")), sum=LEVELS[degree] * dur))
+                              word=word, syllable=1, **({} if v == "L" else dict(wordFrom="L")), sum=level * dur, **(dict(balance=level) if i == 2 else {})))
         for n in notes:
             sounds, *ends = SOUNDS[n["word"]]
             length = n["beats"] * 60 / (72 if n is notes[-1] else 80)
@@ -234,6 +243,10 @@ def notes():
         dict(id="n1", voice="R", measureId="m2", text="Listen for the bass here."),
         dict(id="n2", voice="L", text="Tell the story, and let the others follow.")])
 
+def balance():
+    """A chord that a person balanced by hand."""
+    return dict(contractVersion=BALANCE, chords=[dict(measureId="m2", offset="0", levels=HAND)])
+
 def plan(measures):
     """What the singers planned together: a rising line, one section, one note about the story and one about the singing."""
     length = sum(m["length"] for m in measures)
@@ -254,10 +267,11 @@ def main():
     own = PROJECT / "viewer/notes.json"
     own.parent.mkdir(exist_ok=True)
     own.write_text(json.dumps(notes(), indent=2) + "\n")
+    (PROJECT / "viewer/balance.json").write_text(json.dumps(balance(), indent=2) + "\n")
     (PROJECT / "viewer/plan.json").write_text(json.dumps(plan([dict(id="m1", length=4), dict(id="m2", length=4)]), indent=1) + "\n")
     made_from = dict(scoreSha256="corrected/score.musicxml", analysisSha256="corrected/analysis.json", settingsSha256="vocals/settings.json")
     hashes = {key: hashlib.sha256((PROJECT / name).read_bytes()).hexdigest() for key, name in made_from.items()}
-    sung = dict(contractVersion=BENDS, **hashes, **song())
+    sung = dict(contractVersion=BALANCE, **hashes, **song())
     SONG.write_text(json.dumps(sung, indent=2) + "\n")
     tracks(sung)
 

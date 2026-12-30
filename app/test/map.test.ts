@@ -219,7 +219,8 @@ test("two fingers zoom and draw nothing, and one finger draws", async () => {
   await touch.setInputFiles("input[type=file]", example);
   await touch.waitForSelector("g.note .degree");
   await touch.click("#song-map");
-  await touch.waitForSelector(".map-plot");
+  // The map is drawn again when its room is known, so wait until the same drawing stays for a moment.
+  await touch.waitForFunction(() => { const w = window as { plot?: Element | null; since?: number }, now = document.querySelector(".map-plot"); if (!now || now !== w.plot) { w.plot = now; w.since = performance.now(); return false; } return performance.now() - w.since! > 300; });
   const at = (await touch.locator(".map-plot").boundingBox())!, cdp = await context.newCDPSession(touch), y = at.y + at.height * 0.7;
   const send = (type: "touchStart" | "touchMove" | "touchEnd", xs: number[]): Promise<unknown> => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: xs.map((x, id) => ({ x, y, id })) });
   await send("touchStart", [300]); await send("touchMove", [320]);

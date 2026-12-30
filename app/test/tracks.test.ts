@@ -101,6 +101,27 @@ test("a click plays one syllable, and the other sounds are as before", async () 
   await page.close();
 });
 
+test("a balance set by hand is heard in the singing at once", async () => {
+  const page = await opened(project);
+  await page.click("#bar-hear");
+  await page.selectOption("#instrument", "tracks");
+  await page.waitForFunction(() => (document.getElementById("tempo") as HTMLInputElement).title.includes("was sung at"));
+  await page.evaluate(() => {
+    const w = window as any, set = AudioParam.prototype.setValueAtTime;
+    w.gains = [];
+    AudioParam.prototype.setValueAtTime = function (value: number, when: number) { w.gains.push(value); return set.call(this, value, when); };
+  });
+  await page.locator('[id="n2B"] .notehead').click({ force: true });
+  await page.click("#adjust-balance");
+  assert.equal(await page.locator("#balance-sung").count(), 0, "the singing has this balance already");
+  await page.evaluate(() => { (window as any).gains = []; });
+  const was = Number((await page.locator("output[for=level-B]").innerText()).replace("Full", "0").replace("−", "-").replace(" dB", ""));
+  await page.locator("#level-B").evaluate((el) => { (el as HTMLInputElement).value = "-12"; el.dispatchEvent(new Event("change")); });
+  await page.waitForSelector("#balance-sung");
+  await page.waitForFunction((want) => (window as any).gains.some((g: number) => Math.abs(g - want) < 0.001), 10 ** ((-12 - was) / 20));
+  await page.close();
+});
+
 test("the tracks stay in the project, and other songs do not offer them", async () => {
   const page = await opened(project);
   await page.click("#menu-button");

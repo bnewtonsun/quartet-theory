@@ -1,5 +1,7 @@
 export { analyze, ANALYZER } from "./analyze.ts";
 export type { Analysis, ChordEntry, KeyEntry, Member } from "./analyze.ts";
+export { KINDS_OF_CHORD, levelsBy } from "./balance.ts";
+export type { ChordKind, Rule } from "./balance.ts";
 export { CorrectionError, isChordName } from "./corrections.ts";
 export type { Edit } from "./corrections.ts";
 export { CHORD_TYPES, NO_CHORD } from "./vocabulary.ts";

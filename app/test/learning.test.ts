@@ -90,6 +90,11 @@ test("a song without tracks says so, and tracks can be added", async () => {
   await page.waitForSelector(".cell[aria-label='Tenor solo']");
   assert.deepEqual(readdirSync(join(library, "Aura Lee")), ["Aura Lee - Tenor-Solo.mp3"]);
   assert.ok(await page.locator("#own-mix").isDisabled(), "one voice is no mix");
+  assert.ok(await page.locator("#mix-T").isDisabled());
+  assert.match(await page.locator("#own-mix-hint").innerText(), /sliders are gray because/);
+  await page.click("#track-chords button");
+  await page.waitForSelector("#adjust input");
+  await page.click("#tab-tracks");
 });
 
 test("tracks that come into the folder are found, whatever they are called", async () => {
@@ -250,6 +255,27 @@ test("the chosen folder is remembered for each key of a song", async () => {
   renameSync(join(home, "away"), join(library, "Aura Lee (B major)"));
   await page.evaluate(() => { window.dispatchEvent(new Event("focus")); });
   await page.waitForFunction((was) => document.querySelector<HTMLSelectElement>("#track-set")?.selectedOptions[0].textContent === was, chosen);
+});
+
+test("the simple view lists only the tracks of the chosen part", async () => {
+  const names = (): Promise<string[]> => page.locator(".own-tracks strong").allTextContents();
+  await page.click("#menu-button");
+  await page.click("#view-entry");
+  await page.selectOption("#i-sing", "R");
+  await page.click("#tab-tracks");
+  await page.waitForSelector(".own-tracks");
+  assert.deepEqual(await names(), ["Only me", "Me louder", "Me on the left", "All but me"]);
+  assert.ok(await page.locator(".own-tracks button").evaluateAll((all) => all.every((b) => /Bari/.test((b as HTMLElement).title))));
+  for (const gone of [".grid", ".own-mix", ".lean", ".track-foot"]) assert.equal(await page.locator(`${gone}:visible`).count(), 0, gone);
+  await page.click(".own-tracks >> text=All but me");
+  await page.waitForSelector("[aria-label='Pause the track']");
+  assert.deepEqual((await heard()).flat().includes("Baritone"), false);
+  await keep("simple");
+  await page.click("#track-play");
+  await page.click("#view-mode");
+  await page.click("#tab-tracks");
+  await page.waitForSelector(".grid");
+  assert.ok(await page.isVisible(".own-mix"));
 });
 
 test("all six tabs fit in the narrowest panel", async () => {

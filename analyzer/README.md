@@ -82,6 +82,8 @@ a confidence of 1, and works out the rest around them. `xml` must already contai
 - Sources: the Barbershop Harmony Society's [Singing category description](https://files.barbershop.org/PDFs/Contests-Judging/CJBook-07-SNG-Cat-Description1.pdf) (2018, "Volume relationships") and [directors' manual](https://www.barbershop.org/files/documents/education/4053%20Directing%20a%20BBS.pdf) (chapter 9), and a [baritone guide](https://members.northwestsound.org/system/files/attachments/429/How%20to%20be%20a%20great%20baritone.pdf).
 - **No source gives amounts.** They say "louder" and "somewhat softer". The decibels are in one table, `LEVELS`, so they are easy to
   change after listening.
+- A person can put their own numbers in place of the first six rows for one kind of chord (`Rule`), and can switch off the rows about
+  the melody, the lowest note and the notes above the melody. `levelsBy` works out a chord by such a rule.
 - Not everyone agrees with the method. [One barbershop coach](https://helpingyouharmonise.com/balancingchords) argues that singers
   should balance by listening and not by adjusting volumes.
 - The levels follow the singer who has the melody, as found below. Where that is wrong, so are the levels.
