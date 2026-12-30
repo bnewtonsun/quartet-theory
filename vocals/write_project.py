@@ -9,7 +9,6 @@ import re
 import secrets
 import sys
 import uuid
-from collections import Counter
 from fractions import Fraction
 from pathlib import Path
 
@@ -189,12 +188,6 @@ def sing(axis, part, name):
         if n.get("loudness") is not None: loudness += [note["onset"] + edge, n["loudness"], note["onset"] + note["duration"] - edge, n["loudness"]]
     flat = {kind: [0, amount, stop, amount] for kind, amount in dict(TONE.get(name, {}), vibratoEnv=0).items()}
     return group(f"{PREFIX} {name}", notes, lines, loudness=loudness, pitchDelta=pitch_lane(axis, name, pairs), **flat)
-
-
-def shared_voices(names):
-    """The singers whose voice sings another part too, or is not known. `names` holds the name of the voice for every singer."""
-    parts = Counter(names.values())
-    return {singer for singer, name in names.items() if not name or parts[name] > 1}
 
 
 def write_project(song, voices, exports="", title="Song"):

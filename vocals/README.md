@@ -74,7 +74,7 @@ Any of this can be changed for a word, a note or a singer in `vocals/settings.js
 
 ## The 17 mixes
 
-Each voice is compressed and made equally loud first. Where several voices sound together, the overtones of each get their own fixed phase shift, because voices that are tuned and timed exactly alike add up to a synthetic sound. It changes no pitch, and `SPREAD = 0` turns it off. `add_tracks.py` does the same, and the app has it leave out singers whose voice sings no other part. The numbers are at the top of `learning_tracks.py`.
+Each voice is compressed and made equally loud first. Nothing else is done to its sound. A phase shift of the overtones was tried and taken out: it spreads every hard consonant over 12 to 18 milliseconds, differently for each part, which slow playback makes audible. The numbers are at the top of `learning_tracks.py`.
 
 | Track | Mix |
 | --- | --- |

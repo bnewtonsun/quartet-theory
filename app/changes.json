@@ -19,6 +19,7 @@
       "Check: a spell check lists sung words that look misread, with likely words to put in their place. It needs no Claude key, and it also works for songs you saved earlier.",
       "Store version: saved songs have a sharper icon in folders.",
       "Singing: chords buzz less and sound less synthetic. The voices move by themselves instead of along drawn pitch lines, each singer moves a little in their own way, and the tone has less edge and a little more breath. This is the same with four voices as with two.",
+      "Singing: hard consonants are crisper and closer together, because the mix no longer shifts the overtones of voices that sing two parts. Sing a song again to hear it.",
       "Singing: every note uses the Rigid expression of Synthesizer V, and p, t, k, b, d and g open sooner, so the gaps between words are shorter.",
       "Singing: chords are tuned more like the judges of the Barbershop Harmony Society describe it. The key stays put, the melody only lowers a major third, and nobody moves a repeated note or the key note far, so nobody seems to sing out of key.",
       "Singing: when the chord changes while a singer holds a note, the note moves to its new place in the chord, as a singer would do.",

@@ -11,7 +11,7 @@ import pytest
 from add_tracks import NAMES, Refused, add, validate
 from align import find_start, semitone
 from build_song import build
-from learning_tracks import RATE, SPREAD, ffmpeg
+from learning_tracks import RATE, ffmpeg
 from song import clock
 
 EXAMPLE = Path(__file__).resolve().parent.parent / "app/test/aura-lee.barbershop"
@@ -62,11 +62,11 @@ def test_the_tracks_are_added_and_the_rest_stays(made, export, tmp_path):
     assert after["vocals/tracks/song.json"] == made[0].read_bytes()
     parts = json.loads(after["vocals/tracks/tracks.json"])["parts"]
     assert parts["T"] == dict(file="T.mp3", songStart=3.0, db=-4, pan=1) and parts["R"]["pan"] == -.3 and parts["B"]["pan"] == -1
-    # The first beat is where songStart says, also after the MP3 is read again. The phase shift moves some overtones by up to half of SPREAD.
+    # The first beat is where songStart says, also after the MP3 is read again.
     for voice in "TLRB":
         (tmp_path / "x.mp3").write_bytes(after[f"vocals/tracks/{voice}.mp3"])
         sound = np.frombuffer(ffmpeg("-i", tmp_path / "x.mp3", "-ac", 1, "-ar", RATE, "-f", "f32le", "-"), np.float32)
-        assert np.argmax(np.abs(sound) > .03) / RATE == pytest.approx(3, abs=SPREAD / 2 + .002)
+        assert np.argmax(np.abs(sound) > .03) / RATE == pytest.approx(3, abs=.002)
     again = tmp_path / "again.barbershop"
     add(out, export, made[0], again)
     assert entries(again).keys() == after.keys()
@@ -108,11 +108,3 @@ def test_the_tones_of_the_contract_begin_where_it_says():
         about = tracks["parts"][part["voice"]]
         sound = np.frombuffer(ffmpeg("-i", folder / about["file"], "-ac", 1, "-ar", 11025, "-f", "f32le", "-"), np.float32)
         assert find_start(sound, part["notes"], clock(song["tempo"]), about["songStart"]) == (about["songStart"], None)
-
-
-def test_a_voice_of_its_own_is_not_spread(made, monkeypatch, tmp_path, export):
-    import add_tracks
-    widths = {}
-    monkeypatch.setattr(add_tracks, "spread", lambda sound, part, width=None: widths.setdefault(part, width) and sound or sound)
-    add(EXAMPLE, export, made[0], tmp_path / "sung.barbershop", {"R", "B"})
-    assert widths == dict(Tenor=0, Lead=0, Baritone=None, Bass=None)

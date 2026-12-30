@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from library import read_tags
-from learning_tracks import PARTS, RATE, ffmpeg, make_tracks, spread
+from learning_tracks import PARTS, RATE, ffmpeg, make_tracks
 
 TONES = {"Tenor": 900, "Lead": 600, "Baritone": 400, "Bass": 200}
 
@@ -73,19 +73,6 @@ def test_part_sets(heard, part):
     assert level(missing[part]) < min(level(missing[p]) for p in others) - 40
     assert abs(pan(front[part])) < 0.05 and all(level(front[p]) < level(front[part]) - 4.5 for p in others)
     assert pan(left[part]) < -0.95 and all(pan(left[p]) > 0.95 for p in others)
-
-
-def test_the_phase_shift_keeps_pitch_level_and_time():
-    t = np.arange(4 * RATE) / RATE
-    sound = (sum(np.sin(2 * np.pi * 220 * k * t) / k for k in range(1, 20)) * ((t > 1) & (t < 3))).astype(np.float32)
-    lead, bass = spread(sound, "Lead"), spread(sound, "Bass")
-    assert np.array_equal(lead, spread(sound, "Lead")) and np.array_equal(sound, spread(sound, "Lead", 0))
-    strength = lambda x: np.abs(np.fft.rfft(x))
-    for x in (lead, bass):
-        assert len(x) == len(sound) and np.allclose(strength(x)[880:12000:880], strength(sound)[880:12000:880], rtol=.03)
-        assert np.abs(x[: int(.98 * RATE)]).max() < .1 * np.abs(x).max() > np.abs(x[int(3.02 * RATE):]).max()
-    middle = slice(int(1.5 * RATE), int(2.5 * RATE))
-    assert abs(np.corrcoef(lead[middle], bass[middle])[0, 1]) < .9
 
 
 def test_rejects_parts_of_different_lengths(tmp_path):

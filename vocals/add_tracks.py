@@ -21,7 +21,7 @@ import validate  # noqa: E402
 from song import clock  # noqa: E402
 
 import align  # noqa: E402
-from learning_tracks import COMPRESSOR, FULL_MIX, NO_SINGER, RATE, ffmpeg, has_voice, load_stem, spread  # noqa: E402
+from learning_tracks import COMPRESSOR, FULL_MIX, NO_SINGER, RATE, ffmpeg, has_voice, load_stem  # noqa: E402
 
 NAMES = {"T": "Tenor", "L": "Lead", "R": "Baritone", "B": "Bass"}
 COUNT_IN = 4  # quarter notes that the script leaves empty before the song
@@ -45,8 +45,8 @@ def find_files(folder, voices):
     return found
 
 
-def prepare(files, song, settings, folder, shared):
-    """Check each recording, write it as an MP3 in `folder`, and return what tracks.json says about it. `shared` names the singers whose voice sings another part too."""
+def prepare(files, song, settings, folder):
+    """Check each recording, write it as an MP3 in `folder`, and return what tracks.json says about it."""
     seconds, mix = clock(song["tempo"]), settings.get("mix", {})
     c = mix.get("compressor")
     compressor = f"acompressor=threshold={c['threshold']}dB:ratio={c['ratio']}:attack={c['attack']}:release={c['release']}" if c else COMPRESSOR
@@ -66,15 +66,14 @@ def prepare(files, song, settings, folder, shared):
         place = mix.get("parts", {}).get(voice) or FULL_MIX.get(name, {"db": 0, "pan": 0})
         parts[voice] = dict(file=f"{voice}.mp3", songStart=round(start, 3), db=place["db"], pan=round(place["pan"], 3))
     if wrong: raise Refused("\n".join(wrong))
-    stems = {voice: spread(sound, NAMES.get(voice, voice), None if voice in shared else 0) for voice, sound in stems.items()}
     quieter = min(1, .9 / max(float(np.abs(s).max()) for s in stems.values()))  # the same for all, so they stay equally loud
     for voice, sound in stems.items():
         ffmpeg("-f", "f32le", "-ar", RATE, "-ac", 1, "-i", "-", "-b:a", "128k", folder / f"{voice}.mp3", data=(sound * quieter).astype("<f4").tobytes())
     return parts
 
 
-def add(project, recordings, song_file, out, shared=tuple(NAMES)):
-    """Write a copy of the project with the sung tracks in it. The voices of the `shared` singers are kept from adding up to one stiff sound.
+def add(project, recordings, song_file, out):
+    """Write a copy of the project with the sung tracks in it.
 
     Raises Refused and writes nothing when something doesn't fit."""
     if Path(out).resolve() == Path(project).resolve(): raise Refused("The result needs another name than the project it is made from.")
@@ -93,7 +92,7 @@ def add(project, recordings, song_file, out, shared=tuple(NAMES)):
             remarks.append("The score was corrected after these tracks were made, so some notes may differ.")
         path = folder / "vocals/settings.json"
         files = find_files(recordings, [p["voice"] for p in song["parts"]])
-        parts = prepare(files, song, json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}, new, shared)
+        parts = prepare(files, song, json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}, new)
         (new / "song.json").write_bytes(sung)
         tracks = dict(contractVersion="0.8", songSha256=hashlib.sha256(sung).hexdigest(), parts=parts)
         (new / "tracks.json").write_text(json.dumps(tracks, indent=1) + "\n", encoding="utf-8")

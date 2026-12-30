@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from test_synthv_script import QUARTER, SONG, studio, tracks  # noqa: F401
-from write_project import FLUTTER, KINDS, shared_voices, write_project
+from write_project import FLUTTER, KINDS, write_project
 
 VOICES = {"T": "Kevin 2", "L": "Kevin 2", "R": "Liam", "B": "Liam"}
 VOICES = {k: dict(name=v, language="english", languageOverride="", backendType="SVR3", version="201") for k, v in VOICES.items()}
@@ -115,7 +115,3 @@ def test_voices_get_the_vocal_modes_that_suit_them():
         dict(Tenor=dict(Powerful=37.5), Lead={}, Baritone=dict(Bright=37.5, Heavy=10), Bass=dict(Clear=37.5, Warm=8.75))
     assert [v["vocalModeInherited"] for v in voices.values()] == [False, True, False, False]
     assert not any(t["groups"][0]["voice"]["vocalModeParams"] for t in write_project(SONG, VOICES)["tracks"] if t["name"] != "Baritone")  # Liam was tried as a baritone only
-
-
-def test_a_voice_that_is_not_known_counts_as_shared():
-    assert shared_voices(dict(T="A", L="B", R="B", B=None)) == {"L", "R", "B"}

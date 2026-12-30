@@ -31,7 +31,7 @@ from follow import follow_track, read_notes  # noqa: E402
 from harmonysite import Site  # noqa: E402
 from library import SOUNDS as PLAYABLE, Library, Refusal  # noqa: E402
 from sing_with_plugin import Failed, song_length, ready as plugin_ready, sing_all  # noqa: E402
-from write_project import STYLE, shared_voices, write_project  # noqa: E402
+from write_project import STYLE, write_project  # noqa: E402
 
 CONTRACT = "0.21"
 PIPE = "vocals/pitch-pipe.mp3"  # in the project that the app sends for the learning tracks
@@ -525,8 +525,7 @@ class Vocals:
             except PermissionError:  # still being written
                 self.update(h, state=before, tried=None)
                 return
-            with self.lock: shared = shared_voices({v: self.voices["chosen"].get(v) for v in h["voices"]})
-            add(self.private / "project.barbershop", stems, self.private / "song.json", work / "sung.barbershop", shared)
+            add(self.private / "project.barbershop", stems, self.private / "song.json", work / "sung.barbershop")
             revision = h["revision"] + 1
             with zipfile.ZipFile(work / "sung.barbershop") as z:
                 for name in z.namelist():
