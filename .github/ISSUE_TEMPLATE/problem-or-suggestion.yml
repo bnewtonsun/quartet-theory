@@ -1,0 +1,29 @@
+name: Problem or suggestion, for everyone to see
+description: Write an issue here on GitHub. Everyone can read it.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Everyone can read what you write here. If you would rather not write in public, use the [feedback form](https://docs.google.com/forms/d/e/1FAIpQLScUBRUKBBerJb7L66_kozxhcwS_H02aptb-W-8GkXPSXcEn3Q/viewform), which needs no account. For a question, you can write to QuartetTheoryApp@gmail.com.
+
+        Please leave out private details, and don't attach music that is under copyright.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, or what would you like?
+      description: For a problem, say what you did, what you expected and what you saw instead.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of the app
+      description: You find it in the app's menu, under About.
+  - type: dropdown
+    id: computer
+    attributes:
+      label: Your computer
+      options:
+        - Windows
+        - Mac
+        - Something else

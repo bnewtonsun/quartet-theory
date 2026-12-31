@@ -67,9 +67,13 @@ settings and the key. The installer from this project asks whether to remove the
   The app adds nothing to it. The form asks whether you may be quoted, with or without your name. Without your yes, you are not
   quoted. Your email address is optional and only for a reply.
 
-To report a problem, also with what the Claude check suggested, or to suggest something, use the form under "About" in the app. For
-questions, write to <QuartetTheoryApp@gmail.com>. You can also open an issue at
-<https://github.com/bnewtonsun/quartet-theory/issues>. Issues are public.
+## Feedback and questions
+
+- **To report a problem**, also with what the Claude check suggested, **or to suggest something**, use the
+  [feedback form](https://docs.google.com/forms/d/e/1FAIpQLScUBRUKBBerJb7L66_kozxhcwS_H02aptb-W-8GkXPSXcEn3Q/viewform).
+  You need no account. The app opens the same form under "About".
+- **For questions to the developer**, write to <QuartetTheoryApp@gmail.com>.
+- You can also [open an issue](https://github.com/bnewtonsun/quartet-theory/issues/new/choose). Everyone can read issues.
 
 ## Run the app from its source
 

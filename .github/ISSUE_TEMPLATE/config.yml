@@ -1,0 +1,9 @@
+# What people can choose after "New issue". GitHub takes no mailto links here, so the one for questions leads to the README.
+blank_issues_enabled: false
+contact_links:
+  - name: Feedback form (no account needed)
+    url: https://docs.google.com/forms/d/e/1FAIpQLScUBRUKBBerJb7L66_kozxhcwS_H02aptb-W-8GkXPSXcEn3Q/viewform
+    about: Report a problem, suggest something, or say how you like the app. Your answers go to the developer.
+  - name: Ask the developer by email
+    url: https://github.com/bnewtonsun/quartet-theory#feedback-and-questions
+    about: Write to QuartetTheoryApp@gmail.com.
