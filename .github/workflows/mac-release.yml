@@ -9,10 +9,10 @@ permissions:
   contents: write
   actions: read
 env:
-  VERSION: "0.27-mac-test-1"
-  APPLE_RUN: "52622284650"
-  INTEL_RUN: "52622284521"
-  TARGET: ""  # the public commit of this version, with the same content as the tested one
+  VERSION: "0.30-mac-test-1"
+  APPLE_RUN: "52880354034"
+  INTEL_RUN: "52866511161"
+  TARGET: "e30b8df7456dc35091fecaf10afd25e9e24cba92"  # the public commit of this version, with the same content as the tested one
   GH_TOKEN: ${{ github.token }}
 jobs:
   publish:
@@ -28,8 +28,10 @@ jobs:
           mv "apple/Quartet Theory.dmg" "Quartet-Theory-$VERSION-Apple-chip.dmg"
           mv "intel/Quartet Theory.dmg" "Quartet-Theory-$VERSION-Intel-chip.dmg"
           sha256sum *.dmg
-          source=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$APPLE_RUN" --jq .head_sha)
-          test "$source" = "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$INTEL_RUN" --jq .head_sha)"
+          # Both runs may have tested other commits than the public one, but never other content.
           tree() { gh api "repos/$GITHUB_REPOSITORY/commits/$1" --jq .commit.tree.sha; }
-          test "$(tree "$source")" = "$(tree "$TARGET")"
+          for run in $APPLE_RUN $INTEL_RUN; do
+            tested=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq .head_sha)
+            test "$(tree "$tested")" = "$(tree "$TARGET")"
+          done
           gh release create "$VERSION" *.dmg --draft --prerelease --target "$TARGET" --title "Quartet Theory ${VERSION%%-*} for Mac, test version" --notes-file desktop/mac/test-version.md
