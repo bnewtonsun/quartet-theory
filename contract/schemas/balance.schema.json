@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Balance set by hand",
+  "description": "How loud each singer sings in the chords that a person balanced by hand. Written by the viewer. It never changes a note.",
+  "type": "object",
+  "properties": {
+    "contractVersion": {
+      "enum": [
+        "0.34"
+      ]
+    },
+    "chords": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "measureId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "offset": {
+            "type": "string",
+            "pattern": "^\\d+(/[1-9]\\d*)?$",
+            "description": "Where the chord begins, in quarter notes from the start of the measure, as in the analysis."
+          },
+          "levels": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": {
+              "type": "number",
+              "minimum": -24,
+              "maximum": 0
+            },
+            "description": "Decibels under full volume for each singer, by the id of the voice. A singer that is left out keeps the level from the analyzer."
+          }
+        },
+        "required": [
+          "measureId",
+          "offset",
+          "levels"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "contractVersion",
+    "chords"
+  ],
+  "additionalProperties": false
+}

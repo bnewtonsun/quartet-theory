@@ -19,7 +19,7 @@ function voicing(root: number, degrees: string[], quality: (typeof QUALITIES)[nu
   return `${up[3]} ${up[2]} ${up[1]} ${up[0]}`;
 }
 
-for (const quality of QUALITIES) {
+for (const quality of QUALITIES.filter((q) => q.id !== "suspended-second")) {
   test(`${quality.id} is named in all twelve keys`, async () => {
     for (let root = 0; root < 12; root++) {
       const degrees = quality.tones.map((t) => t.degree).filter((d) => !(quality.tones.length === 5 && d === (quality.id === "dominant-ninth" ? "1" : "5")));

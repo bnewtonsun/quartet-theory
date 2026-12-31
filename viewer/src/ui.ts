@@ -2,35 +2,48 @@
 import { after } from "./clock.ts";
 import "./style.css";
 import GUIDE from "../../contract/barbershop-guide.json" with { type: "json" };
-import { aboutSong, afterwards, type Arguments, AssistantProblem, type Change, changesBy, explainChord, type Finding, inWords as wordsFor, listChanges, listDoubts, type OpenSong, placesOf, planChanges, planConfirm, planRewrite, planUndo, rangeIn, readMeasures, takeBack, type Version as MadeVersion, voicingInWords } from "./assistant.ts";
+import { aboutSong, afterwards, type Arguments, askedFor, AssistantProblem, type Change, changesBy, explainChord, type Finding, inWords as wordsFor, listChanges, listDoubts, type OpenSong, placesOf, planChanges, planConfirm, planRewrite, planUndo, rangeIn, readMeasures, takeBack, type Version as MadeVersion, voicingInWords } from "./assistant.ts";
 import { askToCheck, type CheckPages, type CheckReport, dollars, REPORT, runCheck } from "./check.ts";
 import { circleSvg, nextAt } from "./circle.ts";
+import { onMac } from "./computer.ts";
 import { type Analysis, type Box, type Chord, type Edit, type PageText, type Progression, type Reading, sha256, type VoiceName } from "./contract.ts";
-import { h, icon } from "./dom.ts";
+import logoUrl from "../assets/logo.svg?url";
+import { barIcon, h, icon } from "./dom.ts";
 import { applyEdits, decisions, openProposals, type Proposal } from "./edits.ts";
 import { type FirstKey, type FirstPitch, FirstPitchTab } from "./first.ts";
 import { type ConnectClaude, helpWindows, type Version, versionLine } from "./help.ts";
-import { type LearningTracks, LearningTab } from "./learning.ts";
+import { isSound, type LearningTracks, LearningTab } from "./learning.ts";
 import { GAP } from "./relay.ts";
 import { type BookSearch, type BookSong, type Choice, chooseSong, searchWords, takePages } from "./book.ts";
+import { Adjuster, BALANCE, type ByHand, type ChordKinds, kindsView, readByHand, readRules, setLevels, settingsWindow, usualChords, writeByHand, writeRules } from "./adjust.ts";
 import { type Balanced, balance, hasLevels, levelName, levelsOf, shade, shaped, strength } from "./balance.ts";
-import { annotate, draw, type Label, type Marks, printedChords } from "./engrave.ts";
+import { annotate, crowded, draw, placeLogo, type Label, type Marks, printedChords } from "./engrave.ts";
 import { decideMelody, endOfWords, melodyNotes, type Passage, passageAt, passagesOf } from "./melody.ts";
 import { writeMidi } from "./midi.ts";
 import { type SungSection, SongMap } from "./map.ts";
+import { type Sounding, soundings } from "./tension.ts";
+import { askPaper, mapPdf } from "./mappdf.ts";
+import { isMixedUp, linesOf, type Piece, sortOut, sortPrinted, spansOf } from "./printed.ts";
 import { blank, type Melody, melodyOf, moved, PLAN, type Plan, readPlan, type SungMeasure, sungMeasures, writePlan } from "./plan.ts";
 import { NOTES, NotesTab, type PartNotes, readNotes, type Spot, writeNotes } from "./notes.ts";
 import { around, Pages } from "./pages.ts";
+import { onlyVoices, type SomeParts } from "./parts.ts";
 import { parsePages } from "./range.ts";
-import { isKnown, playOrder } from "./signs.ts";
+import { isKnown, namedSpeed, playOrder } from "./signs.ts";
 import { type Place as Moment, placeAt, placesOnPages, type Stretch, timeAt, wordsAt } from "./moment.ts";
 import { type Performance, perform, printedTempo } from "./performance.ts";
 import { COMMON_LENGTHS, degreeName, lengthName, midiOf, parsePitch, pitchName, pretty, quarters, spokenPitch, stepBy } from "./pitch.ts";
 import { type Instrument, INSTRUMENTS, Player, type Tone } from "./player.ts";
+import { readBlocks, SONG_NOTES } from "./songnotes.ts";
 import { EXTENSION, NeedsReader, openFiles, type Project, saveProject } from "./project.ts";
 import { accept, addNote, aiChanges, alike, type Candidate, CHORD_DOUBT, chordSpan, confirmAll, decide, decideMark, decideSigns, describe, findItems, giveTo, inQuarters, type Item, lengthOf, lineIn, misfit, type Missing, nextId, orderInWords, reopen, type Task, tasks, turnDown, undo } from "./review.ts";
-import { excerpt, readScore, type Score } from "./score.ts";
-import { openTracks, type Clip, type Tracks } from "./tracks.ts";
+import { sharedWords, singTogether, togetherIn, writtenTwice } from "./shared.ts";
+import { withoutWords } from "./xml.ts";
+import { doubtfulWords, settleSyllables, settleWord, wordAnswers, type WordDoubt, type WordList } from "./spelling.ts";
+import { excerpt, type Note, readScore, type Score } from "./score.ts";
+import { openTracks, type Clip, type Course, type Track, type Tracks } from "./tracks.ts";
+import { askDetails, decideDetails, type DetailsOf, keepStart, nameInXml, nameSong, notesInWords, type Spot as TempoSpot, speeds } from "./details.ts";
+import { correctSignatures } from "./signature.ts";
 import { chordThere, editsBack, FURTHEST, howFar, keyThere, type Shift, shiftOf, transposeProject } from "./transpose.ts";
 import { Singer, type SingSongs } from "./sing.ts";
 import { explanationOf, fromBelow, speakable, spokenChord, spokenMember, spokenRole, wakeVoices } from "./speech.ts";
@@ -59,12 +72,16 @@ export interface Services {
    * `lines` are the dashed lines on the page that lead the melody to another singer. `edits` also says where a person gave it to one.
    */
   analyze(xml: string, voices: VoiceName[], edits: Edit[], read?: Reading["notes"], roots?: (string | null)[], lines?: Reading["melodyLines"]): Promise<Analysis>;
+  /** Works out the balance by what a person wants for a kind of chord. Left out, only single chords can be changed. */
+  chordKinds?: ChordKinds;
   /** Reads a PDF or a picture of a page. Left out, the app only opens music that has been read already. */
   readPages?: PageReader;
   /** Finds the songs in a songbook, so that a person can open one of them. Left out, a PDF is always read as a whole. */
   findSongs?: SongFinder;
   /** Compares the notes with the original pages with the help of an AI. Left out, the viewer does not mention it. */
   checkPages?: CheckPages;
+  /** The words that a spell check knows. Left out, no word is called misread. */
+  wordList?(): Promise<WordList>;
   /** Has songs sung by a voice synthesizer on this computer. Left out, or without its service, the viewer does not mention it. */
   singSongs?: SingSongs;
   /** Finds and plays the learning tracks on this computer. It answers only where `singSongs` does. Left out, there is no "Learning tracks" tab. */
@@ -75,12 +92,16 @@ export interface Services {
   partNotes?(analysis: Analysis, voices: VoiceName[], held: Set<string>, doubtful: Set<string>): PartNotes[];
   /** Suggests the sections of a song from its melody, in the order of singing. Left out, the song map begins with one section. */
   songForm?(measures: SungMeasure[]): SungSection[];
+  /** Tells how dissonant notes sound together, from 0 to 1, or null for a voice alone. Left out, the song map has no line for the chords. */
+  dissonance?(notes: number[]): number | null;
   /** Left out, chord names cannot be changed. */
   chordNames?: ChordNames;
   /** Where the wasm and standard_fonts folders of pdfjs-dist are served, ending in a slash. */
   pdfAssets: string;
   /** Saves a file. Gives false when the person decides against it. Left out, the browser downloads the file. */
   save?(name: string, data: Blob): Promise<boolean>;
+  /** Lets Save write to the file that a song came from. Left out, saving a project always makes a new file. */
+  songFileWindows?: SongFileWindows;
   /** Every version of the app, newest first, for the menu and the start screen. Left out, the menu has no help. */
   versions?: Version[];
   /** Which build of the app this is, for "About". */
@@ -97,6 +118,26 @@ export interface Services {
   connectClaude?: ConnectClaude;
 }
 
+/** A song file that a person opened or saved. */
+export interface SongFile {
+  name: string;
+  /** Whether it still is where it was. */
+  there(): Promise<boolean>;
+  mayWrite(): Promise<boolean>;
+  /** Asks the person, if the app may not write to it yet. */
+  askToWrite(): Promise<boolean>;
+  write(data: Blob): Promise<void>;
+}
+/** `song` is the file to save to later, when it is a single song file. */
+export interface ChosenFiles { files: File[]; song: SongFile | null }
+/** The computer's own windows for choosing files. They give null when the person closes them. */
+export interface SongFileWindows {
+  open(): Promise<ChosenFiles | null>;
+  dropped(items: DataTransferItemList): Promise<ChosenFiles>;
+  /** Asks for a folder and a name. */
+  saveAs(name: string): Promise<SongFile | null>;
+}
+
 /** Errors that are meant for the person or the assistant are named "FileProblem". */
 export interface SongFiles {
   /** The music and the folders in a folder. Without one, places to start from. */
@@ -108,7 +149,8 @@ export interface SongFiles {
 /** What an assistant gets to see: words, and pictures of the page as data URLs. */
 export interface AssistantAnswer { text: string; pictures?: string[]; failed?: boolean }
 export interface Viewer {
-  open(files: File[]): Promise<void>;
+  /** `song` is the file that Save writes to from then on. */
+  open(files: File[], song?: SongFile | null): Promise<void>;
   /** Uses one of the tools in contract/assistant-tools.json on the open song. `name` is the assistant's, such as "Claude". */
   assist(tool: string, args: Arguments, name: string): Promise<AssistantAnswer>;
 }
@@ -119,9 +161,13 @@ interface Section { start: number; end: number }
 /** Everything that follows from the project and its corrections. Rebuilt after every change. */
 interface Music {
   xml: string;
+  /** The same music as it is drawn: words that were written for several singers stand there once. */
+  inView: string;
   score: Score;
   analysis: Analysis;
   items: Item[];
+  /** Words that look misread. */
+  misread: WordDoubt[];
   marks: Marks;
   chordTicks: number[];
   /** Who has the melody, one stretch after another. */
@@ -137,6 +183,8 @@ interface InKey { source: Project; view: Project; shift: Shift | null }
 
 /** A PDF with this many pages or more is looked through for songs. A shorter one is taken for one song, so that it opens without a delay. */
 const SHORTEST_BOOK = 9;
+/** Stands for all singers where the words of one of them can be chosen. */
+const EVERYBODY = "*";
 /** With more pages than this, a PDF is hardly one song, also when no songs were found in it. */
 const LONGEST_SONG = 20;
 interface Loaded { name: string; bytes: Uint8Array<ArrayBuffer> }
@@ -187,6 +235,14 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   let shownQuestion: string | null = null, listScroll = 0;
   /** The folded parts of the to-do list that are open. */
   const unfolded = new Set<string>();
+  /** The question about a word that is open on the Check tab, and what came of the questions so far. */
+  let wordKey: string | null = null;
+  const settledWords = new Map<string, { kept: boolean; edits: string[] }>();
+  const skipped = new Set<string>();
+  /** What the last button about words did, until the next one. `undo` holds the ids of its edits. */
+  let said: { text: string; undo: string[] } | null = null;
+  /** Words that were typed and not committed, by note and verse. They wait, whatever is opened meanwhile. */
+  const drafts = new Map<string, string>();
   let tracks: Tracks | null = null, singing = false;
   /** How fast the sung tracks play, where 1 is as they were sung. */
   let sungSpeed = 1;
@@ -194,8 +250,10 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   let loop: { from: number; to: number } | null = null, faster = 0;
   /** Where an assistant opened or saved the song. Without `sha256` there is no song file yet. */
   let place = null as Place | null;
+  /** The file that a person opened the song from or saved it to. At most one of `place` and this names a song file. */
+  let songFile = null as SongFile | null, savingNow = false;
   /** The versions before each rewriting, the newest last. */
-  let past: { project: Project; place: Place | null; unsaved: boolean; made: Project }[] = [];
+  let past: { project: Project; place: Place | null; songFile: SongFile | null; unsaved: boolean; made: Project }[] = [];
   /** The measures whose printed page an assistant has seen, and how far the reader is. */
   const seen = new Set<number>();
   let readingWords = "";
@@ -209,12 +267,17 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   let showPages = false;
   /** Whether the song map takes the place of the music. */
   let mapping = false;
+  /** The simple view has only what helps a singer learn one part, `me`. `switched` says that a person has used it before, so the way back stays in sight. */
+  let simple = false, me = "L", hearing: "all" | "me" | "others" = "all", switched = false;
   let showLevels = kept("showLevels"), showMelody = kept("showMelody"), hearLevels = kept("hearLevels"), followMarks = kept("followMarks");
   /** The singer whose words in one measure are being corrected, or the measure whose signs are. */
-  let wording: { measure: number; voice: string } | null = null, signing: number | null = null;
+  /** `listed` says that the words were opened from the list on the Check tab. */
+  let wording: { measure: number; voice: string; own?: boolean } | null = null, signing: number | null = null;
   /** The main speed that the page asks for, to notice when a correction changes it. */
   let printedBpm = 0;
   const muted = new Set<string>();
+  /** The parts that are left out of the music on the screen. Files always have all of them. */
+  const unseen = new Set<string>();
   /** Goes up when a newer sound or drawing replaces the one in progress. */
   let soundTurn = 0, drawTurn = 0, checkTurn = 0;
 
@@ -226,13 +289,16 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   const live = h("p", { class: "visually-hidden", role: "status" });
   const notice = h("div", { class: "notice", role: "status", hidden: true });
   const pagesButton = h("button", { class: "bar-button", "aria-pressed": "false", onclick: () => { showPages = !showPages; void drawPages(); } }, "Original page");
-  const help = services.versions?.length ? helpWindows({ root, versions: services.versions, build: async () => await services.version?.() ?? null, licenses: services.licenses, review: services.review,
+  const help = services.versions?.length ? helpWindows({ root, simple: () => simple, versions: services.versions, build: async () => await services.version?.() ?? null, licenses: services.licenses, review: services.review,
     singingStatus: () => singer?.status ?? "", connect: services.connectClaude, save: async (name, data) => { if (services.save) return services.save(name, data); return put(name, new Uint8Array(await data.arrayBuffer()), data.type); } }) : null;
-  const mapButton = h("button", { class: "bar-button", id: "song-map", "aria-pressed": "false", title: "Draw the story of the song, and plan how to sing it", onclick: () => mapSong(!mapping) }, "Song map");
+  const mapButton = h("button", { class: "bar-button full-only", id: "song-map", "aria-pressed": "false", title: "Draw the story of the song, and plan how to sing it", onclick: () => mapSong(!mapping) }, "Song map");
   const menuButton = h("button", { class: "bar-button always", id: "menu-button", popovertarget: "menu", "aria-label": "Menu", title: "Menu" }, icon("menu"));
-  const header = h("header", { class: "top" }, h("div", { class: "names" }, title, subtitle), h("div", { class: "actions" }, mapButton, pagesButton, menuButton));
+  const detailsButton = h("button", { class: "edit-details full-only", id: "song-details", hidden: true, "aria-label": "Song details", title: "Correct the title, arranger, key, tempo or style", onclick: () => void attempt(() => correctDetails()) }, icon("edit"));
+  const modeButton = h("button", { class: "bar-button", id: "view-mode", hidden: true, onclick: () => setSimple(!simple) });
+  const iSing = h("select", { id: "i-sing", onchange: () => { me = iSing.value; followMe(); drawPanel(); void drawScore(); } });
+  const header = h("header", { class: "top" }, h("div", { class: "names" }, h("div", { class: "heading" }, title, detailsButton), subtitle), h("div", { class: "actions" }, h("label", { class: "i-sing", for: "i-sing" }, "I sing", iSing), mapButton, pagesButton, modeButton, menuButton));
 
-  const sheet = h("div", { class: "sheet", tabindex: 0, role: "group", "aria-label": "Score. Use the left and right arrow keys to move from chord to chord, and Enter to hear one." });
+  const sheet = h("div", { class: "sheet", tabindex: 0, role: "group", "aria-label": "Score. Use the left and right arrow keys to move from note to note, and Enter to hear one." });
   let pageZoom = 1;
   const leaf = h("div", { class: "leaf" }), pageView = h("div", { class: "page-view" }, leaf), pager = h("div", { class: "row" });
   const pageSize = h("button", { class: "small", title: "Fit the page to the width", "aria-label": "Fit the original page to the width", onclick: () => zoomPage(1) }, "100%");
@@ -277,26 +343,35 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   const ORIGINALS = "Keeps all that is printed on them", CLEAN = "Redrawn, with the title and credits";
   const saveOriginals = entry("Original pages with chords (PDF)", () => void attempt(saveOriginal), ORIGINALS);
   const cleanEntry = entry("Clean new copy (PDF)", () => void attempt(saveClean), CLEAN);
-  const saveMenu = h("details", { id: "save-menu" }, h("summary", {}, h("strong", {}, "Save"), icon("down")),
-    entry("Project", () => void attempt(saveWhole), "Everything, with your corrections"),
+  const saveEntry = entry("Save", () => void save(), "Everything, with your corrections"), saveAsEntry = entry("Save as…", () => void save(true), "In a new file");
+  [saveEntry.id, saveAsEntry.id] = ["save", "save-as"];
+  const exportMenu = h("details", { id: "export-menu", class: "full-only" }, h("summary", {}, h("strong", {}, "Export"), icon("down")),
     saveOriginals,
     cleanEntry,
-    entry("MusicXML", () => void attempt(async () => { await put(`${nameInKey()}.musicxml`, music!.xml, "application/vnd.recordare.musicxml+xml"); }), "For notation programs"),
+    entry("MusicXML", () => void attempt(async () => { await put(`${nameInKey()}.musicxml`, nameInXml(music!.inView, project!.edits), "application/vnd.recordare.musicxml+xml"); }), "For notation programs"),
     entry("MIDI", () => void attempt(async () => { await put(`${nameInKey()}.mid`, writeMidi(printedTune(), music!.score.voices), "audio/midi"); }), "One track for each part"));
-  const settingsEntry = entry("Settings", () => singer?.settings()), connectEntry = entry("Connect Claude", () => help?.connect?.open(), "Ask for changes in your own words");
-  settingsEntry.hidden = connectEntry.hidden = true;
+  const detailsEntry = entry("Song details", () => void attempt(() => correctDetails()), "Correct the title, arranger, key, tempo or style");
+  const settingsEntry = entry("Settings", () => openSettings()), connectEntry = entry("Connect Claude", () => help?.connect?.open(), "Ask for changes in your own words");
+  settingsEntry.hidden = !services.chordKinds;
+  connectEntry.hidden = true;
   void help?.connect?.available().then((can) => { connectEntry.hidden = !can; });
-  const menu = h("div", { class: "menu", id: "menu", popover: "auto" }, entry("Open", () => picker.click()), saveMenu,
-    h("div", { class: "part" }, settingsEntry, connectEntry),
-    help && h("div", { class: "part" }, entry("User guide", help.guide), entry("What's new", help.whatsNew), entry("About", help.about)));
+  const newsEntry = help && entry("What's new", help.whatsNew), modeEntry = entry("Simple view", () => setSimple(!simple), "Learn one part, with fewer buttons");
+  for (const el of [detailsEntry, settingsEntry, connectEntry, newsEntry]) el?.classList.add("full-only");
+  modeEntry.id = "view-entry";
+  const menu = h("div", { class: "menu", id: "menu", popover: "auto" }, entry("Open", openWindow), saveEntry, saveAsEntry, exportMenu, detailsEntry,
+    h("div", { class: "part" }, modeEntry, settingsEntry, connectEntry),
+    help && h("div", { class: "part" }, entry("User guide", help.guide), newsEntry, entry("About", help.about)));
   menu.addEventListener("beforetoggle", (event) => {
     if ((event as ToggleEvent).newState !== "open") return;
     const at = menuButton.getBoundingClientRect();
     menu.style.top = `${at.bottom + 6}px`;
     menu.style.right = `${Math.max(8, innerWidth - at.right)}px`;
     menu.style.maxHeight = `${innerHeight - at.bottom - 16}px`;
-    saveMenu.hidden = !project;
-    saveMenu.open = false;
+    exportMenu.hidden = saveEntry.hidden = detailsEntry.hidden = !project;
+    saveAsEntry.hidden = !project || !services.songFileWindows;
+    exportMenu.open = false;
+    const into = songFile?.name ?? (place?.sha256 ? place.name : null);
+    if (services.songFileWindows) saveEntry.lastElementChild!.textContent = into ? `Everything, in ${into}` : "Everything, in a file you name";
     saveOriginals.lastElementChild!.textContent = shift ? `These stay in the song's original key, ${keyIn(0)}` : ORIGINALS;
     cleanEntry.lastElementChild!.textContent = shift ? `Redrawn in ${keyIn()}, with the title and credits` : CLEAN;
     saveOriginals.hidden = !(project?.original && project.reading && Object.values(project.reading.notes).some((n) => n.box));
@@ -321,9 +396,16 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
 
   // ---- Opening and rebuilding
 
-  async function open(files: File[]): Promise<void> {
+  /** Shows the window for opening files. */
+  function openWindow(): void {
+    const windows = services.songFileWindows;
+    if (!windows) { picker.click(); return; }
+    void attempt(async () => { const found = await windows.open(); if (found) await open(found.files, found.song); });
+  }
+
+  async function open(files: File[], song: SongFile | null = null): Promise<void> {
     if (!files.length || unsaved && project && !(await confirmLoss())) return;
-    await attempt(async () => { if (await openNow(files)) place = null; });
+    await attempt(async () => { if (await openNow(files)) [place, songFile] = [null, song]; });
   }
 
   /** Opens files whatever is open now. Gives false when the person cancels the reading. `pick` chooses the pages when a PDF is a book. */
@@ -342,6 +424,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
       });
       if (!next) return false;
       past = [];
+      forgetWords();
       await show(next, wasRead);
       return true;
   }
@@ -361,16 +444,20 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
       [moment, onPage] = [null, null];
       seen.clear();
       muted.clear();
+      unseen.clear();
       for (const v of next.voices) player.setLevel(v.id, 1);
+      if (simple) followMe();
       pages = null;
       root.classList.add("loaded");
       tell(next.notes.join(" "));
       if (next.original) try { pages = await Pages.open(next.original, services.pdfAssets); } catch (e) { console.error(e); tell("The original pages could not be shown, but the music opened."); }
+      await mendCredits();
       mapSong(false);
       paint();
       songMap.opened();
       firstPitch?.opened();
       notesTab.opened();
+      adjuster.opened();
       learning?.opened();
       void singer?.opened();
       await drawScore();
@@ -449,12 +536,16 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   async function read(p: Project, fresh: boolean, roots?: (string | null)[]): Promise<Music> {
     const { xml, skipped } = applyEdits(p.xml, p.edits, p.voices);
     if (skipped.length) p.notes.push(`${skipped.length} ${skipped.length === 1 ? "correction" : "corrections"} could not be applied: ${skipped[0].why}`);
-    const score = readScore(xml, p.voices);
-    const analysis = await nameChords(xml, p, roots);
+    const score = readScore(xml, p.voices), twice = writtenTwice(score, p.edits);
+    // The words of one line that somebody wrote for several singers are shown once, as if they were printed that way.
+    for (const n of score.notes) if (twice.has(n.id)) n.lyrics = [];
+    const analysis = await nameChords(xml, p, roots), passages = passagesOf(score, analysis.melody);
     const items = findItems(score, p.reading, analysis, p.edits);
+    const list = await knownWords(), misread = list ? doubtfulWords(score, p.edits, list) : [];
     const doubtful = new Set(items.filter((i) => !i.settled).flatMap((i) => i.noteIds));
     const starts = new Map(score.measures.map((m) => [m.id, m.start]));
     const chordTicks = analysis.chords.map((c) => (starts.get(c.measureId) ?? 0) + Math.round(quarters(c.offset) * score.ticksPerQuarter));
+    levelsFor({ analysis, passages, chordTicks }, readByHand(p.extras[BALANCE]));
     const chordOf = new Map<string, Chord>(), degrees = new Map<string, string>();
     for (const c of analysis.chords) for (const m of c.members) if (!chordOf.has(m.noteId)) {
       chordOf.set(m.noteId, c);
@@ -466,13 +557,34 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     const main = Math.round(printedTempo(score));
     if (!bpm || fresh || bpm === printedBpm) bpm = main;
     printedBpm = main;
-    return { xml, score, analysis, items, marks: { labels, degrees, doubtful, corrected, reworded }, chordTicks, chordOf, passages: passagesOf(score, analysis.melody), ...timed(score, analysis) };
+    return { xml, inView: twice.size ? withoutWords(xml, twice) : xml, score, analysis, items, misread, marks: { labels, degrees, doubtful, corrected, reworded, misread: new Set(misread.flatMap((w) => w.places.flatMap((x) => x.notes.map((n) => n.id)))) }, chordTicks, chordOf, passages, ...timed(score, analysis) };
   }
+
+  let words: Promise<WordList | null> | undefined;
+  /** The words are only a help, so a song opens without them too. */
+  const knownWords = (): Promise<WordList | null> => (words ??= (services.wordList?.() ?? Promise.resolve(null)).catch((error) => { console.error(error); words = undefined; return null; }));
 
   function timed(score: Score, analysis: Analysis): Pick<Music, "performance" | "balanced"> {
     const performance = singing && tracks ? tracks.perform(score, sungSpeed) : perform(score, bpm, followMarks);
     return { performance, balanced: balance(performance, score, analysis.chords) };
   }
+
+  let rules = readRules();
+  function levelsFor({ analysis, passages, chordTicks }: Pick<Music, "analysis" | "passages" | "chordTicks">, byHand: ByHand[]): void {
+    setLevels(analysis, byHand, rules, services.chordKinds, (_, i) => passageAt(passages, chordTicks[i])?.voice);
+  }
+  /** What the sung tracks need so that they are heard with the balance that is wanted now. The one they were sung with is in their sound. */
+  const sungChange = (): ReturnType<Tracks["toBalance"]> => {
+    if (!tracks) return null;
+    const { score, analysis } = music!, sung = tracks.perform(score);
+    return tracks.toBalance(balance(sung, score, analysis.chords), balance(sung, score, usualChords(analysis.chords)));
+  };
+  /** The changes of volume for the sung tracks: to the balance of now, or to none at all. */
+  const sungLevels = (): ((track: Track) => Course | undefined) => {
+    if (!hearLevels) return (track) => track.even;
+    const change = sungChange();
+    return (track) => change?.get(track.voice);
+  };
 
   /** For MIDI, which follows the printed music also when the sung tracks are chosen. */
   const printedTune = (): Performance => { const p = perform(music!.score, bpm, followMarks); return { ...p, notes: shaped(hearLevels ? balance(p, music!.score, music!.analysis.chords) : p.notes) }; };
@@ -481,7 +593,8 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   const tune = (): Balanced[] => shaped(hearLevels ? music!.balanced : music!.performance.notes);
 
   /** What gets drawn on the score and in the PDFs. */
-  const drawn = (): Marks => ({ ...music!.marks, levels: showLevels ? levelsOf(music!.analysis.chords) : undefined, melody: showMelody ? melodyNotes(music!.score, music!.passages).map(({ id, voice }) => ({ id, voice })) : undefined });
+  const drawn = (): Marks => ({ ...music!.marks, levels: showLevels && !simple ? levelsOf(music!.analysis.chords) : undefined, melody: showMelody && !simple ? melodyLine() : undefined, ...(simple ? { degrees: new Map() } : {}) });
+  const melodyLine = (): Marks["melody"] => melodyNotes(music!.score, music!.passages).map(({ id, voice }) => ({ id, voice }));
 
   /** A name the analyzer does not know, such as one from a newer version, must not keep a song from opening. */
   async function nameChords(xml: string, p: Project, roots?: (string | null)[]): Promise<Analysis> {
@@ -531,17 +644,69 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     await drawScore();
   }
 
+  // ---- The details of the song
+
+  /** Lets a person correct the title, arranger, key, tempo and style. They are those of the page, also when the song is transposed. */
+  async function correctDetails(spot?: TempoSpot): Promise<void> {
+    if (!source || !ownMusic) return;
+    const p = source, { score, analysis } = ownMusic, was = p.edits, named = speeds(score).length > 0;
+    const about: DetailsOf = { xml: p.xml, edits: was, score, analysis, texts: credits(), bpm: named ? printedTempo(score) : bpm };
+    const written = new TextDecoder().decode(p.extras[SONG_NOTES]);
+    let usual: Instrument | null = null;
+    const quiet = (): void => { stopSound(); if (usual) player.instrument = usual; usual = null; };
+    const want = await askDetails(root, about, { spot, notes: written, listen: {
+      stop: quiet,
+      async loop(next, onTime) {
+        quiet();
+        usual = player.instrument;
+        player.instrument = "piano"; // it begins its notes clearly, so the rhythm is easy to hear
+        await attempt(async () => { for (let onward = false; ; onward = true) { const { tones, length } = next(); if (!(await player.play(tones, { until: length, onTime, onward, early: 0.15 }))) return; } });
+      },
+      async song(details, measure) {
+        quiet();
+        await attempt(async () => {
+          const { edits } = decideDetails(about, details), heard = perform(readScore(applyEdits(p.xml, edits, p.voices).xml, p.voices), details.start || about.bpm), from = heard.spans.findIndex((x) => x.measure === measure);
+          await player.play(heard.notes, { from: heard.spans[from].start, until: heard.spans[Math.min(heard.spans.length, from + 4) - 1].end });
+        });
+      },
+    }, transposed: shift ? `These are the keys of the original page. You see the song in ${keyIn()}, and it stays that far from the page.` : "" });
+    if (!want || source !== p) return;
+    if (want.notes !== written) {
+      const { [SONG_NOTES]: _, ...others } = p.extras;
+      keepExtras(want.notes ? { ...others, [SONG_NOTES]: new TextEncoder().encode(want.notes) } : others);
+      unsaved = true;
+    }
+    const { edits, tempo, style } = decideDetails(about, want);
+    if (edits === was || edits.length === was.length && edits.every((e, i) => e === was[i])) return;
+    await recordDetails(edits, tempo, style);
+    const notes = notesInWords(correctSignatures(p.xml, edits).changed, correctSignatures(p.xml, was).changed, score);
+    if (!notes) return;
+    // The app can't know a sign that seemed to say nothing under the old signature, so the person has to look.
+    tell(`${notes} If the page has a sign such as ♮ before one of them, click that note and choose Fix.`, false, h("button", { onclick: () => { tell(""); void attempt(() => recordDetails(was, tempo, style)); } }, "Undo"));
+  }
+
+  /** `tempo` and `style` say what the edits are about, because playing and singing then have to follow the marks. */
+  async function recordDetails(edits: Project["edits"], tempo: boolean, style: boolean): Promise<void> {
+    if (tempo || style) { followMarks = true; keep("followMarks", true); }
+    if (tempo) {
+      bpm = printedBpm; // the new speed counts, and not one that was chosen on the slider before
+      const { tempo: _, speed: __, ...rest } = vocalSettings();
+      if (project!.extras[SETTINGS]) keepExtras({ ...project!.extras, [SETTINGS]: new TextEncoder().encode(`${JSON.stringify(rest, null, 1)}\n`) });
+    }
+    await inTurn(bringUpToDate(() => ({ edits })));
+  }
+
   // ---- Transposing
 
-  let shifts = { xml: "", by: new Map<number, Shift>() };
+  let shifts = { xml: "", edits: [] as Project["edits"], by: new Map<number, Shift>() };
   /** A key of the song's beginning: the one that is shown, or the one this many half steps from the page. */
   function keyIn(semitones = source?.transpose ?? 0): string {
     const key = ownMusic?.analysis.keys[0];
     if (!key) return semitones ? `the key ${howFar(semitones)}` : "its original key";
-    const name = `${key.tonic} ${key.mode}`, xml = source!.xml;
+    const name = `${key.tonic} ${key.mode}`, { xml, edits } = source!;
     if (!semitones) return pretty(name);
-    if (shifts.xml !== xml) shifts = { xml, by: new Map() };
-    if (!shifts.by.has(semitones)) shifts.by.set(semitones, shiftOf(xml, semitones));
+    if (shifts.xml !== xml || shifts.edits !== edits) shifts = { xml, edits, by: new Map() };
+    if (!shifts.by.has(semitones)) shifts.by.set(semitones, shiftOf(correctSignatures(xml, edits).xml, semitones));
     return pretty(keyThere(shifts.by.get(semitones)!, key.measureId, name));
   }
   /** The name for a file that holds the shown key, in letters that every computer allows. */
@@ -594,6 +759,24 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
 
   // ---- The score
 
+  /** The music with the parts that a person wants to see. */
+  let some: SomeParts & { of: string } | null = null;
+  function partsInView(): SomeParts {
+    const { inView: xml, score } = music!;
+    if (!unseen.size) return { xml, lent: new Map() };
+    const shown = new Set(score.voices.map((v) => v.id).filter((v) => !unseen.has(v))), of = `${[...shown].join()} ${xml}`;
+    if (some?.of !== of) some = { of, ...onlyVoices(xml, score, shown) };
+    return some;
+  }
+  /** Brings back the parts of these notes when none of them is in view, so that nobody is asked about a note that is hidden. */
+  function reveal(ids: string[]): void {
+    const voices = new Set(music!.score.notes.filter((n) => ids.includes(n.id)).map((n) => n.voice));
+    if (!voices.size || [...voices].some((v) => !unseen.has(v))) return;
+    for (const v of voices) unseen.delete(v);
+    paintSeen();
+    void drawScore(true);
+  }
+
   /** Draws the music anew, for example in another size, and keeps the place. `bring` shows what is highlighted even if it was out of view. `under` is the mouse, and the measure there stays where it is. */
   async function drawScore(bring = false, under?: { x: number; y: number }): Promise<void> {
     if (!music) return;
@@ -603,18 +786,27 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     const away = (m: Element): number => { const b = m.getBoundingClientRect(); return Math.hypot(Math.max(b.left - under!.x, 0, under!.x - b.right), Math.max(b.top - under!.y, 0, under!.y - b.bottom)); };
     const seen = [...sheet.querySelectorAll("g.measure")].filter(inView);
     const wanted = !under && (toBring || inView(highlighted())), top = under ? seen.sort((a, b) => away(a) - away(b))[0] : seen[0], from = top && top.getBoundingClientRect().top - sheet.getBoundingClientRect().top;
-    const mine = ++drawTurn, width = Math.max(340, sheet.clientWidth - 24);
+    const mine = ++drawTurn, width = Math.max(340, sheet.clientWidth - 24), { xml, lent } = partsInView();
     const place = async (size: number): Promise<boolean> => {
-      const svg = await draw(music!.xml, { width, scale: 42 * size, labels: music!.marks.labels });
-      if (mine !== drawTurn) return false;
-      sheet.innerHTML = svg;
+      // The logo leaves when the music needs the room: in larger sizes, in a narrow view, and beside a single staff.
+      const logo = !near && size < 1.01 && width >= 640 && new Set(music!.score.voices.filter((v) => !unseen.has(v.id)).map((v) => v.part)).size > 1;
+      // A line that is too full gives its last measure to the next one, which can then be too full itself.
+      for (let lines: number[] | null = [], left = 12; lines; left--) {
+        const svg = await draw(xml, { width, scale: 42 * size, labels: music!.marks.labels, logo, lines });
+        if (mine !== drawTurn) return false;
+        sheet.innerHTML = svg;
+        lines = near || !left ? null : crowded(sheet);
+      }
+      if (logo) placeLogo(sheet, logoUrl);
       shownZoom = size;
       return true;
     };
     if (near && near.zoom === null) { if (!(await fitStart(near.reach, place))) return; }
     else if (!(await place(near?.zoom ?? zoom))) return;
     if (near) sheet.scrollTop = 0;
-    annotate(sheet.querySelector("svg")!, drawn());
+    const marks = drawn(), withLent = (ids?: Set<string>): Set<string> => new Set([...ids ?? []].flatMap((id) => [id, ...(lent.has(id) ? [lent.get(id)!] : [])]));
+    annotate(sheet.querySelector("svg")!, { ...marks, misread: withLent(marks.misread), reworded: withLent(marks.reworded) });
+    if (simple) for (const n of music.score.notes) if (n.voice === me) sheet.querySelector(`[id="${n.id}"]`)?.classList.add("my-part");
     highlight(false);
     markLoop();
     followQuestion(false);
@@ -630,7 +822,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   /** Draws the music as large as it can be while the measures from the start to `reach` stay in view, on one line where they fit. */
   async function fitStart(reach: string, place: (size: number) => Promise<boolean>): Promise<boolean> {
     const { measures, notes } = music!.score, to = Math.max(measureOf(reach), measures[0]?.pickup ? 1 : 0);
-    const last = notes.findLast((n) => n.measure <= to && n.measure >= 0)?.id;
+    const last = notes.findLast((n) => n.measure <= to && n.measure >= 0 && !unseen.has(n.voice))?.id;
     const room = matchMedia("(max-width: 900px)").matches ? innerHeight * 0.56 : sheet.clientHeight;
     const look = (): { line: DOMRect; end: DOMRect; one: boolean } | null => {
       const line = sheet.querySelector("g.system"), end = sheet.querySelector(`[id="${last}"]`)?.closest("g.measure");
@@ -705,13 +897,15 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   /** Lights the words that are sung at the moment. */
   function lightWords(): void {
     sheet.querySelectorAll(".sung").forEach((el) => el.classList.remove("sung"));
-    if (moment && chord && !lit) for (const w of wordsAt(music!.score, moment)) sheet.querySelector(`[id="${w.noteId}"]`)?.querySelectorAll("g.verse")[w.line]?.classList.add("sung");
+    if (!moment || !chord || lit) return;
+    const { lent } = partsInView();
+    for (const w of wordsAt(music!.score, moment)) sheet.querySelector(`[id="${lent.get(w.noteId) ?? w.noteId}"]`)?.querySelectorAll("g.verse")[w.line]?.classList.add("sung");
   }
 
   function select(next: Chord | null, note: string | null = null, scroll = true): void {
     if (next === chord && note === noteId) return;
     if (next?.measureId !== chord?.measureId) signing = null;
-    wording = null;
+    [wording, said] = [null, null];
     chord = next;
     noteId = note;
     moment = next && placeAt(music!.performance, timeOf(next));
@@ -746,8 +940,9 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     if (!picked) { unselect(); return; }
     run = null;
     if (tab === "check") tab = "chord";
-    const syllable = name ? null : target.closest("g.syl")?.closest("g.note"), sung = syllable && music.score.notes.find((n) => n.id === syllable.id);
-    if (sung && tab === "chord") {
+    const syllable = name ? null : target.closest("g.syl")?.closest("g.note"), owner = syllable && [...partsInView().lent].find(([, at]) => at === syllable.id)?.[0];
+    const sung = syllable && music.score.notes.find((n) => n.id === (owner ?? syllable.id));
+    if (sung && tab === "chord" && !simple) {
       stopSound();
       chord = null;
       select(picked, sung.id, false);
@@ -766,24 +961,27 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
 
   sheet.addEventListener("keydown", (event) => {
     if (!music) return;
-    const chords = music.analysis.chords;
-    const at = chord ? chords.indexOf(chord) : -1;
-    if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
-      event.preventDefault();
-      const next = chords[Math.min(chords.length - 1, Math.max(0, at + (event.key === "ArrowRight" ? 1 : -1)))];
-      run = null;
-      select(next);
-      position = timeOf(next);
-      paintTransport();
-      live.textContent = `Measure ${music.score.measures[measureOf(next.measureId)].number}, ${spokenChord(next)}.`;
-      void sound(next, "chord");
-    } else if (event.key === "Enter" && chord) { event.preventDefault(); void sound(chord, mode); }
+    if (event.key === "Enter" && chord) { event.preventDefault(); void sound(chord, mode); }
   });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") { firstPitch?.stop(); stopSound(); if (!(event.target as HTMLElement).closest("dialog")) unselect(); return; }
     const el = event.target as HTMLElement;
     if (event.key === " " && music && !el.closest("button, input, textarea, select, dialog, [role=button], summary")) { event.preventDefault(); void togglePlay(); }
   });
+
+  // The left and right arrow keys go from note to note, whatever was clicked last. They keep their own meaning where one types or
+  // chooses something, and on tabs that were reached with the keyboard.
+  let byKeyboard = false;
+  document.addEventListener("pointerdown", () => { byKeyboard = false; }, true);
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Tab") byKeyboard = true;
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || !music) return;
+    const el = event.target as HTMLElement;
+    if (el !== slider && el.closest("input, textarea, select, dialog, [popover], [contenteditable], [role=separator], [role=slider]") || byKeyboard && el.closest("[role=tab]")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    step(event.key === "ArrowRight" ? 1 : -1);
+  }, true);
 
   // ---- Sound
 
@@ -810,19 +1008,19 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   async function sound(c: Chord, how: Mode, note?: string): Promise<void> {
     stopSound();
     const mine = soundTurn, tones = tonesOf(c), step = 0.45;
-    const clips = singing ? clipsOf(c) : null, even = !hearLevels, together = clips?.length ? Math.min(...clips.filter((x) => x.to).map((x) => x.from)) : 0;
+    const clips = singing ? clipsOf(c) : null, change = clips ? sungLevels() : undefined, together = clips?.length ? Math.min(...clips.filter((x) => x.to).map((x) => x.from)) : 0;
     const chorus = (after = 0): (Clip & { after: number })[] => clips!.map((x) => ({ ...x, after: after + Math.max(0, x.from - together) }));
     await attempt(async () => {
       if (clips && how === "chord") {
         const one = note && tracks!.syllable(note, position * sungSpeed + 0.12);
         if (note && !one) tell("This note is not in the sung tracks.");
-        else await player.playClips(one ? [one] : chorus(), even);
+        else await player.playClips(one ? [one] : chorus(), change);
         return;
       }
       if (clips && how === "arpeggio") {
         let after = 0;
         const turns = clips.map((x) => { const mineAt = after; after += x.to - x.from + (x.to ? 0.1 : 0); return { ...x, after: mineAt }; });
-        await player.playClips([...turns, ...chorus(after + 0.15)], even);
+        await player.playClips([...turns, ...chorus(after + 0.15)], change);
         return;
       }
       if (how === "chord") { await player.play(tones); return; }
@@ -835,10 +1033,10 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
         const row = panel.querySelector(`tr[data-voice="${m.voice}"]`);
         row?.classList.add("saying");
         await say(spokenMember(m, nameOf(m.voice)));
-        if (going()) await (clips ? player.playClips([clips[i]], true) : player.play([{ ...tones[i], length: 1, level: 0 }]));
+        if (going()) await (clips ? player.playClips([clips[i]], (track) => track.even) : player.play([{ ...tones[i], length: 1, level: 0 }]));
         row?.classList.remove("saying");
       }
-      if (going()) await (clips ? player.playClips(chorus(), even) : player.play(tones));
+      if (going()) await (clips ? player.playClips(chorus(), change) : player.play(tones));
       if (going() && spokenRole(c)) await say(spokenRole(c));
       if (going() && c.balance) await say(speakable(c.balance));
     });
@@ -891,6 +1089,25 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     if (mine === soundTurn) { playing = false; paintTransport(); }
   }
 
+  /** Goes to the next or the last place where a part that is heard begins a note, in the order of singing. While it plays, it goes on from there. */
+  function step(by: 1 | -1): void {
+    const { performance, score, analysis } = music!, part = section(), heard = score.voices.filter((v) => !muted.has(v.id)).map((v) => v.id);
+    const starts = [...new Set(score.notes.filter((n) => n.pitch && !n.tieStop && (!heard.length || heard.includes(n.voice))).map((n) => n.start))].sort((a, b) => a - b);
+    const places = performance.spans.flatMap((s, i) => starts.filter((t) => t >= s.startTick && t < s.endTick).map((tick) => ({ tick, at: performance.timeIn(i, tick) }))).filter(({ at }) => !part || at > part.start - 0.01 && at < part.end - 0.01);
+    // While it plays, a note has always just begun, so going back means the one before it.
+    const to = by > 0 ? places.find(({ at }) => at > position + (chord ? 0.02 : -0.02)) : places.findLast(({ at }) => at < position - (playing ? 0.35 : 0.02));
+    if (!to) return;
+    const on = playing;
+    stopSound();
+    run = null;
+    follow(to.at);
+    if (on) { void togglePlay(); return; }
+    const now = analysis.chords[chordAt(to.tick)];
+    select(now);
+    live.textContent = `Measure ${score.measures[measureOf(now.measureId)].number}, ${spokenChord(now)}.`;
+    void sound(now, "chord");
+  }
+
   /** Plays some measures as they sound in the song. */
   async function hearMeasures(from: number, to: number): Promise<void> {
     stopSound();
@@ -913,7 +1130,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     // The first consonant of a word comes before the beat, so each singer enters and ends a little earlier than the measure.
     const entry = (voice: string, at: number): number => tracks!.entry(voice, at * sungSpeed) / sungSpeed;
     const edges = part ? (voice: string): [number, number] => [from === part.start ? entry(voice, from) : from, until < music!.performance.duration - 0.01 ? entry(voice, until) : until + 0.6] : undefined;
-    return player.playTracks({ from, until, speed: sungSpeed, edges, even: !hearLevels, onTime, ...joins }).catch((error: unknown) => {
+    return player.playTracks({ from, until, speed: sungSpeed, edges, change: sungLevels(), onTime, ...joins }).catch((error: unknown) => {
       console.error(error);
       throw new ReaderProblem("The sung tracks could not be played at this tempo. At the tempo they were sung in, they still work.");
     });
@@ -966,7 +1183,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   const clock = h("span", { class: "clock" });
   const total = h("span", { class: "clock" });
   const playButton = h("button", { class: "play", onclick: () => void togglePlay() });
-  const tempo = h("input", { type: "range", id: "tempo", min: 40, max: 240, step: 1, oninput: () => {
+  const tempo = h("input", { type: "range", id: "tempo", min: 20, max: 240, step: 1, oninput: () => {
     if (playing) { stopSound(); goOn = true; }
     setTempo(Number(tempo.value));
   }, onchange: () => { if (goOn && !playing) void togglePlay(); goOn = false; } });
@@ -1023,22 +1240,16 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     ...[[0, "same tempo"], [0.05, "5% faster each time"], [0.1, "10% faster each time"]].map(([by, text]) => h("option", { value: by }, String(text))));
   const loopParts = h("div", { class: "loop-parts" }, h("i"), "Measures", loopFrom, "to", loopTo, loopSpeed);
   const looping = h("div", { class: "field loop", role: "group", "aria-label": "Repeat measures" }, loopButton, loopParts);
-  /** The choices open upward from the button, on the line of the progress bar, which makes room. Nothing else moves. Where that line has no room, they lie over the music. */
+  /** The choices open upward from the button and lie over the music, so nothing else moves. */
   function placeLoop(): void {
-    progress.style.marginRight = "";
-    if (!loop) return;
-    const all = transport.getBoundingClientRect(), line = progress.getBoundingClientRect(), button = loopButton.getBoundingClientRect(), { offsetWidth: wide, offsetHeight: tall } = loopParts;
-    const begin = progress.offsetLeft, edge = begin + progress.offsetWidth, at = button.left - all.left, middle = at + button.width / 2;
-    // Right above the button if the progress bar keeps enough of the line, otherwise at the end of the line.
-    const beside = button.top >= line.bottom ? [Math.min(edge - wide, at), edge - wide].find((x) => x - 16 - begin >= 210) : undefined;
-    const left = beside ?? Math.max(8, Math.min(all.width - 8 - wide, middle - wide / 2));
-    const top = beside !== undefined ? line.top + line.height / 2 - tall / 2 - all.top : -tall - 6, bottom = top + tall, up = button.top - all.top;
-    if (beside !== undefined) progress.style.marginRight = `${edge - left + 16}px`;
-    // The piece that joins the two, unless other buttons lie between them.
-    const neck = loopParts.firstElementChild as HTMLElement, near = up - bottom < 30 && middle > left && middle < left + wide;
+    if (!loop || looping.parentElement!.hidden) return;
+    // The place of the field and not of its button, which moves for a moment when the tab opens.
+    const all = transport.getBoundingClientRect(), button = looping.getBoundingClientRect(), { offsetWidth: wide, offsetHeight: tall } = loopParts;
+    const at = button.left - all.left, middle = at + button.width / 2, left = Math.max(8, Math.min(all.width - 8 - wide, middle - wide / 2)), top = -tall - 6;
     loopParts.style.left = `${left}px`;
     loopParts.style.top = `${top}px`;
-    neck.style.cssText = near ? `left:${at - left}px;width:${button.width}px;height:${up - bottom + 6}px` : "display:none";
+    // The piece that joins the two, unless the button is pushed out of sight.
+    (loopParts.firstElementChild as HTMLElement).style.cssText = middle > left && middle < left + wide ? `left:${at - left}px;width:${button.width}px;height:${button.top - all.top + 8}px` : "display:none";
   }
   /** While it plays, the new measures begin at once. */
   function loopChanged(): void {
@@ -1072,9 +1283,11 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     }
   }
   const parts = h("div", { class: "parts", role: "group", "aria-label": "Parts you hear" });
-  const seeLevels = h("button", { title: "Color the notes by how loud each one should be", onclick: () => { showLevels = !showLevels; keep("showLevels", showLevels); paintLevels(); void drawScore(); if (tab === "chord") drawPanel(); } }, "Show");
-  const playLevels = h("button", { title: "Play each note as loud as it should be", onclick: () => { const on = playing; stopSound(); hearLevels = !hearLevels; keep("hearLevels", hearLevels); paintLevels(); if (on) void togglePlay(); } }, "Hear");
-  const levels = h("div", { class: "levels field", role: "group", "aria-label": "Balance of the chord" }, h("span", {}, "Balance"), h("div", { class: "parts" }, seeLevels, playLevels));
+  const partsSeen = h("div", { class: "parts", role: "group", "aria-label": "Parts you see" });
+  const seeLevels = h("button", { title: "Color the notes by how loud each one should be", onclick: () => { showLevels = !showLevels; keep("showLevels", showLevels); paintLevels(); void drawScore(); if (tab === "chord") drawPanel(); } }, "Balance");
+  const playLevels = h("button", { title: "Play each note as loud as it should be", onclick: () => { const on = playing; stopSound(); hearLevels = !hearLevels; keep("hearLevels", hearLevels); paintLevels(); if (on) void togglePlay(); } }, "Balance");
+  const seeBalance = h("div", { class: "parts" }, seeLevels), hearBalance = h("div", { class: "parts" }, playLevels,
+    services.chordKinds && h("button", { id: "adjust-kinds", title: "Set how loud each note is in every type of chord", "aria-label": "Adjust the balance of chord types", onclick: () => openSettings("balance") }, "Adjust"));
   const seeMelody = h("button", { title: "Draw a line through the melody", onclick: () => { showMelody = !showMelody; keep("showMelody", showMelody); paintLevels(); void drawScore(); } }, "Melody");
   const melodyField = h("div", { class: "parts" }, seeMelody);
   const marksButton = h("button", { title: "Follow printed marks such as rit., a tempo and mf", onclick: () => {
@@ -1082,6 +1295,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     stopSound();
     followMarks = !followMarks;
     keep("followMarks", followMarks);
+    void singer?.corrected();
     Object.assign(music!, timed(music!.score, music!.analysis));
     position = chord ? timeOf(chord, part * music!.performance.duration) : part * music!.performance.duration;
     paintTransport();
@@ -1089,7 +1303,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   } }, "Follow");
   const marksField = h("div", { class: "levels field", role: "group", "aria-label": "Printed tempo and loudness marks" }, h("span", {}, "Marks"), h("div", { class: "parts" }, marksButton));
   function paintLevels(): void {
-    levels.hidden = !music || !hasLevels(music.analysis.chords);
+    seeBalance.hidden = hearBalance.hidden = !music || !hasLevels(music.analysis.chords);
     melodyField.hidden = !music?.passages.length;
     seeMelody.setAttribute("aria-pressed", String(showMelody));
     marksField.hidden = !music || singing || !music.score.measures.some((m) => m.marks.some((x) => isKnown(x.text)));
@@ -1113,7 +1327,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   // Ctrl with the wheel, and pinching on a touchpad, which arrives in the same way, would enlarge the whole window.
   // It changes the size of the music or of the original page instead, whichever is under the mouse, and does nothing elsewhere.
   addEventListener("wheel", (event) => {
-    if (!event.ctrlKey) return;
+    if (!event.ctrlKey && !(onMac && event.metaKey)) return;
     event.preventDefault();
     const over = event.target as Node, by = event.deltaY;
     if (!music || !by) return;
@@ -1124,7 +1338,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   }, { passive: false, capture: true });
   const lower = h("button", { "aria-label": "Down a half step", title: "Down a half step", onclick: () => void attempt(() => transposeTo((goal ?? source?.transpose ?? 0) - 1)) }, "−");
   const higher = h("button", { "aria-label": "Up a half step", title: "Up a half step", onclick: () => void attempt(() => transposeTo((goal ?? source?.transpose ?? 0) + 1)) }, "+");
-  const keyShown = h("output", { id: "transposed" }), keyBackButton = h("button", { id: "original-key", onclick: () => void attempt(() => transposeTo(0)) }, "Original key");
+  const keyShown = h("output", { id: "transposed" }), keyBackButton = h("button", { id: "original-key", title: "Back to the original key", "aria-label": "Original key", onclick: () => void attempt(() => transposeTo(0)) }, icon("back"), h("span", {}, "Original key"));
   const transposing = h("div", { class: "field transpose", role: "group", "aria-label": "Transpose" }, h("span", {}, "Transpose"), h("div", { class: "parts" }, lower, keyShown, higher), keyBackButton);
   function paintKey(): void {
     if (!source) return;
@@ -1142,18 +1356,63 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     if (!part) sheet.scrollTo({ top: 0 });
     paintTransport();
   } }, icon("start"));
+  const before = h("button", { class: "step", id: "note-before", "aria-label": "Note before", title: "Note before (left arrow key)", onclick: () => step(-1) }, icon("before"));
+  const next = h("button", { class: "step", id: "note-after", "aria-label": "Next note", title: "Next note (right arrow key)", onclick: () => step(1) }, icon("after"));
   const progress = h("div", { class: "where" }, clock, slider, total);
-  transport.append(
-    h("div", { class: "keys" }, rewind, playButton),
-    progress,
-    h("div", { class: "mixer" }, parts, transposing, levels, melodyField, marksField,
-    h("label", { class: "field", for: "tempo" }, "Tempo", tempo, tempoValue), looping,
-    h("label", { class: "field", for: "instrument" }, "Sound", instrument),
-    h("div", { class: "zoom", role: "group", "aria-label": "Size of the music" }, h("button", { "aria-label": "Smaller music", onclick: zoomBy(1 / 1.15) }, "−"), h("button", { "aria-label": "Larger music", onclick: zoomBy(1.15) }, "+"))),
-  );
+  const zoomField = h("div", { class: "zoom", role: "group", "aria-label": "Size of the music" }, h("span", {}, "Zoom"), h("button", { "aria-label": "Smaller music", onclick: zoomBy(1 / 1.15) }, "−"), h("button", { "aria-label": "Larger music", onclick: zoomBy(1.15) }, "+"));
+  const tempoField = h("label", { class: "field", for: "tempo" }, "Tempo", tempo, tempoValue);
+  // One row of buttons at a time, so that the bar keeps its height.
+  const rows = {
+    view: h("div", {}, melodyField, partsSeen, seeBalance, zoomField),
+    hear: h("div", {}, parts, hearBalance, h("label", { class: "field", for: "instrument" }, "Sound", instrument)),
+    control: h("div", {}, tempoField, marksField, looping, transposing),
+  };
+  type Row = keyof typeof rows;
+  const ROWS: [Row, string, string][] = [["view", "View", "What you see in the music"], ["hear", "Hear", "What you hear"], ["control", "Control", "Tempo, loop and key"]];
+  const barTabs = h("div", { class: "bar-tabs", role: "tablist", "aria-label": "Controls" }, ...ROWS.map(([id, name, about]) => h("button", { role: "tab", id: `bar-${id}`, title: about, "aria-controls": `bar-${id}-row`, onclick: () => openRow(id), onkeydown: ((event: KeyboardEvent) => {
+    const at = ROWS.findIndex((r) => r[0] === id), to = { ArrowRight: at + 1, ArrowLeft: at + ROWS.length - 1, Home: 0, End: ROWS.length - 1 }[event.key];
+    if (to === undefined) return;
+    event.preventDefault();
+    openRow(ROWS[to % ROWS.length][0]);
+    document.getElementById(`bar-${ROWS[to % ROWS.length][0]}`)!.focus();
+  }) as EventListener }, barIcon(id), name)), h("i", {}));
+  /** The only row of the simple view. It borrows the tempo, the loop and the zoom from the others. */
+  const hearingField = h("div", { class: "parts one-of", role: "group", "aria-label": "Whom you hear" }), simpleRow = h("div", { class: "mixer", id: "bar-simple", role: "group", "aria-label": "Controls", hidden: true }, h("div", { class: "field" }, "Hear", hearingField));
+  function layShelf(): void {
+    barTabs.hidden = simple;
+    simpleRow.hidden = !simple;
+    if (simple) { simpleRow.append(tempoField, looping, zoomField); for (const row of Object.values(rows)) row.hidden = true; return; }
+    rows.view.append(zoomField);
+    rows.control.replaceChildren(tempoField, marksField, looping, transposing);
+    openRow(ROWS[opened][0]);
+  }
+  const shelf = h("div", { class: "shelf" }, barTabs, ...Object.values(rows), simpleRow);
+  let opened = -1;
+  function openRow(row: Row): void {
+    const at = ROWS.findIndex(([id]) => id === row);
+    if (opened >= 0 && at !== opened) {  // Nothing moves when the app starts.
+      shelf.classList.add("moving");
+      shelf.style.setProperty("--from", at > opened ? "1" : "-1");
+    }
+    opened = at;
+    shelf.style.setProperty("--at", String(at));
+    for (const [id] of ROWS) {
+      const button = barTabs.querySelector(`#bar-${id}`)!;
+      button.setAttribute("aria-selected", String(id === row));
+      button.setAttribute("tabindex", id === row ? "0" : "-1");
+      rows[id].hidden = id !== row;
+    }
+    try { localStorage.setItem("barbershop.barRow", row); } catch { /* It lasts for this visit only. */ }
+    if (music) placeLoop();
+  }
+  for (const [id] of ROWS) for (const [k, v] of Object.entries({ class: "mixer", role: "tabpanel", id: `bar-${id}-row`, "aria-labelledby": `bar-${id}` })) rows[id].setAttribute(k, v);
+  let firstRow: string | null = null;
+  try { firstRow = localStorage.getItem("barbershop.barRow"); } catch { /* The first one. */ }
+  openRow(ROWS.find(([id]) => id === firstRow)?.[0] ?? "view");
+  transport.append(shelf, h("div", { class: "bar-top" }, h("div", { class: "keys" }, rewind, before, playButton, next), progress));
   const sizes = new ResizeObserver(placeLoop);
-  for (const el of [transport, transposing, levels, parts]) sizes.observe(el);
-  looping.parentElement!.addEventListener("scroll", placeLoop);
+  for (const el of [transport, transposing, marksField]) sizes.observe(el);
+  for (const row of [rows.control, simpleRow]) row.addEventListener("scroll", placeLoop);
   const time = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
   function paintTransport(): void {
@@ -1165,8 +1424,6 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     clock.textContent = time(position);
     total.textContent = time(music.performance.duration);
     const speed = tempoNow(), full = fullTempo();
-    // Singing that is stretched further no longer sounds like singing.
-    [tempo.min, tempo.max] = singing ? [String(Math.ceil(full * 0.5)), String(Math.floor(full * 1.25))] : ["40", "240"];
     tempo.value = String(speed);
     tempo.title = singing ? `The song was sung at ${full}` : "";
     tempoValue.textContent = `${speed}`;
@@ -1174,15 +1431,85 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     paintLevels();
     paintKey();
     placeLoop();
-    parts.replaceChildren(...music.score.voices.map((v) => h("button", {
-      "aria-pressed": String(!muted.has(v.id)), title: `Turn ${v.name} on or off. Double-click to hear it alone.`,
-      onclick: () => { if (muted.has(v.id)) muted.delete(v.id); else muted.add(v.id); mix(); },
-      ondblclick: () => { muted.clear(); for (const o of music!.score.voices) if (o.id !== v.id) muted.add(o.id); mix(); },
-    }, v.name)));
+    const toggles = (off: Set<string>, does: (name: string) => string, done: () => void): HTMLElement[] => music!.score.voices.map((v) => h("button", {
+      "aria-pressed": String(!off.has(v.id)), title: does(v.name),
+      onclick: () => { if (off.has(v.id)) off.delete(v.id); else off.add(v.id); done(); },
+      ondblclick: () => { off.clear(); for (const o of music!.score.voices) if (o.id !== v.id) off.add(o.id); done(); },
+    }, v.name));
+    parts.replaceChildren(...toggles(muted, (name) => `Turn ${name} on or off. Double-click to hear it alone.`, mix));
+    partsSeen.replaceChildren(...toggles(unseen, (name) => `Show or hide ${name}. Double-click to see it alone.`, () => { paintSeen(); void drawScore(); }));
+    paintSeen();
   }
   function mix(): void {
     for (const v of music!.score.voices) player.setLevel(v.id, muted.has(v.id) ? 0 : 1);
     [...parts.children].forEach((b, i) => b.setAttribute("aria-pressed", String(!muted.has(music!.score.voices[i].id))));
+  }
+  /** One part always stays in view. */
+  function paintSeen(): void {
+    const { voices } = music!.score;
+    [...partsSeen.children].forEach((b, i) => {
+      const on = !unseen.has(voices[i].id);
+      b.setAttribute("aria-pressed", String(on));
+      b.toggleAttribute("disabled", on && unseen.size === voices.length - 1);
+    });
+  }
+
+  // ---- The simple view
+
+  /** Shows less, for a singer who wants to learn one part, or everything again. Nothing in the song changes. */
+  function setSimple(on: boolean): void {
+    if (on === simple) return;
+    if (on) {
+      mapSong(false);
+      if (tab === "check" || tab === "sing") tab = "chord";
+      [itemKey, adding, wording, signing, wordKey, fromChord] = [null, null, null, null, null, false];
+      me = firstPitch?.singer ?? me;
+    }
+    simple = on;
+    switched = true;
+    keep("full", !on);
+    hearing = "all";
+    muted.clear();
+    unseen.clear();
+    root.classList.toggle("simple", on);
+    layShelf();
+    paintMode();
+    if (!on) for (const t of [firstPitch, notesTab, learning]) t?.simplify(null);
+    if (!music) return;
+    mix();
+    if (on) followMe();
+    paintTransport();
+    drawPanel();
+    void drawScore(true);
+  }
+  function paintMode(): void {
+    const [name, about] = simple ? ["Show everything", "All tools: checking, song map, export and more"] : ["Simple view", "Learn one part, with fewer buttons"];
+    modeButton.textContent = name;
+    modeButton.title = about;
+    modeButton.hidden = !simple && !switched;
+    modeEntry.replaceChildren(h("strong", {}, name), h("span", {}, about));
+    for (const box of viewChoice.querySelectorAll("input")) box.checked = (box.value === "simple") === simple;
+  }
+  /** Makes the tabs, the choice at the top and the sound follow the part that the singer chose. */
+  function followMe(): void {
+    const { voices } = music!.score;
+    if (!voices.some((v) => v.id === me)) me = voices[0].id;
+    iSing.replaceChildren(...voices.map((v) => h("option", { value: v.id, selected: v.id === me }, v.name)));
+    for (const t of [firstPitch, notesTab, learning]) t?.simplify(me);
+    hear(hearing);
+  }
+  function hear(whom: typeof hearing): void {
+    hearing = whom;
+    muted.clear();
+    for (const v of music!.score.voices) if (whom === "me" ? v.id !== me : whom === "others" && v.id === me) muted.add(v.id);
+    for (const v of music!.score.voices) player.setLevel(v.id, muted.has(v.id) ? 0 : 1);
+    const ways: [typeof hearing, string, string][] = [["all", music!.score.voices.length === 4 ? "All four" : "All", "Hear every part"], ["me", "Only me", "Hear your part alone"], ["others", "All but me", "Hear the others, and sing your part yourself"]];
+    if (!hearingField.childElementCount) hearingField.append(...ways.map(([id]) => h("button", { id: `hear-${id}`, onclick: () => hear(id) })));
+    ways.forEach(([id, name, about], i) => {
+      const button = hearingField.children[i] as HTMLButtonElement;
+      [button.textContent, button.title] = [name, about];
+      button.setAttribute("aria-pressed", String(id === whom));
+    });
   }
 
   // ---- The panel
@@ -1197,18 +1524,32 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     const key = music.analysis.keys[0];
     subtitle.textContent = [text("arranger"), key ? `${pretty(key.tonic)} ${key.mode}${key.matchesPrinted ? "" : " (not what the key signature says)"}` : "", shift ? `transposed ${howFar(shift.semitones)} from ${keyIn(0)}` : ""].filter(Boolean).join(", ");
     pagesButton.hidden = !pages;
+    detailsButton.hidden = false;
     paintTransport();
     drawPanel();
     if (mapping) songMap.draw();
     void drawPages();
   }
 
+  /** Older readers gave the credits of many PDFs with their lines mixed up. The PDF is in the song file, so they can be put right without reading it again. */
+  async function mendCredits(): Promise<void> {
+    const reading = source?.reading, sheets = pages;
+    if (!reading || !sheets || !isMixedUp(reading) || !reading.text.some((t) => t.page)) return;
+    try {
+      const found = new Map<number, Piece[]>();
+      for (const n of new Set(reading.text.map((t) => t.page ?? 0))) if (n > 0 && n <= sheets.count) found.set(n, linesOf(await sheets.pieces(n), await sheets.shape(n)));
+      reading.text = [...sortOut(reading.text, found, spansOf(reading)), ...reading.text.filter((t) => !t.page)];
+      if (project?.reading && project.reading !== reading) project.reading.text = reading.text;
+    } catch (e) { console.error(e); }
+  }
+
   /** The words around the music: from the reader, or from the score itself when it was not read from a page. */
   function credits(): PageText[] {
-    if (project!.reading) return project!.reading.text;
+    const { edits } = project!;
+    if (project!.reading) return nameSong(project!.reading.text, edits);
     const doc = new DOMParser().parseFromString(project!.xml, "text/xml");
     const all = (selector: string, role?: string): PageText[] => [...doc.querySelectorAll(selector)].map((t) => ({ role: role ?? t.getAttribute("type") ?? "other", text: t.textContent?.trim() ?? "", confidence: 1 })).filter((t) => t.text);
-    return [...all("work > work-title, movement-title", "title").slice(0, 1), ...all("identification > creator"), ...all("identification > rights", "copyright")];
+    return nameSong([...all("work > work-title, movement-title", "title").slice(0, 1), ...all("identification > creator"), ...all("identification > rights", "copyright")], edits);
   }
 
   const openTasks = (): Task[] => tasks(music!.items, music!.score);
@@ -1217,6 +1558,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   function showPlace(ids: string[], measure: number, scroll: boolean): void {
     sheet.querySelectorAll(".asking").forEach((el) => el.remove());
     if (!music || measure < 0) return;
+    if (scroll) reveal(ids);
     const inMeasure = music.score.notes.filter((n) => n.measure === measure).map((n) => n.id);
     const find = (list: string[]): SVGGElement[] => list.map((id) => sheet.querySelector<SVGGElement>(`[id="${id}"] .notehead`)).filter((x) => x !== null);
     const heads = find(ids).length ? find(ids) : find(inMeasure), systems = new Map<Element, SVGGElement[]>();
@@ -1249,7 +1591,8 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
       return;
     }
     const task = tab === "check" && !adding ? openTasks().find((t) => t.key === itemKey) : undefined, item = tab === "check" && !adding ? currentItem() : null;
-    const ids = task ? task.items.flatMap((i) => i.noteIds) : item?.noteIds ?? [], measure = tab === "check" && adding ? adding.measure : task?.items[0].measure ?? item?.measure ?? -1;
+    const word = tab === "check" && !adding && !task && !item ? music!.misread.find((d) => d.key === wordKey) : undefined;
+    const ids = word ? word.places.flatMap((p) => p.notes.map((n) => n.id)) : task ? task.items.flatMap((i) => i.noteIds) : item?.noteIds ?? [], measure = word ? word.places[0].notes[0].measure : tab === "check" && adding ? adding.measure : task?.items[0].measure ?? item?.measure ?? -1;
     const place = `${measure}/${ids.join()}`;
     showPlace(ids, measure, scroll && place !== shownPlace);
     shownPlace = place;
@@ -1257,13 +1600,13 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
 
   /** The tabs that there are now. The open one changes when it is no longer among them. */
   function tabStrip(): HTMLElement {
-    const left = openTasks().length;
+    const left = openTasks().length + music!.misread.length;
     /** The word under the picture, and the whole name. */
-    const names: [typeof tab, string, string][] = [["chord", "Chord", "Chord: how it is built"], ["check", "Check", left ? `Check notes: ${left} to look at` : "Check notes"]];
+    const names: [typeof tab, string, string][] = [["chord", "Chord", "Chord: how it is built"], ...(simple ? [] : [["check", "Check", left ? `Check notes and words: ${left} to look at` : "Check notes and words"] as [typeof tab, string, string]])];
     if (firstPitch) names.push(["first", "First pitch", "First pitch: find your first note"]);
-    if (singer?.shown) names.push(["sing", "Sing", "Sing with Synthesizer V"]);
+    if (singer?.shown && !simple) names.push(["sing", "Sing", "Sing with Synthesizer V"]);
     if (learning && singer?.available) names.push(["tracks", "Tracks", "Learning tracks"]);
-    names.push(["notes", "Notes", "Notes: your range, landmarks and your own notes"]);
+    names.push(["notes", simple ? "My part" : "Notes", `${simple ? "My part" : "Notes"}: your range, landmarks and your own notes`]);
     if (!names.some(([id]) => id === tab)) tab = "chord";
     return h("div", { class: "tabs", role: "tablist" }, ...names.map(([id, words, whole]) =>
       h("button", { role: "tab", id: `tab-${id}`, title: whole, "aria-label": whole, "aria-selected": String(tab === id), "aria-controls": "panel-body", tabindex: tab === id ? 0 : -1,
@@ -1273,18 +1616,21 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
 
   function drawPanel(): void {
     if (!music) return;
+    if (simple && (tab === "check" || tab === "sing")) { setSimple(false); return; } // a message or a button led to something that the simple view lacks
     if (mapping) { panel.dataset.tab = "map"; if (songMap.panel.parentElement !== panel) panel.replaceChildren(songMap.panel); return; }
+    if (itemKey || adding) wordKey = null;
     const tabs = tabStrip();
     const scroll = panel.querySelector(".body")?.scrollTop ?? 0, same = panel.dataset.tab === tab;
     // Each question starts at the top, where the page and the note as it is now are shown. The list stays where it was left.
-    const question = tab === "check" ? (adding ? "adding" : itemKey ?? "") : null, asked = same && question !== shownQuestion;
+    const question = tab === "check" ? (adding ? "adding" : wordKey ? `word/${wordKey}` : itemKey ?? "") : null, asked = same && question !== shownQuestion;
     if (!same) listScroll = 0;
     else if (shownQuestion === "") listScroll = scroll;
     shownQuestion = question;
     const body = h("div", { class: "body", role: "tabpanel", id: "panel-body", "aria-labelledby": `tab-${tab}` });
     panel.dataset.tab = tab;
     body.append(...(tab === "chord" ? chordView() : tab === "sing" ? singer!.view() : tab === "first" ? firstPitch!.view() : tab === "tracks" ? learning!.view() : tab === "notes" ? notesTab.view() : checkView()));
-    panel.replaceChildren(tabs, body);
+    const doubts = simple ? openTasks().length + music.misread.length : 0;
+    panel.replaceChildren(tabs, body, ...(doubts ? [h("p", { class: "to-check" }, `${doubts} ${doubts === 1 ? "place" : "places"} may be misread. `, h("button", { class: "link", onclick: () => { tab = "check"; setSimple(false); } }, "Look at them"))] : []));
     if (tab !== "notes" && (spot || sizeBefore)) { spot = null; notesTab.left(); void usualSize(); }
     if (asked) body.scrollTop = question === "" ? listScroll : 0;
     else if (same) body.scrollTop = scroll;
@@ -1292,6 +1638,47 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     comeNear();
     followQuestion();
   }
+
+  /** Brings the music up to date after a person set a balance. */
+  function rebalance(): void {
+    if (music) {
+      const byHand = readByHand(source!.extras[BALANCE]);
+      for (const m of new Set([music, ownMusic!])) { levelsFor(m, byHand); m.balanced = balance(m.performance, m.score, m.analysis.chords); }
+      if (showLevels) { clearTimeout(coloring); coloring = setTimeout(() => void drawScore(), 250); }
+    }
+    void singer?.corrected();
+    // A change that nobody can hear would look like a fault.
+    if (!hearLevels) { hearLevels = true; keep("hearLevels", true); paintLevels(); live.textContent = "Balance under Hear is on now, so that you hear the change."; }
+  }
+  const adjuster = new Adjuster({
+    chords: () => music!.analysis.chords, kinds: services.chordKinds, nameOf: (voice) => nameOf(voice),
+    byHand: () => readByHand(source!.extras[BALANCE]),
+    keep(byHand) {
+      stopSound();
+      const { [BALANCE]: _, ...others } = source!.extras;
+      keepExtras(byHand.length ? { ...others, [BALANCE]: writeByHand(byHand) } : others);
+      unsaved = true;
+      rebalance();
+    },
+    hear: (c) => void sound(c, "chord"),
+    redraw: () => drawPanel(),
+    toKinds: (quality) => openSettings("balance", quality),
+    sungOtherwise: () => sungChange() !== null,
+  });
+  /** The window with all settings. `quality` is the kind of chord to begin with. */
+  function openSettings(first?: string, quality = chord?.quality): void {
+    const kinds = services.chordKinds;
+    settingsWindow(root, [
+      ...(singer?.available ? [{ id: "singing", name: "Singing and tracks", view: () => singer!.settings() }] : []),
+      ...(kinds ? [{ id: "balance", name: "Balance", view: () => [kindsView({
+        kinds, rules: () => rules, count: (id) => music?.analysis.chords.filter((c) => c.quality === id).length ?? 0,
+        keep(next) { stopSound(); rules = next; writeRules(rules); rebalance(); if (tab === "chord") drawPanel(); },
+        hear(notes) { stopSound(); void attempt(async () => { await player.play(notes.map(({ midi, level }) => ({ voice: "example", midi, level, start: 0, length: 2.2 }))); }); },
+      }, quality)] }] : []),
+    ], first);
+  }
+  let coloring: ReturnType<typeof setTimeout> | undefined;
+  const toAdjuster = (): void => { if (adjuster.open) document.getElementById("adjust")?.scrollIntoView({ block: "nearest" }); };
 
   function chordView(): Node[] {
     const { analysis, score, marks } = music!;
@@ -1319,35 +1706,45 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     } }, words)));
 
     if (wording) return wordsView(wording);
-    const out: Node[] = [circle, how];
+    const out: Node[] = simple ? [how] : [circle, how];
     if (!chord) out.push(h("p", { class: "hint" }, "Click any note to hear its chord and see how it is built."));
     else {
       const c = chord;
-      const rows = c.members.map((m) => h("tr", { "data-voice": m.voice, class: m.noteId === noteId ? "picked" : undefined },
+      const rows = c.members.map((m) => h("tr", { "data-voice": m.voice, class: (simple ? m.voice === me : m.noteId === noteId) ? "picked" : undefined },
         h("th", { scope: "row" }, nameOf(m.voice)),
         h("td", { class: "pitch" }, pretty(m.spelled.slice(0, -1)), m.spelled !== m.printed ? h("small", {}, ` printed ${pretty(m.printed.slice(0, -1))}`) : ""),
         h("td", { class: "number" }, m.degree === "non-chord" ? "×" : pretty(m.degree)),
         h("td", {}, m.degree === "non-chord" ? "outside the chord" : degreeName(m.degree)),
-        showLevels && m.level !== undefined && h("td", { class: "level" }, h("span", { class: "meter", "aria-hidden": "true" }, h("i", { style: `width:${15 + 85 * strength(m.level)}%;background:${shade(m.level)}` })), h("small", {}, levelName(m.level))),
-        h("td", {}, h("button", { class: marks.doubtful.has(m.noteId) ? "small unsure" : "small", "aria-label": `Check the ${nameOf(m.voice)} note`, onclick: () => check(m.noteId) }, marks.doubtful.has(m.noteId) ? "Check" : "Fix"))));
-      const silent = score.voices.filter((v) => !c.members.some((m) => m.voice === v.id)).map((v) => h("tr", {}, h("th", { scope: "row" }, v.name), h("td", { colspan: showLevels && hasLevels([c]) ? 4 : 3, class: "hint" }, "no note here"),
-        h("td", {}, h("button", { class: "small", "aria-label": `Add a ${v.name} note`, onclick: () => startAdding(measureOf(c.measureId), v.id, quarters(c.offset)) }, "Add"))));
+        showLevels && !simple && m.level !== undefined && h("td", { class: "level" }, h("span", { class: "meter", "aria-hidden": "true" }, h("i", { style: `width:${15 + 85 * strength(m.level)}%;background:${shade(m.level)}` })), h("small", {}, levelName(m.level))),
+        !simple && h("td", {}, h("button", { class: marks.doubtful.has(m.noteId) ? "small unsure" : "small", "aria-label": `Check the ${nameOf(m.voice)} note`, onclick: () => check(m.noteId) }, marks.doubtful.has(m.noteId) ? "Check" : "Fix"))));
+      const silent = score.voices.filter((v) => !c.members.some((m) => m.voice === v.id)).map((v) => h("tr", { class: simple && v.id === me ? "picked" : undefined }, h("th", { scope: "row" }, v.name), h("td", { colspan: showLevels && !simple && hasLevels([c]) ? 4 : 3, class: "hint" }, "no note here"),
+        !simple && h("td", {}, h("button", { class: "small", "aria-label": `Add a ${v.name} note`, onclick: () => startAdding(measureOf(c.measureId), v.id, quarters(c.offset)) }, "Add"))));
       const sure = Math.round(c.confidence * 100), shaky = c.members.some((m) => marks.doubtful.has(m.noteId));
       out.push(
-        h("p", { class: "place" }, `Measure ${score.measures[measureOf(c.measureId)]?.number ?? ""}`, c.function ? h("span", {}, `Role in the key: ${c.function.replace(/(?<!su)b/g, "♭").replace(/#/g, "♯")}`) : "", h("button", { class: "small", onclick: unselect }, "Unselect")),
+        h("p", { class: "place" }, `Measure ${score.measures[measureOf(c.measureId)]?.number ?? ""}`, c.function && !simple ? h("span", {}, `Role in the key: ${c.function.replace(/(?<!su)b/g, "♭").replace(/#/g, "♯")}`) : "", h("button", { class: "small", onclick: unselect }, "Unselect")),
         h("table", { class: "members" }, h("caption", { class: "visually-hidden" }, "Who sings what"), h("tbody", {}, ...rows, ...silent)),
         h("p", { class: "explanation" }, pretty2(c.explanation)));
+      if (simple) {
+        if (c.root !== null && (shaky || sure < CHORD_DOUBT * 100)) out.push(h("p", { class: "doubt" }, shaky ? "A note here is doubtful, so this name may change." : `This name is a best guess, ${sure}% sure.`));
+        return out;
+      }
       const here = measureOf(c.measureId), singer = score.notes.find((n) => n.id === noteId)?.voice ?? score.voices.find((v) => v.id === "L")?.id ?? score.voices[0].id;
       out.push(h("div", { class: "row" }, h("button", { class: "small", onclick: () => { wording = { measure: here, voice: singer }; drawPanel(); } }, "Fix the words"),
         h("button", { class: "small", "aria-expanded": String(signing === here), onclick: () => { signing = signing === here ? null : here; drawPanel(); toSigns(); } }, "Repeats, tempo and loudness")));
       if (signing === here) out.push(...signsView(here));
-      if (showLevels && c.balance) out.push(h("p", { class: "explanation" }, h("strong", {}, "Balance: "), pretty2(c.balance)));
       out.push(...melodyView(c));
       if (c.root !== null && (sure < CHORD_DOUBT * 100 || shaky || c.alternatives.length)) out.push(h("div", { class: sure < CHORD_DOUBT * 100 || shaky ? "doubt" : "other" },
         h("p", {}, shaky ? "A note here is doubtful, so this name may change." : sure < CHORD_DOUBT * 100 ? `This name is a best guess, ${sure}% sure.` : c.fromCorrection ? "You named this chord. The app would have said:" : "This name fits best here. It could also be heard as:"),
         c.alternatives.length > 0 && h("ul", {}, ...c.alternatives.map((a) => h("li", {}, h("strong", {}, pretty(a.name)), ` ${Math.round(a.confidence * 100)}%. ${a.reason}`)))));
     }
+    if (simple) return out;
     if (chord && services.chordNames) out.push(...nameEditor(chord, services.chordNames));
+    if (chord && hasLevels([chord])) {
+      const c = chord, why = c.balanceFrom ? adjuster.whose(c) : showLevels && c.balance ? pretty2(c.balance) : "";
+      if (why) out.push(h("p", { class: "explanation", id: "balance-why" }, h("strong", {}, "Balance: "), why));
+      out.push(h("div", { class: "row" }, h("button", { class: "small", id: "adjust-balance", "aria-expanded": String(adjuster.open), onclick: () => { adjuster.open = !adjuster.open; drawPanel(); toAdjuster(); } }, "Adjust the balance")));
+      if (adjuster.open) out.push(...adjuster.view(c));
+    }
     const runs = analysis.progressions ?? [];
     if (runs.length) out.push(h("h2", {}, "Chord runs in this song"), h("ul", { class: "runs" }, ...runs.map((p) => {
       const first = analysis.chords.find((c) => c.id === p.chordIds[0]);
@@ -1358,41 +1755,123 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     return out;
   }
 
+  function forgetWords(): void { [wordKey, said] = [null, null]; settledWords.clear(); skipped.clear(); drafts.clear(); }
+
+  /** Records words, and keeps in mind what that did. Says whether anything changed. */
+  async function commitWords(edits: Project["edits"], text: string): Promise<boolean> {
+    const before = new Set(project!.edits.map((e) => e.id)), added = edits.filter((e) => !before.has(e.id)).map((e) => e.id);
+    if (added.length) await change(edits);
+    said = { text: added.length ? text : "Nothing was changed, because the words are the same as before.", undo: added };
+    return added.length > 0;
+  }
+  const takeBackWords = (ids: string[], text: string): void => void attempt(async () => {
+    const gone = new Set(ids), at = wording;
+    await change(project!.edits.map((e) => (gone.has(e.id) ? { ...e, status: "undone" as const } : e)));
+    [wording, said] = [at, { text, undo: [] }];
+    drawPanel();
+  });
+
+  /** What just happened, and the way back. */
+  const saidView = (): Node[] => (said ? [h("div", { class: "said", role: "status" }, h("p", {}, said.text), said.undo.length > 0 && h("button", { class: "small", type: "button", onclick: () => takeBackWords(said!.undo, "Undone. The words are as they were before.") }, "Undo this"))] : []);
+
+  /** Words that were typed and left behind. `here` holds the notes whose words are open now. */
+  function draftsView(here: Set<string>): Node[] {
+    const { score } = music!, left = [...drafts].flatMap(([key, value]) => {
+      const [id, verse] = key.split("/"), note = score.notes.find((n) => n.id === id);
+      return note && !here.has(id) ? [{ key, note, value, verse: Number(verse) }] : [];
+    });
+    if (!left.length) return [];
+    const places = [...new Set(left.map((d) => `measure ${score.measures[d.note.measure].number}, ${nameOf(d.note.voice).toLowerCase()}`))].join("; ");
+    const drop = (): void => { for (const d of left) drafts.delete(d.key); };
+    return [h("div", { class: "doubt", id: "drafts" }, h("p", {}, `You typed words that are not committed yet: ${places}.`), h("div", { class: "row" },
+      h("button", { class: "small", type: "button", onclick: () => void attempt(async () => {
+        const at = wording;
+        await commitWords(left.reduce((all, d) => decide(score, all, d.note.id, { field: "lyric", value: d.value, verse: d.verse }), project!.edits), `Committed the words you typed in ${places}.`);
+        drop();
+        wording = at;
+        drawPanel();
+      }) }, "Commit them"),
+      h("button", { class: "small", type: "button", onclick: () => { drop(); said = { text: `Threw away the words you typed in ${places}. Nothing was changed.`, undo: [] }; drawPanel(); } }, "Throw them away")))];
+  }
+
+  /** The buttons that choose whose words are open. */
+  const whoseWords = (measure: number, voice: string): HTMLElement => h("div", { class: "row whose", role: "group", "aria-label": "Whose words" }, ...[...music!.score.voices, { id: EVERYBODY, name: "All together" }].map((v) => h("button", { class: "small", "aria-pressed": String(v.id === voice), onclick: () => { wording = { measure, voice: v.id }; drawPanel(); } }, v.name)));
+
+  const versesIn = (measure: number, line: Note[]): number => Math.min(9, Math.max(1, ...line.map((n) => n.lyrics.length), playOrder(music!.score.measures.map((m) => m.signs)).filter((m) => m === measure).length));
+
+  /** One line of words for all singers of a measure. */
+  function wordsForAll(measure: number): Node[] {
+    const { score } = music!, m = score.measures[measure], here = score.notes.filter((n) => n.measure === measure && n.pitch), verses = versesIn(measure, here), rows = togetherIn(score, measure, verses);
+    const go = (by: number): void => { said = null; wording = { measure: measure + by, voice: EVERYBODY }; drawPanel(); };
+    const beatOf = (start: number): string => `Beat ${Number(((start - m.start) / score.ticksPerQuarter + 1).toFixed(2))}`;
+    const fields = rows.map((row) => row.words.map((word, i) => {
+      const key = `${row.notes[0].id}/${i + 1}`, input = h("input", { type: "text", value: drafts.get(key) ?? word, autocomplete: "off", spellcheck: "false", oninput: () => { if (input.value.trim() === word) drafts.delete(key); else drafts.set(key, input.value.trim()); }, "aria-label": `Word on ${beatOf(row.start).toLowerCase()}${verses > 1 ? `, verse ${i + 1}` : ""}` });
+      return input;
+    }));
+    const commit = (): void => void attempt(async () => {
+      const at = wording, edits = singTogether(score, project!.edits, rows.map((row, k) => ({ ...row, words: fields[k].map((f) => f.value.trim()) })));
+      if (!(await commitWords(edits, `Committed: all singers sing one line of words in measure ${m.number} now.`))) said!.text = `Nothing was changed in measure ${m.number}, because all singers sing these words already.`;
+      for (const row of rows) row.words.forEach((_, i) => drafts.delete(`${row.notes[0].id}/${i + 1}`));
+      wording = at;
+      drawPanel();
+    });
+    const lines = rows.map((row, k) => h("tr", {}, h("th", { scope: "row" }, beatOf(row.start)), ...fields[k].map((field, i) => {
+      const others = row.notes.map((n) => [nameOf(n.voice), n.lyrics[i]?.text ?? ""]).filter(([, word]) => word && word !== row.words[i]);
+      return h("td", {}, field, ...others.map(([name, word]) => h("small", { class: "theirs" }, `${name} now: ${word}`)));
+    })));
+    const place = printed(measure, here.map((n) => n.id));
+    return [h("p", { class: "place" }, `Words in measure ${m.number}`, h("button", { class: "small", onclick: () => { [wording, said] = [null, null]; drawPanel(); } }, "Close")), ...saidView(), ...draftsView(new Set(rows.map((row) => row.notes[0].id))), whoseWords(measure, EVERYBODY),
+      h("p", { class: "hint" }, "One line of words for everybody. Words that a singer has of their own in this measure are taken out."), ...(place ? [place] : []),
+      rows.length ? h("form", { onsubmit: ((e: Event) => { e.preventDefault(); commit(); }) as EventListener },
+        h("table", { class: "members words" }, verses > 1 && h("thead", {}, h("tr", {}, h("td", {}), ...Array.from({ length: verses }, (_, i) => h("th", { scope: "col" }, `Verse ${i + 1}`)))), h("tbody", {}, ...lines)),
+        h("p", { class: "hint" }, "One syllable for each beat where somebody begins a note. Leave it empty where the syllable before it is held."),
+        h("div", { class: "row" }, h("button", { class: "strong" }, `Commit these words for all in measure ${m.number}`))) : h("p", { class: "hint" }, "Nobody has notes here."),
+      h("div", { class: "row" }, h("button", { class: "small", disabled: measure === 0, onclick: () => go(-1) }, "Measure before"), h("button", { class: "small", disabled: measure === score.measures.length - 1, onclick: () => go(1) }, "Next measure"))];
+  }
+
   /** All the words of one singer in a measure, to be corrected in one go. */
-  function wordsView({ measure, voice }: { measure: number; voice: string }): Node[] {
+  function wordsView({ measure, voice, own }: NonNullable<typeof wording>): Node[] {
+    if (voice === EVERYBODY) return wordsForAll(measure);
     const { score } = music!, line = score.notes.filter((n) => n.measure === measure && n.voice === voice && n.pitch);
-    const verses = Math.min(9, Math.max(1, ...line.map((n) => n.lyrics.length), playOrder(score.measures.map((m) => m.signs)).filter((m) => m === measure).length));
+    const verses = versesIn(measure, line);
     const go = (by: number): void => { if (score.measures[measure + by]) { wording = { measure: measure + by, voice }; drawPanel(); } };
+    const number = score.measures[measure].number, after = score.measures[measure + 1]?.number, who = nameOf(voice).toLowerCase();
     const fields: { id: string; verse: number; was: string; input: HTMLInputElement }[] = [];
     const others = score.voices.filter((v) => v.id !== voice).map((v) => ({ name: v.name, notes: score.notes.filter((n) => n.measure === measure && n.voice === v.id && n.pitch) })).filter((o) => o.notes.some((n) => n.lyrics.some((l) => l?.text)));
     const theirs = (o: typeof others[number], start: number, verse: number): string => o.notes.find((n) => n.start === start)?.lyrics[verse]?.text ?? "";
     const copy = (o: typeof others[number]): void => {
-      for (const f of fields) { const start = line.find((n) => n.id === f.id)!.start; f.input.value = theirs(o, start, f.verse - 1); }
+      for (const f of fields) { const start = line.find((n) => n.id === f.id)!.start; f.input.value = theirs(o, start, f.verse - 1); f.input.dispatchEvent(new Event("input")); }
       live.textContent = `The words of the ${o.name.toLowerCase()} are filled in. Commit them to keep them.`;
       fields[0]?.input.focus();
     };
     const rows = line.map((n) => h("tr", {}, h("th", { scope: "row" }, pretty(pitchName(n.pitch!)), h("small", {}, ` ${lengthName(lengthOf(score, n))}`)), ...Array.from({ length: verses }, (_, i) => {
-      const was = n.lyrics[i]?.text ?? "", input = h("input", { id: `words-${n.id}-${i + 1}`, type: "text", value: was, autocomplete: "off", spellcheck: "false", "aria-label": `Word on ${spokenPitch(pitchName(n.pitch!))}${verses > 1 ? `, verse ${i + 1}` : ""}` });
+      const was = n.lyrics[i]?.text ?? "", input = h("input", { id: `words-${n.id}-${i + 1}`, type: "text", value: drafts.get(`${n.id}/${i + 1}`) ?? was, autocomplete: "off", spellcheck: "false", oninput: () => { const key = `${n.id}/${i + 1}`; if (input.value.trim() === was) drafts.delete(key); else drafts.set(key, input.value.trim()); }, "aria-label": `Word on ${spokenPitch(pitchName(n.pitch!))}${verses > 1 ? `, verse ${i + 1}` : ""}` });
       fields.push({ id: n.id, verse: i + 1, was, input });
       const heard = was || n.tieStop ? [] : others.map((o) => [o.name, theirs(o, n.start, i)]).filter(([, word]) => word);
       return h("td", {}, input, ...heard.map(([name, word]) => h("small", { class: "theirs" }, `${name}: ${word}`)));
     })));
     const save = (then: () => void): void => void attempt(async () => {
-      const edits = fields.filter((f) => f.input.value.trim() !== f.was).reduce((all, f) => decide(score, all, f.id, { field: "lyric", value: f.input.value.trim(), verse: f.verse }), project!.edits);
-      if (edits !== project!.edits) { const at = wording; await change(edits); wording = at; }
+      const changed = fields.filter((f) => f.input.value.trim() !== f.was), at = { measure, voice };
+      const edits = changed.reduce((all, f) => decide(score, all, f.id, { field: "lyric", value: f.input.value.trim(), verse: f.verse }), project!.edits);
+      if (!(await commitWords(edits, `Committed: ${changed.length} ${changed.length === 1 ? "word or syllable" : "words or syllables"} changed for the ${who} in measure ${number}.`))) said!.text = `Nothing was changed for the ${who} in measure ${number}, because the words are the same as before.`;
+      else if (sharedWords(music!.score, measure, voice)) said!.text = `Committed: the ${who} has no words of their own in measure ${number} now. Where the words are the same for several singers, they are shown once.`;
+      for (const f of fields) drafts.delete(`${f.id}/${f.verse}`);
+      wording = at;
       then();
     });
-    const place = printed(measure, line.map((n) => n.id));
-    return [h("p", { class: "place" }, `Words in measure ${score.measures[measure].number}`, h("button", { class: "small", onclick: () => { wording = null; drawPanel(); } }, "Close")),
-      h("div", { class: "row whose", role: "group", "aria-label": "Whose words" }, ...score.voices.map((v) => h("button", { class: "small", "aria-pressed": String(v.id === voice), onclick: () => { wording = { measure, voice: v.id }; drawPanel(); } }, v.name))),
-      h("p", { class: "hint" }, "Each singer can have words of their own."),
+    const place = printed(measure, line.map((n) => n.id)), shared = sharedWords(score, measure, voice);
+    return [h("p", { class: "place" }, `Words in measure ${score.measures[measure].number}`, h("button", { class: "small", onclick: () => { [wording, said] = [null, null]; drawPanel(); } }, "Close")), ...saidView(), ...draftsView(new Set(line.map((n) => n.id))),
+      whoseWords(measure, voice),
+      h("p", { class: "hint" }, "Words that are printed once count for every singer who has none of their own. You don't have to copy them."),
       ...(place ? [place] : []),
+      shared && !own ? h("div", { class: "shared" }, h("p", {}, `The ${nameOf(voice).toLowerCase()} sings the words of the ${nameOf(shared.voice).toLowerCase()} here: “${shared.words}”. There is nothing to do.`),
+        h("button", { class: "small", type: "button", onclick: () => { wording = { ...wording!, own: true }; drawPanel(); } }, `Give the ${nameOf(voice).toLowerCase()} words of their own`)) :
       line.length ? h("form", { onsubmit: ((e: Event) => { e.preventDefault(); save(() => drawPanel()); }) as EventListener },
         h("table", { class: "members words" }, verses > 1 && h("thead", {}, h("tr", {}, h("td", {}), ...Array.from({ length: verses }, (_, i) => h("th", { scope: "col" }, `Verse ${i + 1}`)))), h("tbody", {}, ...rows)),
         h("p", { class: "hint" }, "One syllable for each note. An empty note goes on with the syllable before it, or takes the word that is printed for the others. Type _ to hold the syllable before it in any case."),
         others.length > 0 && h("div", { class: "row" }, h("span", {}, "Same words as"), ...others.map((o) => h("button", { class: "small", type: "button", onclick: () => copy(o) }, o.name))),
-        h("div", { class: "row" }, h("button", { class: "strong" }, "Commit these words"), h("button", { class: "plain", type: "button", onclick: () => save(() => go(1)) }, "Commit and go on"))) : h("p", { class: "hint" }, "This singer has no notes here."),
-      h("div", { class: "row" }, h("button", { class: "small", disabled: measure === 0, onclick: () => go(-1) }, "Measure before"), h("button", { class: "small", disabled: measure === score.measures.length - 1, onclick: () => go(1) }, "Next measure"))];
+        h("div", { class: "row" }, h("button", { class: "strong" }, `Commit measure ${number} and stay here`), after !== undefined && h("button", { class: "plain", type: "button", onclick: () => save(() => go(1)) }, `Commit measure ${number} and open ${after}`))) : h("p", { class: "hint" }, "This singer has no notes here."),
+      h("div", { class: "row" }, h("button", { class: "small", disabled: measure === 0, onclick: () => { said = null; go(-1); } }, "Measure before"), h("button", { class: "small", disabled: measure === score.measures.length - 1, onclick: () => { said = null; go(1); } }, "Next measure"))];
   }
 
   /** Brings the signs into view, just under the circle that stays at the top. Moves only the panel and not the page. */
@@ -1426,12 +1905,15 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
       h("button", { class: "strong", onclick: () => record(decideSigns(score, project!.edits, measure, chosen())) }, "Commit this order"),
       h("h3", {}, "Tempo and loudness"),
       marks.length ? h("ul", { class: "marks" }, ...marks.map((x) => h("li", {}, h("strong", {}, x.text), ` on beat ${Number((x.at + 1).toFixed(2))} `, h("button", { class: "small", "aria-label": `Remove ${x.text}`, onclick: () => record(decideMark(score, project!.edits, measure, x.at, x.text, "")) }, "Remove")))) : h("p", { class: "hint" }, "No marks in this measure."),
-      h("datalist", { id: "mark-list" }, ...["rit.", "molto rit.", "accel.", "a tempo", "freely", "slower", "faster", "Slowly", "Moderately", "Brightly", "Swing", "straight", "pp", "p", "mp", "mf", "f", "ff", "sfz", "cresc.", "dim.", "crescendo hairpin", "diminuendo hairpin", "hairpin ends"].map((x) => h("option", { value: x }))),
+      h("button", { class: "small", id: "tempo-from-here", onclick: () => void attempt(() => correctDetails({ measure, at: chord && measureOf(chord.measureId) === measure ? quarters(chord.offset) : 0 })) }, "Change the tempo from here on"),
+      h("datalist", { id: "mark-list" }, ...["rit.", "molto rit.", "accel.", "a tempo", "freely", "slower", "faster", "Slowly", "Moderately", "Brightly", "Swing", "Swing 60%", "straight", "pp", "p", "mp", "mf", "f", "ff", "sfz", "cresc.", "dim.", "crescendo hairpin", "diminuendo hairpin", "hairpin ends"].map((x) => h("option", { value: x }))),
       h("form", { class: "row", onsubmit: ((e: Event) => {
         e.preventDefault();
         const words = kind.value.trim();
         if (!isKnown(words)) { tell(words ? `The app does not know what "${words}" does. Try one from the list, or a speed such as = 92.` : "Type a mark, such as rit. or mf.", true); return; }
-        record(decideMark(score, project!.edits, measure, Number(beat.value), "", words));
+        // A speed in the middle of a song that names none before it must not change the beginning.
+        const kept = namedSpeed(words, m.cut) === undefined ? project!.edits : keepStart(score, project!.edits, measure, bpm);
+        record(decideMark(score, kept, measure, Number(beat.value), "", words));
       }) as EventListener }, h("label", { class: "field", for: "mark-text" }, "Add", kind), h("label", { class: "visually-hidden", for: "mark-beat" }, "On beat"), beat, h("button", { class: "plain" }, "Add this mark")))];
   }
 
@@ -1623,6 +2105,8 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   /** A to-do list. It stays the same whatever is chosen in the music. */
   function checkView(): Node[] {
     if (adding) return addView(adding);
+    const doubted = music!.misread.find((d) => d.key === wordKey);
+    if (doubted) return wordQuestion(doubted);
     const several = openTasks().find((t) => t.key === itemKey && t.items.length > 1);
     if (several) return severalView(several);
     const item = currentItem();
@@ -1643,9 +2127,11 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
       return el;
     };
 
-    const out: Node[] = [...inOriginal(), h("h2", { class: "tally" }, open.length ? `${open.length} ${open.length === 1 ? "question" : "questions"} for you` : "Nothing needs your answer")];
-    if (open.length) out.push(h("p", { class: "hint" }, "These notes have an orange ring in the music. Open a question to compare the notes with the printed page. You can leave any for later."));
+    const { misread } = music!;
+    const out: Node[] = [...inOriginal(), h("h2", { class: "tally" }, open.length + misread.length ? `${open.length + misread.length} ${open.length + misread.length === 1 ? "question" : "questions"} for you` : "Nothing needs your answer")];
+    if (open.length) out.push(h("p", { class: "hint" }, "The doubtful notes have an orange ring in the music. Open a question to compare the notes with the printed page. You can leave any for later."));
     else out.push(h("p", { class: "hint" }, project!.reading ? "Every doubtful note is settled. That does not prove that every note is right." : "There is no list of doubtful notes for this file."));
+    out.push(...saidView(), ...wordsSoFar(misread), ...draftsView(new Set()));
     const answers = report()?.answers ?? [];
     if (answers.length) out.push(h("section", { class: "asked" }, h("h3", {}, "Claude about your hint"), h("ul", { class: "items" }, ...answers.map((a) => {
       const m = a.measureId ? measureOf(a.measureId) : -1;
@@ -1664,6 +2150,8 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     };
     if (justNow.length) out.push(fold("recent", `Changed by the last check (${justNow.length})`, ...changed(justNow)));
     if (asked.length) out.push(h("section", { class: "asked" }, h("h3", {}, `Suggested by Claude (${asked.length})`), h("p", { class: "hint" }, "Claude was not sure, so nothing changes until you answer."), h("ul", { class: "items" }, ...asked.map(row))));
+    if (misread.length) out.push(misreadView(misread));
+    const answered = wordAnswers(music!.score, project!.edits);
     if (waiting.length) out.push(h("section", { class: "unsure" }, h("h3", {}, `Doubtful since the page was read (${waiting.length})`), h("ul", { class: "items" }, ...waiting.map(row))));
 
     const notices = music!.items.filter((i) => i.kind === "notice" && !i.settled), done = music!.items.filter((i) => i.settled), remarks = report()?.remarks ?? [];
@@ -1681,9 +2169,92 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
       const m = r.measureId ? measureOf(r.measureId) : -1;
       return h("li", { class: "remark" }, h("strong", {}, m < 0 ? "From Claude" : `Measure ${music!.score.measures[m].number}, from Claude`), h("p", {}, r.message));
     }))));
+    if (answered.length) out.push(fold("words", `Words you changed or kept (${answered.length})`, ...answeredView(answered)));
     if (done.length) out.push(fold("done", `Settled (${done.length})`, h("ul", { class: "items" }, ...done.map(line))));
     out.push(h("p", { class: "hint heard" }, "Heard a wrong note that is not listed? Click it in the music, then press Fix beside the singer."), ...aiView());
     return out;
+  }
+
+  /** Such as "Measure 5, tenor, lead, and 2 more measures". */
+  function wherePlaces(places: { measure: number; voice: string }[]): string {
+    const [first] = places, more = new Set(places.map((p) => p.measure)).size - 1;
+    const singers = [...new Set(places.filter((p) => p.measure === first.measure).map((p) => nameOf(p.voice).toLowerCase()))].join(", ");
+    return `Measure ${music!.score.measures[first.measure].number}, ${singers}${more ? `, and ${more} more ${more === 1 ? "measure" : "measures"}` : ""}`;
+  }
+  const spotsOf = (d: WordDoubt): { measure: number; voice: string }[] => d.places.map((p) => p.notes[0]);
+
+  /** Records the answer to a question about a word. With `on`, the next question opens, and after the last one the list, which says what came of all. */
+  function settleDoubt(d: WordDoubt, how: "keep" | "skip" | { edits: Project["edits"]; to: string }, on: boolean): void {
+    void attempt(async () => {
+      const order = music!.misread.map((x) => x.key), at = order.indexOf(d.key), { score } = music!, place = wherePlaces(spotsOf(d)).toLowerCase();
+      if (how === "skip") { skipped.add(d.key); said = { text: `Skipped “${d.word}”. Nothing was changed, and it stays in the list.`, undo: [] }; }
+      else if (how === "keep") { await commitWords(settleWord(score, project!.edits, d, null), `Kept “${d.word}” as it is, in ${place}.`); }
+      else {
+        await commitWords(how.edits, how.to ? `Changed “${d.word}” to “${how.to}” in ${place}.` : `Removed “${d.word}” in ${place}.`);
+      }
+      if (how !== "skip") { skipped.delete(d.key); if (said!.undo.length) settledWords.set(d.key, { kept: how === "keep", edits: said!.undo }); }
+      if (on) {
+        const open = new Set(music!.misread.map((x) => x.key));
+        // Those after this one first, then those before it that were neither answered nor skipped.
+        wordKey = [...order.slice(at + 1), ...order.slice(0, at)].find((k) => open.has(k) && !skipped.has(k)) ?? null;
+        if (!wordKey) unfolded.add("words");
+      }
+      drawPanel();
+      panel.querySelector(".body")!.scrollTop = 0;
+    });
+  }
+  function openWord(key: string): void {
+    [wordKey, said, itemKey, fromChord] = [key, null, null, false];
+    skipped.delete(key);
+    if (chord) select(null);
+    drawPanel();
+    panel.querySelector(".body")!.scrollTop = 0;
+  }
+
+  /** One question about one word, beside the printed page. Each button says what it does and that the next question follows. */
+  function wordQuestion(d: WordDoubt): Node[] {
+    const { score, misread } = music!, [first] = d.places, at = misread.indexOf(d), { measure } = first.notes[0];
+    const last = !misread.some((x) => x !== d && !skipped.has(x.key)), then = last ? "then back to the list" : "then the next question";
+    const alike = d.places.filter((p) => p.texts.join("/") === first.texts.join("/")), everywhere = alike.length > 1 ? ` in ${alike.length} places` : "";
+    const commit = h("button", { class: "strong", disabled: true }, `Commit what I typed${everywhere}, ${then}`);
+    const typed = (): string[] => fields.map((f) => f.value.trim());
+    const fields = first.texts.map((text, i) => h("input", { type: "text", id: `doubt-${i}`, value: text, autocomplete: "off", spellcheck: "false", "aria-label": first.texts.length > 1 ? `Syllable ${i + 1}` : "The word", oninput: () => { commit.disabled = typed().every((t, k) => t === first.texts[k]); } }));
+    return [h("div", { class: "steps-bar" }, h("button", { class: "small", onclick: () => { [wordKey, said] = [null, null]; drawPanel(); } }, "Back to the list"), h("span", {}, `Word ${at + 1} of ${misread.length}`)),
+      ...saidView(), ...inOriginal(), h("h2", {}, d.signs ? `Are these words? “${d.word}”` : `Is “${d.word}” right?`), h("p", { class: "place" }, wherePlaces(spotsOf(d))),
+      printed(measure, first.notes.map((n) => n.id)) ?? h("p", { class: "hint" }, "Open the original PDF together with this song to see the printed measure here."),
+      h("div", { class: "answers" }, ...d.suggestions.map((to) => h("button", { class: "plain", onclick: () => settleDoubt(d, { edits: settleWord(score, project!.edits, d, to), to }, true) }, `Change it to “${to}”, ${then}`)),
+        d.signs && h("button", { class: "plain", onclick: () => settleDoubt(d, { edits: settleWord(score, project!.edits, d, ""), to: "" }, true) }, `Remove them, ${then}`),
+        h("button", { class: "plain", onclick: () => settleDoubt(d, "keep", true) }, `It is right as it is, ${then}`),
+        h("button", { class: "plain", onclick: () => settleDoubt(d, "skip", true) }, `Skip it for now, ${then}`)),
+      ...(d.signs ? [] : [h("h3", {}, "Or type what is printed"), h("form", { class: "typed", onsubmit: ((e: Event) => { e.preventDefault(); if (!commit.disabled) settleDoubt(d, { edits: settleSyllables(score, project!.edits, d, typed()), to: typed().join("") }, true); }) as EventListener }, h("div", { class: "row" }, ...fields), commit)])];
+  }
+
+  /** The words that no word list has. A person can settle most of them right in the list. */
+  function misreadView(all: WordDoubt[]): Node {
+    const { score } = music!;
+    const row = (d: WordDoubt): Node => h("li", { class: "item-word", "data-word": d.key }, h("strong", {}, wherePlaces(spotsOf(d))), skipped.has(d.key) && h("em", { class: "skipped" }, "Skipped"),
+      h("p", {}, d.signs ? `“${d.word}”: these look like notes that were read as words.` : `“${d.word}”`),
+      h("div", { class: "row" }, ...d.suggestions.map((to) => h("button", { class: "small", onclick: () => settleDoubt(d, { edits: settleWord(score, project!.edits, d, to), to }, false) }, `Change to “${to}”`)),
+        d.signs && h("button", { class: "small", onclick: () => settleDoubt(d, { edits: settleWord(score, project!.edits, d, ""), to: "" }, false) }, "Remove them"),
+        h("button", { class: "small", onclick: () => openWord(d.key) }, "Compare with the page"), h("button", { class: "small", onclick: () => settleDoubt(d, "keep", false) }, "It is right")));
+    return h("section", { class: "unsure", id: "misread" }, h("h3", {}, `Words that look misread (${all.length})`),
+      h("p", { class: "hint" }, "These are not in the word list, and they are orange in the music. Names and unusual sounds can be right. An answer counts wherever the same word stands."), h("ul", { class: "items" }, ...all.map(row)));
+  }
+
+  /** How the questions about words stand, once some are answered or skipped. */
+  function wordsSoFar(left: WordDoubt[]): Node[] {
+    const waiting = left.filter((d) => skipped.has(d.key)), applied = new Set(project!.edits.filter((e) => (e.status ?? "applied") === "applied").map((e) => e.id));
+    const count = (kept: boolean): number => [...settledWords.values()].filter((x) => x.kept === kept && x.edits.some((id) => applied.has(id))).length, changed = count(false), kept = count(true);
+    if (!changed && !kept && !waiting.length) return [];
+    const rest = left.length ? `${left.length} still ${left.length === 1 ? "waits" : "wait"} for an answer${waiting.length ? `, ${waiting.length === left.length ? "because you skipped" : `${waiting.length} of them skipped by you`}${waiting.length === left.length ? (left.length === 1 ? " it" : " them") : ""}` : ""}.` : "None is left.";
+    return [h("div", { class: "sofar", id: "words-so-far" }, h("p", {}, `Questions about words: ${changed} changed, ${kept} kept as printed, ${waiting.length} skipped. ${rest}`),
+      waiting.length > 0 && h("button", { class: "small", onclick: () => { const [first] = waiting; skipped.clear(); openWord(first.key); } }, waiting.length === 1 ? "Answer the skipped one" : "Go through the skipped ones"))];
+  }
+
+  function answeredView(all: ReturnType<typeof wordAnswers>): Node[] {
+    return [h("p", { class: "hint" }, "Everything you decided about words in this song, also in the Chord tab."), h("ul", { class: "items" }, ...all.map((a) => h("li", { class: "ai" },
+      h("div", {}, h("strong", {}, wherePlaces(a.places)), h("p", {}, a.kept ? (a.now ? `Kept “${a.now}”` : "Kept without a word") : !a.was ? `Added “${a.now}”` : !a.now ? `Removed “${a.was}”` : `Changed “${a.was}” to “${a.now}”`)),
+      h("div", { class: "acts" }, h("button", { class: "small", onclick: () => showPlace(a.places.flatMap((p) => p.noteIds), a.places[0].measure, true) }, "Show"), h("button", { class: "small", onclick: () => takeBackWords(a.edits, a.kept ? `“${a.now}” is open again.` : `Undone in ${wherePlaces(a.places).toLowerCase()}. The words are as they were read.`) }, "Undo")))))];
   }
 
   /** Says on the Check tab that the page and the notes beside it are in different keys. */
@@ -1745,7 +2316,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   async function checkWithAi(only?: string): Promise<void> {
     const service = services.checkPages!, p = source!, shown = pages!;
     stopSound();
-    const song = { xml: p.xml, reading: p.reading!, edits: p.edits, ...(tracks ? { sung: tracks.words } : {}), page: (n: number, width: number) => shown.page(n, width) };
+    const song = { xml: correctSignatures(p.xml, p.edits).xml, reading: p.reading!, edits: p.edits, ...(tracks ? { sung: tracks.words } : {}), page: (n: number, width: number) => shown.page(n, width) };
     const choice = await askToCheck(root, service, song, music!.score.measures.filter((m) => !m.pickup), only, shift ? `The original page is in ${keyIn(0)}. If your hint names a note, name it as it is printed there.` : "");
     if (!choice) return;
     let found;
@@ -2017,6 +2588,12 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     if (melody?.music !== music) { const { score, performance, passages } = music!; melody = { music: music!, song: melodyOf(score, performance, passages.length ? (tick) => passageAt(passages, tick)?.voice : score.voices[0]?.id ?? "") }; }
     return melody!.song;
   }
+  let sounding: { music: Music; all: Sounding[] } | null = null;
+  function chordsNow(): Sounding[] | null {
+    if (!services.dissonance) return null;
+    if (sounding?.music !== music) sounding = { music: music!, all: soundings(music!.score, music!.performance, music!.marks.doubtful, services.dissonance) };
+    return sounding!.all;
+  }
   const suggested = (song: Melody): Plan => blank(song, services.songForm?.(sungMeasures(song)) ?? []);
   function planNow(): Plan {
     const song = melodyNow(), bytes = source!.extras[PLAN];
@@ -2024,7 +2601,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     return planned.plan;
   }
   const songMap = new SongMap({
-    song: melodyNow, plan: planNow,
+    song: melodyNow, plan: planNow, chords: chordsNow,
     keep(plan) {
       // A map without anything of the singers' own is not worth a place in the file.
       const song = melodyNow(), next = moved(plan, song), bytes = JSON.stringify(next) === JSON.stringify(suggested(song)) ? undefined : writePlan(next), { [PLAN]: _, ...others } = source!.extras;
@@ -2043,6 +2620,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
       follow(performance.timeIn(i, score.measures[performance.spans[i].measure].start + (at - bars[i].at) * score.ticksPerQuarter));
       void togglePlay();
     },
+    print: () => void attempt(saveMap),
   });
   work.prepend(songMap.el);
   /** Shows the song map in place of the music and the tabs, or puts them back. */
@@ -2151,10 +2729,15 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
 
   const same = (a: Uint8Array | undefined, b: Uint8Array): boolean => a !== undefined && a.length === b.length && a.every((x, i) => x === b[i]);
   const welcomeChoice = h("div", { class: "sing-choice" });
+  /** All that the singing follows, apart from its speed, as a hash. */
+  function sungAs(): Promise<string> {
+    const { chords, keys } = music!.analysis, { tempo: _, speed: __, followMarks: ___, contractVersion: ____, ...settings } = vocalSettings();
+    return sha256(JSON.stringify([music!.xml, followMarks, settings, keys.map((k) => [k.measureId, k.offset, k.tonic, k.mode]), chords.map((c) => [c.measureId, c.offset, c.name, c.members.map((m) => [m.noteId, m.degree, m.level])])]));
+  }
   const singer: Singer | null = services.singSongs ? new Singer(services.singSongs, {
     root, attempt, nameOf,
     singers: () => project!.voices.map((v) => v.id),
-    song: async () => (project && music ? { title: titleInKey(), id: await sha256(source!.xml), bpm: vocalSettings().tempo?.[0].bpm ?? vocalSettings().speed ?? bpm, doubtful: openTasks().length, scoreSha256: await sha256(music.xml) } : null),
+    song: async () => (project && music ? { title: titleInKey(), key: keyIn(), id: await sha256(source!.xml), bpm: vocalSettings().tempo?.[0].bpm ?? vocalSettings().speed ?? bpm, doubtful: openTasks().length + music.misread.length, scoreSha256: await sha256(music.xml), state: await sungAs() } : null),
     async pack(speed) {
       singAt(speed);
       const extras = Object.fromEntries(Object.entries(project!.extras).filter(([name]) => name === SETTINGS));
@@ -2172,11 +2755,11 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     },
     announce: (words, button, act) => tell(words, false, h("button", { onclick: act }, button)),
     show() { mapSong(false); tab = "sing"; drawPanel(); },
-    tracksMade() { void learning?.look(); },
+    tracksMade() { learning?.renewed(); },
     showTracks() { mapSong(false); tab = "tracks"; drawPanel(); },
     moreSettings: () => learning?.settings() ?? null,
     changed() {
-      settingsEntry.hidden = !singer!.available;
+      settingsEntry.hidden = !singer!.available && !services.chordKinds;
       if (singer!.fault) welcomeChoice.replaceChildren(h("p", { class: "fault", role: "status" }, singer!.fault));
       news();
     },
@@ -2216,8 +2799,17 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
       };
     },
     quiet: stopSound,
-    making: () => ({ possible: singer?.teaches ?? false, count: singer?.making ?? null }),
+    making: () => ({ possible: singer?.teaches ?? false, missing: singer?.lacks ?? false, count: singer?.making ?? null }),
     make() { singer?.openTracks(); },
+    balance() {
+      if (!music || !hasLevels(music.analysis.chords)) return;
+      adjuster.open = true;
+      tab = "chord";
+      if (!chord) { select(music.analysis.chords[chordAt(placeAt(music.performance, position).tick)]); }
+      drawPanel();
+      toAdjuster();
+      panel.querySelector<HTMLElement>("#adjust input")?.focus();
+    },
   }) : null;
 
   // ---- Changes that a person asks an assistant for
@@ -2300,22 +2892,28 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     return start("reading", found.name, async () => {
       if (!(await openNow([new File([found.bytes], found.name)], pick))) throw new AssistantProblem("The person canceled the reading.");
       place = found.name.toLowerCase().endsWith(EXTENSION) ? { folder: found.folder, name: found.name, sha256: found.sha256 } : { folder: found.folder };
+      songFile = null;
       return `Opened.${unsaved ? " It was read from the page now and is not saved yet." : ""}\n${aboutSong(await openSong())}`;
     });
   }
 
   async function saveFor(args: Arguments): Promise<AssistantAnswer> {
-    const song = await openSong(), folder = wanted(args, "folder") ?? place?.folder, saving = source!, at = place;
+    const song = await openSong(), folder = wanted(args, "folder") ?? place?.folder, saving = source!, at = place, own = songFile;
     free();
+    if (!folder && own && await own.mayWrite() && await own.there()) {
+      await own.write(await packed());
+      if (source === saving) unsaved = false;
+      return { text: `Saved in ${own.name}, the file that the person chose.\nStill open in this song: ${listDoubts(song)}` };
+    }
     if (!folder) throw new AssistantProblem("Nothing was saved. The person opened this song in the app, which doesn't know its folder. Ask in which folder the song file should go, or ask the person to press Save.");
     const same = at?.name && at.sha256 && folder === at.folder ? at : null, data = await saveProject(saving, music!.xml, music!.analysis);
     const saved = await files().write(folder, same?.name ?? saving.name + EXTENSION, data, same?.sha256);
-    if (source === saving) { unsaved = false; place = { folder: saved.folder, name: saved.name, sha256: saved.sha256 }; }
+    if (source === saving) { unsaved = false; place = { folder: saved.folder, name: saved.name, sha256: saved.sha256 }; songFile = null; }
     return { text: `Saved as ${saved.path}${same && saved.name !== same.name ? ". The file it was opened from has changed since then, so it was left alone" : ""}.\nStill open in this song: ${listDoubts(song)}` };
   }
 
   /** What was sung or not sung yet. */
-  const sungAsItIs = async (): Promise<boolean> => tracks !== null && tracks.scoreSha256 === await sha256(music!.xml);
+  const sungAsItIs = async (): Promise<boolean> => tracks !== null && tracks.scoreSha256 === await sha256(music!.xml) && sungChange() === null && (vocalSettings().followMarks !== false) === followMarks;
   async function singFor(args: Arguments): Promise<AssistantAnswer> {
     const song = await openSong(), voices: Record<string, string> = {};
     free();
@@ -2349,14 +2947,18 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     const plan = await planRewrite(song, args, services.voicing?.ranges(song.analysis) ?? {}), old = project!, settings = old.extras[SETTINGS];
     // A note stays where it was as long as its measure is still there.
     const written = readNotes(old.extras[NOTES]).filter((n) => !n.measureId || plan.score.measures.some((m) => m.id === n.measureId)), ownNotes: Project["extras"] = written.length ? { [NOTES]: writeNotes(written) } : {};
-    if (old.extras[PLAN]) ownNotes[PLAN] = old.extras[PLAN];
+    for (const name of [PLAN, OWN_CHANGES, SONG_NOTES]) if (old.extras[name]) ownNotes[name] = old.extras[name];
+    // The balance of a chord stays only where its measure has the same notes as before.
+    const inMeasure = (score: Score, id: string): string => { const at = score.measures.findIndex((m) => m.id === id); return at < 0 ? "" : JSON.stringify(score.notes.filter((n) => n.measure === at).map((n) => [n.voice, n.start - score.measures[at].start, n.length / score.ticksPerQuarter, n.pitch])); };
+    const hand = readByHand(old.extras[BALANCE]).filter((x) => { const was = inMeasure(song.score, x.measureId); return was && was === inMeasure(plan.score, x.measureId); });
+    if (hand.length) ownNotes[BALANCE] = writeByHand(hand);
     const kept: Project["extras"] = settings && plan.score.measures.length === song.score.measures.length ? { [SETTINGS]: settings, ...ownNotes } : ownNotes;
     const next: Project = { name: song.version ? old.name : `${old.name} (${plan.version.name})`, xml: plan.xml, reading: plan.reading, voices: old.voices, edits: plan.edits, original: null, notes: [],
       extras: { ...kept, [VERSION]: new TextEncoder().encode(`${JSON.stringify(plan.version, null, 1)}\n`) } };
-    const before = { project: source!, place, unsaved, made: next };
+    const before = { project: source!, place, songFile, unsaved, made: next };
     await show(next, true);
     past.push(before);
-    if (!song.version) place = place && { folder: place.folder };
+    if (!song.version) [place, songFile] = [place && { folder: place.folder }, null]; // the first song's file is not this one's
     const now = await openSong(), first = now.score.measures.findIndex((m) => plan.touched.has(m.id));
     if (first >= 0) showPlace([], first, true);
     tell(`${name} ${song.version ? "changed this version" : `made a new version, “${plan.version.name}”`}: ${plan.reason}${song.version ? "" : " The song it was made from is unchanged."}`, false, h("button", { onclick: () => void attempt(async () => { await stepBack(); }) }, "Undo"));
@@ -2372,7 +2974,7 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     if (JSON.stringify(source.edits) !== JSON.stringify(last.made.edits)) throw new ReaderProblem("Corrections were made after the rewriting. Undo those first.");
     const rest = past.slice(0, -1);
     await show(last.project, last.unsaved);
-    [past, place] = [rest, last.place];
+    [past, place, songFile] = [rest, last.place, last.songFile];
     tell("The rewriting is undone.");
   }
 
@@ -2477,9 +3079,44 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     setTimeout(() => URL.revokeObjectURL(url), 60000);
     return true;
   }
-  async function saveWhole(): Promise<void> {
-    const saving = source;
-    if (await put(source!.name + EXTENSION, await saveProject(source!, music!.xml, music!.analysis), "application/zip") && source === saving) unsaved = false;
+  const packed = async (): Promise<Blob> => new Blob([await saveProject(source!, music!.xml, music!.analysis)], { type: "application/zip" });
+  /** Saves the whole song in the file it came from. Without one, or when `anew` is set, the person chooses a folder and a name. */
+  async function save(anew = false): Promise<void> {
+    if (!project || savingNow) return;
+    savingNow = true;
+    try { await attempt(() => saveSong(anew)); } finally { savingNow = false; }
+  }
+  async function saveSong(anew: boolean): Promise<void> {
+    const saving = source!, { extras } = saving, windows = services.songFileWindows, at = place;
+    /** Whether nothing was changed while the file was written. */
+    const asSaved = (): boolean => source === saving && saving.extras === extras;
+    if (!windows) {
+      if (await put(saving.name + EXTENSION, new Uint8Array(await (await packed()).arrayBuffer()), "application/zip") && asSaved()) unsaved = false;
+      return;
+    }
+    if (!anew && at?.name && at.sha256) { // the assistant opened it, and the app's program knows where it is
+      const saved = await files().write(at.folder, at.name, new Uint8Array(await (await packed()).arrayBuffer()), at.sha256);
+      if (asSaved()) unsaved = false;
+      if (source?.xml === saving.xml) place = { folder: saved.folder, name: saved.name, sha256: saved.sha256 };
+      tell(saved.name === at.name ? `Saved in ${saved.name}.` : `Another program changed ${at.name}, so this was saved beside it as ${saved.name}.`);
+      return;
+    }
+    let to = anew ? null : songFile;
+    if (to && !(await to.there())) to = null; // it was moved, renamed or deleted
+    if (to && !(await to.askToWrite())) { tell(`Nothing was saved, because the app may not change ${to.name}. Press Save again and allow it, or use Save as.`, true); return; }
+    // Browsers only show the window right after a click, so the song is packed while it is open.
+    const data = packed();
+    data.catch(() => {});
+    to ??= await windows.saveAs(saving.name + EXTENSION);
+    if (!to) return;
+    try { await to.write(await data); } catch (e) { console.error(e); tell(`${to.name} could not be saved there. Use Save as to choose another folder or name.`, true); return; }
+    if (asSaved()) unsaved = false;
+    if (to !== songFile && source?.xml === saving.xml) { // still the same song, also when it was changed meanwhile
+      [songFile, place] = [to, null];
+      source.name = project!.name = to.name.replace(/\.barbershop$/i, "");
+      paint();
+    }
+    tell(`Saved in ${to.name}.`);
   }
   async function saveOriginal(): Promise<void> {
     const { annotateOriginal } = await import("./pdf.ts");
@@ -2487,9 +3124,53 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
     const { analysis, marks: { labels, degrees } } = ownMusic!, levels = drawn().levels;
     await put(`${project!.name} with chords${shift ? " (original key)" : ""}.pdf`, await annotateOriginal(project!.original!, project!.reading as Reading, analysis.chords, labels, degrees, levels, drawn().melody, async (n) => { const c = await pages?.page(n, 1700); return c ? c.getContext("2d")!.getImageData(0, 0, c.width, c.height) : null; }), "application/pdf");
   }
+  async function saveMap(): Promise<void> {
+    const paper = await askPaper(root);
+    if (!paper) return;
+    const sheet = { title: title.textContent || project!.name, credits: subtitle.textContent ?? "", song: melodyNow(), plan: planNow(), chords: songMap.showsChords ? chordsNow()! : undefined };
+    await put(`${nameInKey()} song map.pdf`, await mapPdf(sheet, paper), "application/pdf");
+  }
+  /** What the person says about changes they made on purpose, kept with the song as they typed it. */
+  const OWN_CHANGES = "viewer/changes.txt";
+  /** Asks what the clean copy shows beside the notes, always beginning with the same choices, and what the person changed on purpose. Gives null when they cancel. */
+  function askClean(): Promise<{ names: boolean; numbers: boolean; balance: boolean; melody: boolean; own: string } | null> {
+    return new Promise((resolve) => {
+      const box = (id: string, checked: boolean): HTMLInputElement => h("input", { type: "checkbox", id: `clean-${id}`, checked });
+      const names = box("names", true), numbers = box("numbers", true), balance = box("balance", false), melody = box("melody", true);
+      const own = h("textarea", { id: "clean-own", rows: 3, maxlength: 4000, "aria-describedby": "clean-own-about" });
+      own.value = new TextDecoder().decode(source!.extras[OWN_CHANGES]);
+      const choice = (input: HTMLInputElement, name: string, about: string): HTMLElement => h("label", { class: "tick" }, input, h("span", {}, h("strong", {}, name), h("small", {}, about)));
+      const dialog = h("dialog", { class: "ask", "aria-labelledby": "clean-title" }, h("h2", { id: "clean-title" }, "What should the clean copy show?"),
+        h("form", { method: "dialog" }, choice(names, "Chord names", "Above the music"), choice(numbers, "Chord positions", "The number beside each note, such as 1 for the root"),
+          choice(balance, "Balance", "Colors behind the notes for how loud to sing them"), choice(melody, "Melody line", "A yellow line that follows the melody from singer to singer"),
+          h("label", { class: "field", for: "clean-own" }, "Changes you made on purpose (optional)", own),
+          h("p", { class: "hint", id: "clean-own-about" }, "The PDF lists them under “Quartet Theory additions”. Start a new line for each one. They are kept with the song."),
+          h("div", { class: "row end" }, h("button", { class: "plain" }, "Cancel"), h("button", { class: "strong", value: "save", autofocus: true }, "Export PDF"))));
+      dialog.addEventListener("close", () => { dialog.remove(); resolve(dialog.returnValue === "save" ? { names: names.checked, numbers: numbers.checked, balance: balance.checked, melody: melody.checked, own: own.value.trim() } : null); });
+      root.append(dialog);
+      dialog.showModal();
+    });
+  }
   async function saveClean(): Promise<void> {
-    const { cleanCopy } = await import("./pdf.ts");
-    await put(`${nameInKey()} clean copy.pdf`, await cleanCopy(music!.xml, title.textContent ?? "", credits(), drawn(), Math.min(1, ...Object.values(project!.reading?.notes ?? {}).filter((n) => n.page === 1 && n.box).map((n) => n.box![1])), shift ? `Transposed from ${keyIn(0)} to ${keyIn()}` : ""), "application/pdf");
+    const show = await askClean();
+    if (!show) return;
+    const { [OWN_CHANGES]: was, ...others } = source!.extras;
+    if (show.own !== new TextDecoder().decode(was)) {
+      keepExtras(show.own ? { ...others, [OWN_CHANGES]: new TextEncoder().encode(show.own) } : others);
+      unsaved = true;
+    }
+    const all = drawn(), marks: Marks = { ...all, labels: show.names ? all.labels : [], degrees: show.numbers ? all.degrees : new Map(), levels: show.balance ? levelsOf(music!.analysis.chords) : undefined, melody: show.melody ? melodyLine() : undefined };
+    const { cleanCopy } = await import("./pdf.ts"), name = title.textContent ?? "", { reading, edits, xml } = project!, sheets = pages;
+    const words = [...new DOMParser().parseFromString(xml, "text/xml").querySelectorAll("lyric > text")].map((t) => t.textContent ?? "");
+    const signs = [...new DOMParser().parseFromString(music!.xml, "text/xml").querySelectorAll("direction-type > words")].map((t) => t.textContent ?? "");
+    const asked = askedFor({ edits, score: music!.score, voices: project!.voices, version: versionOf(project!) }).map(({ reason, steps }) => {
+      const what = steps.join("; "), why = reason.trim().replace(/[^.!?]$/, "$&.");
+      return pretty2([why, what && `${what[0].toUpperCase()}${what.slice(1)}`].filter(Boolean).join(" ")).replace(/[^.!?]$/, "$&.");
+    });
+    const changes = [...asked, ...show.own.split("\n").map((w) => w.trim()).filter(Boolean)];
+    const logo = `data:image/svg+xml;base64,${btoa(await (await fetch(logoUrl)).text())}`;
+    await put(`${nameInKey()} clean copy.pdf`, await cleanCopy({ xml: music!.inView, title: name, printed: sortPrinted(credits(), name, spansOf(reading), new Set(words), signs), marks, notes: readBlocks(new TextDecoder().decode(source!.extras[SONG_NOTES])), room: show.names || show.numbers ? all.labels : [], moved: shift ? `Transposed from ${keyIn(0)} to ${keyIn()}` : "", changes, logo,
+      original: sheets && reading ? { picture: (n) => sheets.page(n, 2550), shape: (n) => sheets.shape(n), scanned: reading.source.kind !== "engraved-pdf" } : undefined }), "application/pdf");
   }
 
   // ---- The start screen
@@ -2499,14 +3180,36 @@ export function mountViewer(root: HTMLElement, services: Services): Viewer {
   const falling = ["D", "G", "C", "F"].map((root, i) => ({ id: `w${i}`, name: i < 3 ? `${root}7` : root, root, fifthsFromC: 2 - i, keyIndex: 0 }) as Chord);
   const picture = h("div", { class: "circle", "aria-hidden": "true", inert: true });
   picture.innerHTML = circleSvg({ keys: [{ tonic: "F", mode: "major", fifthsFromC: -1 }], chords: falling } as Analysis, falling[3], null);
+  const viewWay = (value: string, name: string, about: string): HTMLElement => h("label", { for: `view-${value}` }, h("input", { type: "radio", name: "view", id: `view-${value}`, value, checked: value === "full", onchange: () => setSimple(value === "simple") }), h("strong", {}, name), h("span", {}, about));
+  const viewChoice = h("fieldset", { class: "view-choice" }, h("legend", {}, "How much do you want to see?"),
+    viewWay("full", "Everything", "Study, correct and shape a song"), viewWay("simple", "Simple view", "Learn my part: first note, chords and practice"));
+  try { switched = localStorage.getItem("barbershop.full") !== null; } catch { /* Then the menu has it. */ }
+  if (kept("full")) paintMode(); else setSimple(true);
   welcome.append(
     h("div", { class: "intro" }, h("h2", {}, "See and hear every chord"), h("p", {}, "Open a song to see its chords named, hear how each one is built, and follow the harmony around the circle of fifths."),
-      h("div", { class: "row" }, h("button", { class: "strong", onclick: () => picker.click() }, "Open a song"), h("a", { class: "plain", href: FREE_MUSIC, target: "_blank", rel: "noopener" }, "Find free barbershop music")),
+      viewChoice, h("div", { class: "row" }, h("button", { class: "strong", onclick: openWindow }, "Open a song"), h("a", { class: "plain", href: FREE_MUSIC, target: "_blank", rel: "noopener" }, "Find free barbershop music")),
       h("p", { class: "hint" }, `Opens ${services.readPages ? "PDFs, scanned pages, " : ""}saved projects and MusicXML. You can also drop files here.`), welcomeChoice, version), picture,
   );
   root.addEventListener("dragover", (e) => { e.preventDefault(); root.classList.add("dropping"); });
   root.addEventListener("dragleave", (e) => { if (!root.contains(e.relatedTarget as Node | null)) root.classList.remove("dropping"); });
-  root.addEventListener("drop", (e) => { e.preventDefault(); root.classList.remove("dropping"); void open([...(e.dataTransfer?.files ?? [])]); });
+  root.addEventListener("drop", (e) => { e.preventDefault(); root.classList.remove("dropping"); 
+    const items = e.dataTransfer?.items, windows = services.songFileWindows, files = [...(e.dataTransfer?.files ?? [])];
+    if (learning && singer?.available && files.length && files.every((f) => isSound(f.name))) {
+      if (!music) { tell("Open the song first. Then drop its learning tracks here."); return; }
+      if (mapping) mapSong(false);
+      tab = "tracks";
+      drawPanel();
+      void learning.bring(files);
+      return;
+    }
+    if (items?.length && windows) void attempt(async () => { const found = await windows.dropped(items); await open(found.files, found.song); });
+    else void open(files);
+  });
+  addEventListener("keydown", (e) => {
+    if (!(onMac ? e.metaKey : e.ctrlKey) || e.altKey || e.key.toLowerCase() !== "s") return;
+    e.preventDefault(); // a browser would save its page
+    if (!e.repeat && !root.querySelector("dialog[open]")) void save(e.shiftKey);
+  });
   addEventListener("beforeunload", (e) => { if (unsaved) e.preventDefault(); });
 
   let width = 0, pause = 0;

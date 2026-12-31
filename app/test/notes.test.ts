@@ -27,8 +27,7 @@ async function opened(file: string): Promise<void> {
 }
 async function saved(): Promise<string> {
   await page.click("#menu-button");
-  await page.click("#save-menu summary");
-  const [file] = await Promise.all([page.waitForEvent("download"), page.locator("#save-menu button").first().click()]);
+  const [file] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
   const path = join(folder, "Saved.barbershop");
   await file.saveAs(path);
   return path;
@@ -66,6 +65,13 @@ test("a landmark is shown larger and marked, and leaving puts everything back", 
   await opened(tune);
   await page.click("#notes-L");
   assert.match(await page.locator(".range").innerText(), /From E3 to E4, and mostly between/);
+  assert.deepEqual(await page.locator(".range-ends b").allInnerTexts(), ["E3", "E4"]);
+  assert.deepEqual(await page.locator(".range-ticks .octave").allInnerTexts(), ["C3", "C4"]);
+  const middles = (css: string): Promise<number[]> => page.locator(css).evaluateAll((all) => all.map((el) => { const b = el.getBoundingClientRect(); return b.left + b.width / 2; }));
+  const ticks = await middles(".range-ticks i"), ends = await middles(".range-ends b"), bar = (await page.locator(".whole-range").boundingBox())!;
+  // The scale goes from a half step below the bass's G2 to one above the tenor's G4.
+  assert.equal(ticks.length, 27);
+  for (const [i, x] of [[10, ends[0]], [22, ends[1]], [10, bar.x], [22, bar.x + bar.width]]) assert.ok(Math.abs(ticks[i] - x) < 1, `tick ${i} is at the end of the bar`);
   const clash = page.locator(".spots li", { hasText: "half step" });
   assert.match(await clash.innerText(), /Measure 2[^]*Your B3 is a half step below the tenor's C4\.\s*Why: Two notes this close[^]*Tip: Sing it with a light touch/);
   const first = page.locator(".spots .go", { hasText: "Down from E4" }), small = await width();
@@ -99,6 +105,7 @@ test("a place over several lines of music gets a frame on each, and Hear it play
 
 test("arrow keys move between the parts", async () => {
   await page.focus("#notes-R");
+  await page.keyboard.press("Tab"); await page.keyboard.press("Shift+Tab");  // the keys move between tabs that were reached with the keyboard
   await page.keyboard.press("ArrowRight");
   assert.equal(await page.getAttribute("#notes-B", "aria-selected"), "true");
   await page.keyboard.press("ArrowRight");
@@ -146,9 +153,11 @@ test("notes are added, changed, deleted and brought back, and come back with the
 });
 
 test("the range moves with the song when it is transposed, and the notes stay", async () => {
-  const was = await page.locator(".range p").innerText();
+  const was = await page.locator(".range p").innerText(), ends = await page.locator(".range-ends").innerText();
+  await page.click("#bar-control");
   await page.click("[aria-label='Up a half step']");
   await page.waitForFunction((w) => document.querySelector<HTMLElement>(".range p")!.innerText !== w, was);
+  assert.notEqual(await page.locator(".range-ends").innerText(), ends);
   assert.equal((await mine()).length, 2);
 });
 

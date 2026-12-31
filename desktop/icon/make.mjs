@@ -1,5 +1,5 @@
 /**
- * Makes barbershop.ico and the Store's logos from two drawings: the icon in app/index.html, and small.svg,
+ * Makes barbershop.ico, the Store's logos, the logo in starting.html and the picture in the installer from two drawings: the icon in app/index.html, and small.svg,
  * which leaves out the eight keys outside the chord because they blur at the sizes of the title bar and the taskbar.
  * A new barbershop.ico makes a new Barbershop.exe, which Norton has to get to know again.
  * Usage: node desktop/icon/make.mjs
@@ -64,7 +64,43 @@ sizes.forEach((size, i) => {
 });
 writeFileSync(path("../barbershop.ico"), Buffer.concat([list, ...pictures]));
 
-// Windows shrinks the 44 pixel logos for the taskbar, so they get the small drawing too.
-for (const [name, drawing, size] of [["Square150x150Logo", full, 150], ["Square44x44Logo", small, 44], ["Square44x44Logo.targetsize-44_altform-unplated", small, 44], ["StoreLogo", full, 50]])
+// Windows shrinks the 44 pixel logos for the taskbar, so they get the small drawing too. Song is for saved songs in a folder.
+for (const [name, drawing, size] of [["Square150x150Logo", full, 150], ["Square44x44Logo", small, 44], ["Square44x44Logo.targetsize-44_altform-unplated", small, 44], ["StoreLogo", full, 50], ["Song", full, 256]])
   writeFileSync(path(`../store/${name}.png`), (await draw(drawing, size)).png);
+
+// The starting screen comes before the app's pages, so it carries its own copy of the drawing.
+const starting = readFileSync(path("../starting.html"), "utf8"), encoded = encodeURIComponent(full).replaceAll("'", "%27");
+writeFileSync(path("../starting.html"), starting.replace(/(<img id="logo" alt="" src=")[^"]*/, (_, before) => `${before}data:image/svg+xml,${encoded}`));
+
+/** The picture beside the installer's first and last page, as a bitmap without alpha, which is what NSIS reads. */
+const [width, height] = [328, 628];
+await page.setViewportSize({ width, height });
+await page.setContent(`<body style="margin:0;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;background:#f6edef">
+  <img width="232" height="232" src="data:image/svg+xml,${encoded}">
+  <div style="width:120px;height:4px;border-radius:2px;background:#6b1a29"></div>`);
+await page.locator("img").evaluate((image) => image.decode());
+const shot = (await page.screenshot()).toString("base64");
+const pixels = await page.evaluate(async (shot) => {
+  const image = new Image();
+  image.src = `data:image/png;base64,${shot}`;
+  await image.decode();
+  const canvas = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height }), brush = canvas.getContext("2d");
+  brush.drawImage(image, 0, 0);
+  return [...brush.getImageData(0, 0, image.width, image.height).data];
+}, shot);
+const row = Math.ceil(width * 3 / 4) * 4, side = Buffer.alloc(54 + row * height);
+side.write("BM");
+side.writeUInt32LE(side.length, 2);
+side.writeUInt32LE(54, 10);
+side.writeUInt32LE(40, 14);
+side.writeInt32LE(width, 18);
+side.writeInt32LE(height, 22);
+side.writeUInt16LE(1, 26);
+side.writeUInt16LE(24, 28);
+side.writeUInt32LE(row * height, 34);
+for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+  const from = (y * width + x) * 4, to = 54 + (height - 1 - y) * row + x * 3;
+  [side[to], side[to + 1], side[to + 2]] = [pixels[from + 2], pixels[from + 1], pixels[from]];
+}
+writeFileSync(path("../installer.bmp"), side);
 await browser.close();

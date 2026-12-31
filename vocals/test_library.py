@@ -2,6 +2,7 @@
 import json
 import os
 import urllib.parse
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -74,7 +75,7 @@ def test_other_tracks_are_found_by_title(lib):
     kinds = {t["name"]: (t["kind"], t.get("voice")) for s in found["sets"] for t in s["tracks"]}
     assert kinds == {"17": ("mix", None), "The Aura-Lee (Bari)": ("part", "R"), "tenor only": ("solo", "T")}
     assert [s["title"] for s in found["maybe"]] == ["Aura Lea"] and [s["title"] for s in found["others"]] == ["Lida Rose"]
-    assert validate.schema_problems("library", dict(contractVersion=vocals_service.CONTRACT, **found)) == []
+    assert validate.schema_problems("library", dict(contractVersion=vocals_service.LIBRARY, **found)) == []
 
 
 def test_what_a_person_says_is_kept(lib):
@@ -110,12 +111,13 @@ def test_a_new_folder_leaves_everything_where_it_is(lib, tmp_path):
 
 
 def test_folders_can_be_looked_through(tmp_path, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path))
+    for home in ("HOME", "USERPROFILE"): monkeypatch.setenv(home, str(tmp_path))
     for name in ("Music/b", "Music/A", "Music/.hidden"): (tmp_path / name).mkdir(parents=True)
     home = Library.browse()
-    assert home["path"] == str(tmp_path) and [p["name"] for p in home["places"]] == [tmp_path.name, "Music"]
+    # a Mac adds its disks after these
+    assert home["path"] == str(tmp_path) and [p["name"] for p in home["places"]][:2] == [tmp_path.name, "Music"]
     inside = Library.browse(home["folders"][0]["path"])
-    assert [f["name"] for f in inside["folders"]] == ["A", "b"] and inside["parent"] == str(tmp_path) and "parent" not in Library.browse("/")
+    assert [f["name"] for f in inside["folders"]] == ["A", "b"] and inside["parent"] == str(tmp_path) and "parent" not in Library.browse(tmp_path.anchor)
     with pytest.raises(Refusal): Library.browse(str(tmp_path / "nowhere"))
 
 
@@ -148,3 +150,65 @@ def test_nothing_is_read_from_a_file_that_is_only_online(lib, monkeypatch):
         st_size, st_mtime_ns, st_file_attributes = facts.st_size, facts.st_mtime_ns, library.ONLINE_ONLY
     monkeypatch.setattr(Path, "stat", lambda self, **_: Online)
     assert lib.tags_of(path) == {}
+
+
+def test_new_tracks_keep_the_ones_before(lib, tmp_path):
+    folder, new = lib.folder / "Aura Lee (B major)", [track(tmp_path / f"new/Aura Lee - {n}.mp3", AURA, "new") for n in ("Full-Mix", "Bari-Solo")]
+    for day, name in ((27, "old"), (28, "newer")):
+        for n in ("Full-Mix", "Bari-Solo"):
+            path = track(folder / f"Aura Lee - {n}.mp3", AURA, name)
+            at = datetime(2026, 12, day, 21, 5).timestamp()
+            os.utime(path, (at, at))
+        track(folder / "Bob sings bari.mp3", AURA)
+        lib.bring(new, folder, AURA)
+    aside = folder / "Earlier"
+    assert sorted(p.name for p in aside.iterdir()) == ["Made 2026-12-27, 9.05 PM", "Made 2026-12-28, 9.05 PM"] and sorted(p.name for p in folder.iterdir()) == ["Aura Lee - Bari-Solo.mp3", "Aura Lee - Full-Mix.mp3", "Bob sings bari.mp3", "Earlier"]
+    assert library.read_tags(aside / "Made 2026-12-27, 9.05 PM/Aura Lee - Full-Mix.mp3")["title"] == "old" and library.read_tags(folder / "Aura Lee - Full-Mix.mp3")["title"] == "new"
+    found = lib.about("Aura Lee", AURA)
+    assert [(Path(s["folder"]).name, s["count"], s.get("earlier")) for s in found["sets"]] == [("Aura Lee (B major)", 3, None), ("Made 2026-12-28, 9.05 PM", 2, True), ("Made 2026-12-27, 9.05 PM", 2, True)], "the new ones come first"
+    assert validate.schema_problems("library", dict(contractVersion=vocals_service.LIBRARY, **found)) == []
+    other = lib.about("Aura Lea", OTHER)
+    assert not any("earlier" in s for s in other["maybe"] + other["others"]), "they are not offered for other songs"
+    assert lib.folder_for("Aura Lee (B major)", AURA) == folder
+
+
+def test_a_set_that_a_person_chose_stays_chosen_when_it_moves(lib, tmp_path):
+    folder, new = lib.folder / "Song", track(tmp_path / "new/Song - Full-Mix.mp3", AURA)
+    track(folder / "Song - Full-Mix.mp3", OTHER)
+    lib.answer(lib.about("Song", AURA)["maybe"][0]["id"], AURA, True)
+    lib.bring([new], folder, AURA)
+    assert [s.get("earlier") for s in lib.about("Song", AURA)["sets"]] == [None, True]
+
+
+def test_the_chosen_set_is_kept_for_each_key(lib, tmp_path):
+    folder, mine = lib.folder / "Song", lib.folder / "Song from Dana"
+    track(folder / "Song - Full-Mix.mp3", AURA)
+    track(mine / "Song - Lead.mp3", AURA)
+    chosen = lambda song=AURA: {Path(s["folder"]).name: s["chosen"] for s in Library(lib.file.parent, lib.usual).about("Song", song)["sets"] if "chosen" in s}
+    lib.choose(AURA, "B♭ major", mine)
+    lib.choose(AURA, "B major", folder)
+    assert chosen() == {"Song": ["B major"], "Song from Dana": ["B♭ major"]} and chosen(OTHER) == {}
+    assert validate.schema_problems("library", dict(contractVersion=vocals_service.LIBRARY, **lib.about("Song", AURA))) == []
+    track(mine / "Song - Bass.mp3", AURA)
+    assert chosen()["Song from Dana"] == ["B♭ major"], "also with another track in it"
+    mine.rename(tmp_path / "away")
+    assert chosen() == {"Song": ["B major"]}
+    (tmp_path / "away").rename(mine)
+    lib.bring([track(tmp_path / "new/Song - Full-Mix.mp3", AURA)], folder, AURA, "B♭ major")
+    assert chosen() == {"Song": ["B♭ major", "B major"]}, "new tracks are what a person wants to hear next"
+
+
+@pytest.mark.parametrize("stop", (1, 3))
+def test_when_new_tracks_cannot_get_in_everything_is_put_back(lib, tmp_path, monkeypatch, stop):
+    folder, names_ = lib.folder / "Song", ("Song - Full-Mix.mp3", "Song - Bari-Solo.mp3")
+    new = [track(tmp_path / f"new/{n}", AURA, "new") for n in names_]
+    for n in names_: track(folder / n, AURA, "old")
+    before, moves, real = {p.name: p.read_bytes() for p in folder.iterdir()}, [], library.move
+
+    def fails(source, target):
+        moves.append(source)
+        if len(moves) == stop + 1: raise PermissionError("open in a player")
+        real(source, target)
+    monkeypatch.setattr(library, "move", fails)
+    with pytest.raises(PermissionError): lib.bring(new, folder, AURA)
+    assert {p.name: p.read_bytes() for p in folder.iterdir()} == before

@@ -103,6 +103,39 @@ def test_a_credit_is_joined_to_the_name_below_it():
     assert [(t.role, t.text) for t in found] == [("arranger", "Arrangement by JANE DOE"), ("copyright", "Copying this music is prohibited")]
 
 
+def test_the_lines_of_a_pdfs_own_text_stay_apart_whatever_their_order():
+    line = lambda text, x, y, high=20: [Word(t, x + 60 * i, y, x + 60 * i + 50, y + high, .99, 0) for i, t in enumerate(text.split())]
+    words = (line("Copyright 1974 Samples", 300, 900) + line("Arranged by", 700, 130) + line("Adam Example", 690, 152) + line("(Down The Hill)", 320, 40)
+             + line("RIVER and STARS", 300, 66, 24) + line("3/14/21", 800, 860) + line("Words by Paul", 100, 130) + line("\u0153 \u02d9", 500, 160) + line("b", 400, 100, 90) + line("12", 100, 300))
+    found = lyrics.page_text(words, [], 1, (1000, 1000), own=True)
+    assert [(t.role, t.text) for t in found] == [("subtitle", "(Down The Hill)"), ("title", "RIVER and STARS"), ("lyricist", "Words by Paul"), ("arranger", "Arranged by Adam Example"),
+                                                 ("other", "3/14/21"), ("copyright", "Copyright 1974 Samples")]
+    assert [w.text for w in lyrics.signatures(words)] == ["Adam", "Example"]
+
+
+def test_a_title_can_name_what_a_credit_names():
+    words = [Word("THE MUSIC", 300, 60, 700, 90, .99, 0), Word("Stock 12", 800, 20, 900, 35, .99, 0), Word("Words by Paul", 700, 120, 900, 135, .99, 0), Word("Copyright 2020", 400, 900, 600, 912, .99, 0)]
+    assert {t.text: t.role for t in lyrics.page_text(words, [], 1, (1000, 1000), own=True)}["THE MUSIC"] == "title"
+
+
+@pytest.mark.parametrize("font, music", [("ABCDEF+Maestro", True), ("MaestroWide", True), ("OpusStd", True), ("Petrucci", True), ("OpusTextStd", False), ("EngraverTextT", False), ("TimesNewRomanPSMT", False)])
+def test_letters_of_a_music_font_are_no_words(font, music):
+    assert bool(words.MUSIC.search(font)) == music
+
+
+def test_signs_of_a_music_font_still_end_a_line(monkeypatch):
+    """Otherwise the number of the page and the tenor's words beyond the notes were one line, which passed for a heading."""
+    chars = [("4", 0, 100), ("\u0153", 20, 60), ("m", 40, 100), ("y", 46, 100)]
+    class Text:
+        count_chars = lambda self: len(chars)
+        get_text_range = lambda self, i, n: chars[i][0]
+        get_charbox = lambda self, i, loose: (chars[i][1], chars[i][2], chars[i][1] + 6, chars[i][2] + 10)
+    class Page:
+        get_textpage, get_height = lambda self: Text(), lambda self: 200
+    monkeypatch.setattr(words, "is_music", lambda text, i: i == 1)
+    assert [(w.text, w.line) for w in words.from_pdf(Page(), 1)] == [("4", 0), ("my", 2)]
+
+
 def test_a_page_whose_staves_have_different_measure_counts_still_has_a_line_for_each(tmp_path):
     part = lambda n: "<part>" + "<measure/>" * n + "</part>"
     (tmp_path / "p.musicxml").write_text(f"<score-partwise>{part(2)}{part(3)}</score-partwise>")
@@ -213,6 +246,20 @@ def sing(rows, marks=(), staves=STAVES, count=4, state=None):
     spoken = lyrics.marks(words, staves, [b], 1)
     left = lyrics.attach([w for w in words if w not in spoken], staves, [b], 1, {} if state is None else state) + spoken
     return b, left
+
+
+def test_a_tempo_beside_the_name_of_a_section_is_not_sung():
+    b, left = sing([(80, "Slow@210 tempo@390"), (82, "Chorus@800"), (220, "old@200 songs@400 are@600 best@800")])
+    assert not any(n.lyrics for n in b.line("T"))
+    assert [n.lyrics[0][0] for n in b.line("L")] == ["old", "songs", "are", "best"]
+    assert {w.text for w in left} == {"Slow", "tempo", "Chorus"}
+
+
+def test_the_8_below_a_clef_and_noteheads_are_no_words():
+    """A row of such an "o" made the line below it the baritone's."""
+    b, _ = sing([(160, "o@60"), (220, "old@200 songs@400 are@600 best@800"), (305, "o@400")])
+    assert [n.lyrics[0][0] for n in b.line("L")] == ["old", "songs", "are", "best"]
+    assert not any(n.lyrics for v in "TRB" for n in b.line(v))
 
 
 def test_words_between_two_systems_go_to_the_notes_they_stand_at():

@@ -2,7 +2,8 @@
  * The chords the analyzer can name.
  *
  * The list is the Barbershop Harmony Society's chord vocabulary (Contest and Judging Handbook, Music category), plus
- * suspended and thirteenth chords, which newer arrangements use. `prior` follows the handbook's order of consonance,
+ * suspended, thirteenth and a few more chords, which newer arrangements use. They come last, and their low `prior` keeps
+ * them for the moments that no usual chord explains. `prior` follows the handbook's order of consonance,
  * so that when two names fit equally well the more usual barbershop chord wins.
  */
 
@@ -31,13 +32,16 @@ export interface Quality {
 
 const TONES: Record<string, [number, number]> = {
   "1": [0, 0], "2": [2, 2], b3: [3, -3], "3": [4, 4], "4": [5, -1], b5: [6, -6], "5": [7, 1], "#5": [8, 8],
-  "6": [9, 3], bb7: [9, -9], b7: [10, -2], "7": [11, 5], "9": [2, 2], "13": [9, 3],
+  "6": [9, 3], bb7: [9, -9], b7: [10, -2], "7": [11, 5], b9: [1, -5], "9": [2, 2], "#9": [3, 9], "13": [9, 3],
 };
 
 function quality(id: string, suffix: string, family: Family, degrees: string, prior: number, mayOmit: Record<string, number>, spoken: string, recipe: string): Quality {
   const tones = degrees.split(" ").map((degree) => ({ degree, semitones: TONES[degree][0], fifths: TONES[degree][1] }));
   return { id, suffix, family, tones, prior, mayOmit, spoken, recipe };
 }
+
+/** Low enough that notes passing by are not taken for one of these chords. */
+const RARE = -3.2;
 
 export const QUALITIES: Quality[] = [
   quality("major", "", "major", "1 3 5", 0, { "5": 0.5, "1": 2.5, "3": 2.2 }, "major chord", "root, third and fifth"),
@@ -58,6 +62,15 @@ export const QUALITIES: Quality[] = [
   quality("dominant-thirteenth", "13", "dominant", "1 3 5 b7 13", -1.5, { "5": 0 }, "thirteenth", "a barbershop seventh plus the sixth an octave up"),
   quality("suspended-fourth", "sus4", "open", "1 4 5", -2.6, {}, "suspended fourth", "a chord with the fourth in place of the third"),
   quality("seventh-suspended-fourth", "7sus4", "dominant", "1 4 5 b7", -2.6, {}, "seventh with a suspended fourth", "a barbershop seventh with the fourth in place of the third"),
+  // It has the notes of a suspended fourth on its fifth, which is the name the analyzer gives. A person can choose this one.
+  quality("suspended-second", "sus2", "open", "1 2 5", -5, {}, "suspended second", "a chord with the second in place of the third"),
+  quality("six-nine", "69", "major", "1 3 5 6 9", RARE, { "5": 0 }, "major sixth with a ninth", "a major chord plus the sixth and the ninth"),
+  quality("major-ninth", "maj9", "major", "1 3 5 7 9", RARE, { "5": 0 }, "major ninth", "a major seventh plus the ninth"),
+  quality("minor-ninth", "m9", "minor", "1 b3 5 b7 9", RARE, { "5": 0 }, "minor ninth", "a minor seventh plus the ninth"),
+  quality("minor-added-ninth", "madd9", "minor", "1 b3 5 9", RARE, {}, "minor chord with an added ninth", "a minor chord plus the ninth"),
+  quality("minor-major-seventh", "mmaj7", "minor", "1 b3 5 7", RARE, {}, "minor chord with a major seventh", "a minor chord plus the seventh just below the octave"),
+  quality("seventh-flat-nine", "7b9", "dominant", "1 3 5 b7 b9", RARE, { "5": 0 }, "seventh with a flat ninth", "a barbershop seventh plus the ninth a half step lower"),
+  quality("seventh-sharp-nine", "7#9", "dominant", "1 3 5 b7 #9", RARE, { "5": 0 }, "seventh with a raised ninth", "a barbershop seventh plus the ninth a half step higher"),
 ];
 
 /** The name of a moment without a chord. */

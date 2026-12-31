@@ -381,7 +381,7 @@
     {
       "name": "save_song",
       "title": "Save the song",
-      "description": "Saves the open song as a song file (.barbershop), and lists what is still doubtful in it. It goes into the folder it was opened from. The file it was opened from is brought up to date, and no other file is ever replaced.",
+      "description": "Saves the open song as a song file (.barbershop), and lists what is still doubtful in it. It goes into the file or folder it was opened from. The file it was opened from is brought up to date, and no other file is ever replaced.",
       "inputSchema": {
         "type": "object",
         "properties": {

@@ -147,7 +147,7 @@ export function openWheel(parent: HTMLElement, add: (word: string) => void): voi
   let resting = 0;
   wheel.addEventListener("wheel", (event) => {
     const e = event as WheelEvent;
-    if (e.ctrlKey) return;
+    if (e.ctrlKey || e.metaKey) return;
     e.preventDefault();
     stop();
     turn -= (e.deltaY || e.deltaX) * (e.deltaMode ? 3 : 0.08);

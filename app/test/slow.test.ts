@@ -40,9 +40,12 @@ const setTempo = (to: number): Promise<void> => page.$eval("#tempo", (e, v) => {
 const started = (): Promise<number[]> => page.evaluate(() => (window as unknown as { started: number[] }).started.splice(0));
 
 test("sung tracks play at half their tempo", async () => {
+  await page.click("#bar-hear");
   await page.selectOption("#instrument", "tracks");
-  await page.waitForFunction(() => (document.getElementById("tempo") as HTMLInputElement).min === "40" && (document.getElementById("tempo") as HTMLInputElement).max === "100");
+  await page.click("#bar-control");
+  await page.waitForFunction(() => (document.getElementById("tempo") as HTMLInputElement).title.includes("was sung at"));
   assert.equal(await tempo(), "80");
+  assert.deepEqual(await page.$eval("#tempo", (e) => [(e as HTMLInputElement).min, (e as HTMLInputElement).max]), ["20", "240"]);
   const whole = await length();
   await setTempo(40);
   assert.ok(Math.abs((await length()) - 2 * whole) < 0.02);
@@ -67,7 +70,9 @@ test("a change of tempo while it plays goes on from the same place in the song",
 });
 
 for (const sound of ["tracks", "piano"]) test(`measures repeat and get faster up to the song's own tempo, with ${sound}`, { timeout: 90000 }, async () => {
+  await page.click("#bar-hear");
   await page.selectOption("#instrument", sound);
+  await page.click("#bar-control");
   await page.click("#loop");
   await page.selectOption("#loop-from", { index: 1 });
   await page.selectOption("#loop-to", { index: 1 });
@@ -96,7 +101,9 @@ for (const sound of ["tracks", "piano"]) test(`measures repeat and get faster up
 });
 
 for (const sound of ["tracks", "piano"]) test(`the measures repeat without a gap, and the mark stays in them, with ${sound}`, { timeout: 60000 }, async () => {
+  await page.click("#bar-hear");
   await page.selectOption("#instrument", sound);
+  await page.click("#bar-control");
   await page.click("#loop");
   await page.selectOption("#loop-from", { index: 1 });
   await page.selectOption("#loop-to", { index: 1 });
@@ -116,19 +123,19 @@ for (const sound of ["tracks", "piano"]) test(`the measures repeat without a gap
   assert.ok(Math.min(...seen) >= begin - 0.01 && Math.max(...seen) < begin + measure, `${Math.min(...seen)} to ${Math.max(...seen)}, of ${whole}`);
 });
 
-test("the choices of the loop open on the line of the progress bar, and nothing else moves", async () => {
+test("the choices of the loop open above the bar, and nothing else moves", async () => {
   const before = page.viewportSize()!;
+  await page.click("#bar-control");
   // In a narrow window the buttons are a strip that can be pushed sideways.
-  const boxes = (): Promise<string> => page.evaluate(() => JSON.stringify(["#loop", "#tempo", "#instrument", ".zoom", ".transport"].map((q) => { const r = document.querySelector(q)!.getBoundingClientRect(); return [innerWidth > 900 && r.x, r.y, r.width, r.height]; })));
+  const boxes = (): Promise<string> => page.evaluate(() => JSON.stringify(["#loop", "#tempo", "#transposed", ".bar-tabs", ".transport"].map((q) => { const r = document.querySelector(q)!.getBoundingClientRect(); return [innerWidth > 900 && r.x, r.y, r.width, r.height]; })));
   for (const width of [2300, 1440, 1100, 800, 420]) {
     await page.setViewportSize({ width, height: 800 });
     await page.click("#loop"); await page.click("#loop");
     const still = await boxes();
     await page.click("#loop");
     assert.equal(await boxes(), still, `at ${width}`);
-    const [choices, bar] = await page.evaluate(() => [".loop-parts", ".where"].map((q) => { const { x, y, right, bottom } = document.querySelector(q)!.getBoundingClientRect(); return { x, y, right, bottom }; }));
-    assert.ok(choices.x >= 0 && choices.right <= width && (choices.x >= bar.right || choices.bottom <= bar.y), `at ${width}: ${JSON.stringify([choices, bar])}`);
-    if (width === 1440) assert.ok(choices.x >= bar.right, "on the line of the progress bar");
+    const [choices, bar] = await page.evaluate(() => [".loop-parts", ".shelf"].map((q) => { const { x, y, right, bottom } = document.querySelector(q)!.getBoundingClientRect(); return { x, y, right, bottom }; }));
+    assert.ok(choices.x >= 0 && choices.right <= width && choices.bottom <= bar.y, `at ${width}: ${JSON.stringify([choices, bar])}`);
     await page.click("#loop");
   }
   await page.setViewportSize(before);

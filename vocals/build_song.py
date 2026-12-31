@@ -4,6 +4,7 @@ Usage: python build_song.py song.barbershop [output file]
 Without an output file it goes to Barbershop/song.json in your user folder, where the Synthesizer V script looks for it."""
 import hashlib
 import json
+import math
 import re
 import sys
 import tempfile
@@ -24,11 +25,12 @@ from song import Slight, clock, fits, placed  # noqa: E402
 
 from pronounce import BEATS, HUMS, SINGABLE, VOWELS, begins_with_vowel, clean, look_up, shape, spelled, syllables, work_out  # noqa: E402
 
-VERSION, SLIDING = "0.7", "0.12"  # only a song with slides needs the newer script
+VERSION, SLIDING, BENDING, BALANCED, LOUD = "0.7", "0.12", "0.31", "0.34", "0.37"  # only a song with slides, with notes that are tuned again while they are held, with a balance that a person chose, or with a level for each singer, needs a newer script
 BPM = 80  # when neither the score nor the settings give a tempo
 FERMATA, BREATH = 2, 0.3
 
-# Cents from the piano's pitch to a pure interval above the root. Chords that are not listed stay as on the piano.
+# Just tuning: cents from the piano's pitch to a pure interval above the root, which stays on the piano's pitch so that the key never drifts.
+# Chords that are not listed stay as on the piano. The rules follow the Singing category of the Barbershop Harmony Society's judges; the numbers below them were chosen by ear.
 MAJOR, SEVENTH = {"1": 0, "3": -14, "5": 2}, {"1": 0, "3": -14, "5": 2, "b7": -31}
 PURE = {
     "major": MAJOR, "dominant-seventh": SEVENTH, "dominant-ninth": {**SEVENTH, "9": 4}, "added-ninth": {**MAJOR, "9": 4},
@@ -36,6 +38,8 @@ PURE = {
     "minor": {"1": 0, "b3": 16, "5": 2}, "minor-seventh": {"1": 0, "b3": 16, "5": 2, "b7": 18},
     "minor-sixth": {"1": 0, "b3": -33, "5": 2, "6": -16}, "half-diminished-seventh": {"1": 0, "b3": 16, "b5": -17, "b7": 18},
 }
+HOME = 14  # cents: nobody moves the key note further, or the song seems to leave its key
+AGAIN = 20  # cents: the most a singer moves a pitch that is sung again
 SURE = 0.5  # a chord the analyzer is less sure of is not tuned
 
 # Seconds. Measured in Synthesizer V or taken from its own timing, then rounded.
@@ -67,14 +71,14 @@ def sha256(path): return hashlib.sha256(path.read_bytes()).hexdigest()
 
 def read_touches(path):
     """What belongs to single notes or measures and the contract's own reading leaves out: words, fermatas, breaths, accents, slides, and what is under a slur."""
-    found = dict(lyrics={}, touch=defaultdict(set), grace=[], cut={}, ids=[])
+    found = dict(lyrics={}, touch=defaultdict(set), grace=[], cut={}, compound={}, ids=[])
     for part_number, part in enumerate(etree.parse(str(path)).getroot().iter("part")):
-        cut, small, slurs = False, False, {}
+        cut, compound, small, slurs = False, False, False, {}
         for m in part.iter("measure"):
-            if m.findtext("attributes/time/beat-type"): cut = m.findtext("attributes/time/beat-type") == "2"
+            if m.findtext("attributes/time/beat-type"): cut, compound = m.findtext("attributes/time/beat-type") == "2", int(m.findtext("attributes/time/beat-type")) >= 8
             if part_number == 0:
                 found["ids"].append(m.get("id"))
-                found["cut"][m.get("id")] = cut
+                found["cut"][m.get("id")], found["compound"][m.get("id")] = cut, compound
             for el in m.iter("note"):
                 if el.find("grace") is not None:
                     small = True
@@ -242,12 +246,34 @@ def shares_words(n, own, other, lines):
     return not n["slurred"] and all(own[m["start"]][3].lower() == other[m["start"]][3].lower() for m in near if m["start"] in own and m["start"] in other)
 
 
+def one_letter_off(a, b):
+    """Whether two words of at least three letters differ in one letter, or one has a letter more."""
+    if len(a) > len(b): a, b = b, a
+    if a == b or len(a) < 3 or len(b) > len(a) + 1: return False
+    i = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), len(a))
+    return a[i:] == b[i + 1:] if len(a) < len(b) else a[i + 1:] == b[i + 1:]
+
+
+def mend_words(printed, report):
+    """A word that no dictionary has, one letter off from what another singer sings at the same moment, is that word: a stem ran through it on
+    the page. Left alone, "doyn" would also keep the words after it from being shared."""
+    for voice, own in printed.items():
+        for at, (word, _, count, _, _) in list(own.items()):
+            if count > 1 or word.lower() in BEATS or work_out((word,)): continue
+            others = {there[at][0].lower(): there[at] for v, there in printed.items() if v != voice and at in there and there[at][2] == 1 and work_out((there[at][0],))}
+            close = [found for other, found in others.items() if one_letter_off(word.lower(), other)]
+            if len(close) == 1:
+                own[at] = close[0]
+                report["misread words"].append(f'"{word}" as "{close[0][0]}"')
+
+
 def give_words(parts, lyrics, touch, report):
     """Every note gets a word, or goes on with the syllable before it. Words that are printed once are shared by all singers."""
     slurs = any("slurred" in marks for marks in touch.values())
     for sung in parts.values():
         for n in sung: n.update(slurs=slurs, slurred="slurred" in touch[n["noteIds"][0]])
     printed = {v: printed_words(sung, lyrics) for v, sung in parts.items()}
+    mend_words(printed, report)
     bars = defaultdict(lambda: {v: {} for v in parts})  # {(measure, pass): {singer: {start: syllable}}}
     for v, sung in parts.items():
         for n in sung:
@@ -298,23 +324,73 @@ def give_words(parts, lyrics, touch, report):
 
 # Tuning and balance
 
-def tune(parts, chords, follow, printed):
-    """Cents and loudness, from the chord under each note and from what is printed. A note that lasts through several chords takes the one that lasts longest."""
-    under, length = defaultdict(dict), {}
-    for c in chords:
+def pure(c, m, voice, tonic):
+    """Cents for one singer of a chord. The melody only lowers a major third. Its other notes stay on the piano's pitch."""
+    cents = PURE.get(c["quality"], {}).get(m["degree"], 0) if c["confidence"] >= SURE else 0
+    if voice == "L" and m["degree"] != "3": return 0
+    return max(-HOME, min(HOME, cents)) if m["pitch"] % 12 == tonic else cents
+
+
+def settle(cents, repeats):
+    """The nearest tuning in which no repeated pitch moves by more than AGAIN. `repeats` holds pairs of places in `cents`."""
+    push = [0] * len(repeats)
+    for _ in range(500):
+        most = 0
+        for i, (a, b) in enumerate(repeats):
+            way = cents[b] - cents[a] + 2 * push[i]
+            new = (way - max(-AGAIN, min(AGAIN, way))) / 2
+            cents[a] += new - push[i]
+            cents[b] -= new - push[i]
+            most, push[i] = max(most, abs(new - push[i])), new
+        if most < .01: break
+    return cents
+
+
+def just_tuning(voice, sung, under, notes, tonics):
+    """Gives each note its `cents`, and `bends` where the chord changes while the note is held."""
+    spans = []  # (note, start, stop, cents), one for each chord under a note
+    for n in sung:
+        time, mine = n["start"], []
+        for k in n["noteIds"]:
+            for c, m in under[k]:
+                begin = time + max(Fraction(0), Fraction(c["offset"]) - notes[k]["start"])
+                mine.append((n, begin, begin + Fraction(c["duration"]), pure(c, dict(m, pitch=semis(n["pitch"])), voice, tonics[c["id"]])))
+            time += notes[k]["dur"]
+        if voice == "L" and mine:  # the melody never moves within a note
+            lasts = Counter()
+            for _, begin, stop, cents in mine: lasts[cents] += stop - begin
+            mine = [(n, n["start"], n["stop"], max(lasts, key=lasts.get))]  # the first of equals
+        spans += sorted(mine, key=lambda x: x[1])
+        n["cents"] = 0
+    repeats = [(i, i + 1) for i, (a, b) in enumerate(zip(spans, spans[1:])) if a[0] is not b[0] and min(a[2], a[0]["stop"]) == b[1] and semis(a[0]["pitch"]) == semis(b[0]["pitch"])]
+    tuned, last = settle([float(x[3]) for x in spans], repeats), None
+    for (n, begin, _, _), cents in zip(spans, tuned):
+        cents = math.floor(cents + .5)
+        if n is not last: n["cents"], now = cents, cents
+        elif abs(cents - now) > 2:
+            n.setdefault("bends", []).append(dict(at=number(begin), cents=cents))
+            now = cents
+        last = n
+
+
+def tune(parts, notes, analysis, follow, printed):
+    """Cents and loudness, from the chord under each note and from what is printed. A note that lasts through several chords has the average loudness.
+
+    Returns how loud each singer is on average, in decibels under the loudest one, which the loudness of the notes leaves out. Empty without a balance to follow."""
+    averages, balanced = {}, set()
+    under, length, tonics = defaultdict(list), {}, {}
+    for c in analysis["chords"]:
         length[c["id"]] = Fraction(c["duration"])
-        for m in c["members"]: under[m["noteId"]][c["id"]] = (c, m)
+        tonics[c["id"]] = semis(analysis["keys"][c["keyIndex"]]["tonic"] + "4") % 12 if "keyIndex" in c else None
+        for m in c["members"]: under[m["noteId"]].append((c, m))
     for voice, sung in parts.items():
+        just_tuning(voice, sung, under, notes, tonics)
         for n in sung:
-            found = [x for k in n["noteIds"] for x in under[k].values()]
-            n["cents"] = 0
-            if not found: continue
-            spans = Counter()
-            for c, m in found:
-                spans[PURE.get(c["quality"], {}).get(m["degree"], 0) if c["confidence"] >= SURE else 0] += length[c["id"]]
-            n["cents"] = max(spans, key=spans.get)  # the first of equals
-            if all("level" in m for _, m in found):
+            found = [x for k in n["noteIds"] for x in under[k]]
+            if found and all("level" in m for _, m in found):
                 n["level"] = float(sum(m["level"] * length[c["id"]] for c, m in found) / sum(length[c["id"]] for c, _ in found))
+                if any("balanceFrom" in c for c, _ in found): n["balance"] = round(n["level"], 1) + 0.0
+        if follow and any("level" in n for n in sung): balanced.add(voice)
         if any(printed(voice, n) for n in sung):
             for n in sung: n.setdefault("level", 0)
         known = [n for n in sung if "level" in n]
@@ -322,6 +398,8 @@ def tune(parts, chords, follow, printed):
         total = float(sum(n["stop"] - n["start"] for n in known))
         average = sum(n["level"] * float(n["stop"] - n["start"]) for n in known) / total if known else 0
         for n in known: n["loudness"] = round(max(-24, min(24, n["level"] - average)), 1) + 0.0
+        averages[voice] = average
+    return {v: round(max(-48, a - max(averages.values())), 1) + 0.0 for v, a in averages.items()} if balanced == set(parts) else {}
 
 
 def printed_loudness(bars, touch, parts_of):
@@ -499,7 +577,7 @@ def place_sounds(parts, adjustments, seconds):
 
 # The whole song
 
-FIELDS = ("id", "noteIds", "at", "duration", "pitch", "cents", "word", "syllable", "wordFrom", "extends", "phonemes", "loudness", "phraseEnd", "gap", "slideTo")
+FIELDS = ("id", "noteIds", "at", "duration", "pitch", "cents", "bends", "word", "syllable", "wordFrom", "extends", "phonemes", "loudness", "balance", "phraseEnd", "gap", "slideTo")
 
 
 def make(folder):
@@ -536,7 +614,7 @@ def make(folder):
     singers = [v for v in dict.fromkeys(voices.values()) if v in schedule]
     parts = {v: sing(v, schedule[v], passes, skips, report) for v in singers}
     starred = [(at, at + notes[k]["dur"]) for (k, at) in passes if "fermata" in touch[k]]
-    bars = [dict(at=at, size=sizes[m], cut=found["cut"][m], marks=marks[m] if follow else [], onsets=[n["start"] for _, n in by_measure[m]],
+    bars = [dict(at=at, size=sizes[m], cut=found["cut"][m], compound=found["compound"][m], marks=marks[m] if follow else [], onsets=[n["start"] for _, n in by_measure[m]],
                  held=[n["start"] + n["dur"] for k, n in by_measure[m] if "fermata" in touch[k]]) for m, at in zip(order, places)]
     if "tempo" in settings: steps = chosen_tempo(settings["tempo"], order, places, ids, sizes)
     else:
@@ -550,22 +628,24 @@ def make(folder):
     give_words(parts, found["lyrics"], touch, report)
     report["grace notes that are not sung"] += found["grace"]
     if follow: slide(parts, touch)
-    chords = json.loads((fixed / "analysis.json").read_text(encoding="utf-8"))["chords"] if (fixed / "analysis.json").exists() else []
+    analysis = json.loads((fixed / "analysis.json").read_text(encoding="utf-8")) if (fixed / "analysis.json").exists() else dict(chords=[], keys=[])
     printed = printed_loudness(bars, touch if follow else defaultdict(set), {v: part for (part, _), v in voices.items()})
-    tune(parts, chords, settings.get("followLevels", 1), printed)
+    levels = tune(parts, notes, analysis, settings.get("followLevels", 1), printed)
     set_gaps(parts, touch, found["lyrics"], performance.RULES["short"] if follow else {}, adjustments, settings.get("breath", BREATH), seconds)
     place_sounds(parts, adjustments, seconds)
     everything = [n for sung in parts.values() for n in sung]
     for a in adjustments:
         found = [n for n in everything if fits(a["where"], n)]
-        for n in found: n.update({k: a[k] for k in ("cents", "loudness") if k in a})
+        for n in found:
+            n.update({k: a[k] for k in ("cents", "loudness") if k in a})
+            if "cents" in a: n.pop("bends", None)
         if not found and "skip" not in a: report["settings that fit no note"].append(json.dumps(a["where"]))
     for n in everything: n.update(at=number(n["start"]), duration=number(n["stop"] - n["start"]))
-    song = dict(contractVersion=SLIDING if any("slideTo" in n for n in everything) else VERSION, scoreSha256=sha256(fixed / "score.musicxml"))
-    if chords: song["analysisSha256"] = sha256(fixed / "analysis.json")
+    song = dict(contractVersion=LOUD if levels else BALANCED if any("balance" in n for n in everything) else BENDING if any("bends" in n for n in everything) else SLIDING if any("slideTo" in n for n in everything) else VERSION, scoreSha256=sha256(fixed / "score.musicxml"))
+    if analysis["chords"]: song["analysisSha256"] = sha256(fixed / "analysis.json")
     if path.exists(): song["settingsSha256"] = sha256(path)
     song.update(order=[dict(measureId=m, at=number(t)) for m, t in zip(order, places)], tempo=tempo,
-                parts=[dict(voice=v, notes=[{f: n[f] for f in FIELDS if f in n} for n in sung]) for v, sung in parts.items()])
+                parts=[dict(voice=v, **(dict(level=levels[v]) if levels else {}), notes=[{f: n[f] for f in FIELDS if f in n} for n in sung]) for v, sung in parts.items()])
     return song, {k: list(dict.fromkeys(v)) for k, v in report.items() if v}
 
 

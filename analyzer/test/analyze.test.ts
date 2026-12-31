@@ -8,7 +8,7 @@ const names = (a: Analysis): string[] => a.chords.map((c) => c.name);
 const functions = (a: Analysis): string[] => a.chords.map((c) => c.function);
 const kinds = (a: Analysis): string[] => a.progressions.map((p) => p.kind);
 /** What has one right answer. The sample's levels are made up, so they are left out with the wording and the confidence. */
-const facts = (a: Analysis) => JSON.parse(JSON.stringify(a.chords, (key, value) => (["confidence", "alternatives", "explanation", "level", "balance"].includes(key) ? undefined : value)));
+const facts = (a: Analysis) => JSON.parse(JSON.stringify(a.chords, (key, value) => (["confidence", "alternatives", "explanation", "level", "balance", "balanceFrom"].includes(key) ? undefined : value)));
 
 test("agrees with the contract's hand-made sample", async () => {
   const folder = new URL("../../contract/sample/", import.meta.url);
@@ -194,10 +194,10 @@ test("accepts N.C., and reports a name it does not know instead of guessing", as
   const a = await analyze(xml, undefined, [chordEdit("e1", "m2", "N.C.")]);
   assert.deepEqual([a.chords[1].name, a.chords[1].root, a.chords[1].fromCorrection], ["N.C.", null, "e1"]);
   const refuses = (edit: Edit, message: RegExp) => assert.rejects(analyze(xml, undefined, [edit]), (e) => e instanceof CorrectionError && e.editId === "e9" && message.test(e.message));
-  await refuses(chordEdit("e9", "m2", "G7#9"), /"G7#9"/);
+  await refuses(chordEdit("e9", "m2", "G7#11"), /"G7#11"/);
   await refuses(keyEdit("e9", "m1", "C blues"), /"C blues"/);
   await refuses(chordEdit("e9", "m40", "G7"), /"m40"/);
-  assert.deepEqual(["Bb7", "F#m7b5", "N.C.", "H7", "Bb7#9", "toString"].map(isChordName), [true, true, true, false, false, false]);
+  assert.deepEqual(["Bb7", "F#m7b5", "N.C.", "H7", "Bb7#11", "toString"].map(isChordName), [true, true, true, false, false, false]);
   assert.ok(CHORD_TYPES.every((t) => isChordName(`Eb${t.suffix}`)));
 });
 
@@ -265,4 +265,11 @@ test("a held bass under a passing chord does not put the chord in doubt", async 
 test("a voice that arrives half a beat late makes no chord of its own", async () => {
   const a = await analyze(score(["B3 G3 D3 G2", { notes: "C4 G3 F#3 D3", quarters: 0.5 }, "C4 A3 F#3 D3", "B3 G3 D3 G2"], 1).replaceAll("<divisions>1<", "<divisions>2<").replaceAll(/<duration>([\d.]+)</g, (_, d) => `<duration>${Number(d) * 2}<`));
   assert.deepEqual(names(a), ["G", "D7", "D7", "G"]);
+});
+
+test("a suspended second is named for its suspended fourth, unless a person says otherwise", async () => {
+  const xml = score(["G4 D4 G3 C3"]);
+  assert.deepEqual(names(await analyze(xml)), ["Gsus4"]);
+  const a = await analyze(xml, undefined, [chordEdit("e1", "m1", "Csus2")]);
+  assert.deepEqual([a.chords[0].name, a.chords[0].members.map((m) => m.degree)], ["Csus2", ["5", "2", "5", "1"]]);
 });

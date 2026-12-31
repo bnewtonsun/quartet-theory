@@ -1,13 +1,15 @@
 /** What an assistant such as Claude can read and change in the open song when a person asks it to. contract/assistant-tools.json
  *  describes the tools. The edits count as the person's own, and nothing is recorded unless all of a request fits. */
 import { type Analysis, type Box, type Chord, type Edit, type PageText, type Reading, sha256, type VoiceName } from "./contract.ts";
-import { type Applied, applyEdits, isApplied, nameOf } from "./edits.ts";
+import { keepStart } from "./details.ts";
+import { type Applied, applyEdits, ELSEWHERE, isApplied, nameOf } from "./edits.ts";
+import { printedTempo } from "./performance.ts";
 import { parsePitch, pitchName, quarters } from "./pitch.ts";
 import { GAP } from "./relay.ts";
 import { addNote, CHORD_DOUBT, chordSpan, decide, decideMark, decideSigns, describe, inQuarters, type Item, lengthOf, lineIn, misfit, nextId, orderInWords, type Task } from "./review.ts";
 import { carryDoubts, carryNames, fifthsOf, isPitch, type NewNote, retitle, rewrite, RewriteProblem, type Step } from "./rewrite.ts";
 import { type Note, readScore, type Score } from "./score.ts";
-import { isKnown, signsText } from "./signs.ts";
+import { isKnown, namedSpeed, signsText } from "./signs.ts";
 
 /** The open song as it is now. */
 export interface OpenSong {
@@ -35,8 +37,12 @@ export interface OpenSong {
 export interface Version {
   name: string;
   madeFrom: { title: string; scoreSha256: string; /** Doubtful places that nobody had settled. */ doubtful: number; /** The lowest and highest note of each singer. */ ranges: Record<string, [string, string]> };
-  changes: { reason: string; steps: string[] }[];
+  changes: Asked[];
+  /** What was asked for before a rewriting. The rewritten music holds it already, so its corrections no longer tell. */
+  carried?: Asked[];
 }
+/** Something that the person asked for, and what was done. */
+export interface Asked { reason: string; steps: string[] }
 /** One thing that a barbershop arranger would look at twice. The analyzer finds them. */
 export interface Finding { measureId: string; offset: string; kind: string; message: string }
 /** Something the assistant can put right, or should tell the person. */
@@ -162,7 +168,7 @@ export function explainChord(s: OpenSong, a: Arguments): string {
   const measure = measureIn(s.score, need(a, "measure")), c = s.analysis.chords[chordAt(s, measure, offsetOf(word(a, "beat")))];
   return [`Measure ${s.score.measures[measure].number}, beat ${beatOfChord(s, c)}: ${c.name}, ${c.fromCorrection ? "named by the person" : `${Math.round(c.confidence * 100)}% sure`}`,
     c.function && `Role in the key: ${c.function}`, c.explanation, ...c.members.map((m) => `${nameIn(s.voices, m.voice)}: ${m.spelled}${m.spelled === m.printed ? "" : ` (printed ${m.printed})`}, ${m.degree === "non-chord" ? "outside the chord" : m.degree} [${m.noteId}]`),
-    c.missing.length && `Not sung: ${c.missing.join(", ")}`, c.balance && `Balance: ${c.balance}`, ...c.alternatives.map((x) => `Could also be ${x.name} (${Math.round(x.confidence * 100)}%): ${x.reason}`)].filter(Boolean).join("\n");
+    c.missing.length && `Not sung: ${c.missing.join(", ")}`, c.balance && `Balance: ${c.balance}`, c.balanceFrom && `Balance: set by the person${c.balanceFrom === "kind" ? " for every chord of this kind" : ""}`, ...c.alternatives.map((x) => `Could also be ${x.name} (${Math.round(x.confidence * 100)}%): ${x.reason}`)].filter(Boolean).join("\n");
 }
 
 export function listDoubts(s: OpenSong): string {
@@ -197,6 +203,14 @@ export interface Change { name: string; edits: Edit[]; standing: boolean }
 /** What an assistant changed because the person asked for it, the oldest first. */
 export const changesBy = (edits: Edit[]): Change[] =>
   [...Map.groupBy(edits.filter((e) => e.by?.through !== undefined), nameOf)].map(([name, all]) => ({ name, edits: all, standing: all.every(isApplied) }));
+
+/** How the music and words differ from the original because the person asked for it. Other corrections put right what was misread,
+ * and names of chords and keys and the melody line are not in the original at all, so none of them count. */
+export function askedFor({ edits, score, voices, version }: Pick<OpenSong, "edits" | "score" | "voices" | "version">): Asked[] {
+  const music = (e: Edit): boolean => !ELSEWHERE.has(e.field ?? "") && (e.op === "delete" || e.op === "insert" || e.op === "set" && (e.before ?? "") !== (e.after ?? ""));
+  const small = changesBy(edits).filter((c) => c.standing && c.edits.some(music)).map((c) => ({ reason: c.edits[0].reason ?? "", steps: inWords(score, voices, c.edits.filter(music)) }));
+  return [...version?.carried ?? [], ...version?.changes ?? [], ...small];
+}
 
 export function listChanges(s: OpenSong): string {
   const all = changesBy(s.edits);
@@ -288,7 +302,8 @@ function follow(d: Draft, s: OpenSong, a: Arguments, known: (chord: string) => b
       if (was && !m.marks.some((x) => x.text === was && Math.abs(x.at - quarters(offset)) < NEAR)) throw new AssistantProblem(`There is no "${was}" at that place in measure ${m.number}.`);
       if (now && !isKnown(now)) throw new AssistantProblem(`The app does not know what "${now}" does. It knows marks such as rit., a tempo, mf, cresc. and "= 92" for a speed.`);
       if (!was && m.marks.some((x) => x.text === now && Math.abs(x.at - quarters(offset)) < NEAR)) return { edits };
-      return { edits: decideMark(score, edits, measure, quarters(offset), was, now) };
+      const kept = now && namedSpeed(now, m.cut) !== undefined ? keepStart(score, edits, measure, Math.round(printedTempo(score))) : edits;
+      return { edits: decideMark(score, kept, measure, quarters(offset), was, now) };
     }
     case "chord": {
       const { measure, offset } = place(), name = need(a, "name"), i = chordAt(s, measure, offset), c = s.analysis.chords[i];
@@ -463,8 +478,9 @@ export async function planRewrite(s: OpenSong, a: Arguments, ranges: Version["ma
   const title = s.version ? s.title : `${s.title} (${name})`, open = new Set(s.tasks.flatMap((t) => t.items).flatMap((i) => i.noteIds)), settled = new Set(s.items.filter((i) => i.settled).flatMap((i) => i.noteIds).filter((id) => !open.has(id)));
   const xml = s.version ? made.xml : retitle(made.xml, title), hash = await sha256(xml);
   const madeFrom = s.version?.madeFrom ?? { title: s.title, scoreSha256: await sha256(start.xml), doubtful: s.tasks.length, ranges };
+  const carried = [...s.version?.carried ?? [], ...askedFor({ ...s, version: null }), ...(s.transposed ? [{ reason: `Transposed ${s.transposed.how} from ${s.transposed.from}.`, steps: [] }] : [])];
   return { xml, title, score: made.score, touched: made.touched, said: made.said, reason, edits: carryNames(s.edits, s.score, made.score, made.touched), reading: s.reading && carryDoubts(s.reading, s.score, made.score, settled, title, hash),
-    version: { name, madeFrom, changes: [...s.version?.changes ?? [], { reason, steps: made.said }] } };
+    version: { name, madeFrom, changes: [...s.version?.changes ?? [], { reason, steps: made.said }], ...(carried.length ? { carried } : {}) } };
 }
 
 /** What `findings` say about some measures, or about the whole song. */

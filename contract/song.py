@@ -148,6 +148,10 @@ def check_song(song, settings, notes, sizes):
             for field in ("cents", "loudness", "gap"):
                 want = [a[field] for a in adjustments if field in a and fits(a["where"], n)]
                 if want and n.get(field) != want[-1]: bad.append(f"song: {n['id']} should have the {field} {want[-1]} from the settings")
+            if "bends" in n:
+                places = [n["start"], *(Fraction(b["at"]) for b in n["bends"]), n["stop"]]
+                if places != sorted(set(places)): bad.append(f"song: the bends of {n['id']} are out of order or outside the note")
+                if any("cents" in a and fits(a["where"], n) for a in adjustments): bad.append(f"song: {n['id']} should not bend, as the settings give its cents")
             ends = [a["phraseEnd"] for a in adjustments if "phraseEnd" in a and fits(a["where"], n)][-1:]
             if ends and n is not sung[-1] and ends[0] != ("phraseEnd" in n): bad.append(f"song: {n['id']} should {'' if ends[0] else 'not '}end a phrase, as the settings say")
         parts[voice] = syllables(sung, seconds)

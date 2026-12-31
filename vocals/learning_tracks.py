@@ -15,6 +15,7 @@ PARTS = ("Tenor", "Lead", "Baritone", "Bass")
 RATE = 44100
 
 # Pan runs from -1 (left) through 0 (center) to 1 (right).
+# The levels only count where the balance of the chords does not say how loud each part is.
 FULL_MIX = {
     "Tenor": {"db": -4.0, "pan": 1.0},
     "Lead": {"db": 0.0, "pan": 0.0},
@@ -28,18 +29,18 @@ COMPRESSOR = "acompressor=threshold=-20dB:ratio=3:attack=10:release=200"
 PEAK_DB = -1.0
 PIPE, PIPE_FADE, PIPE_LEVEL = 2.5, 0.3, 0.1  # seconds, seconds, and loudness in each channel (RMS), the same in all tracks
 BREATH = 2.0  # seconds from the end of the pitch pipe to the first sound of the singers: a moment to find the note, and a breath
-SPREAD, BAND = 0.025, 120  # seconds and Hz: each band of a voice is moved by its own fixed time within SPREAD. 0 turns it off
 MAX_LENGTH_GAP = 2.0  # seconds; a larger gap suggests a stem from another song or export
 GUIDE = 1e-4  # Synthesizer V exports a plain tone for a track without a voice, with a share of 2e-9 above 2 kHz. Voices had 3e-2 or more
 NO_SINGER = "has no singer in it. Pick a voice for that track in Synthesizer V and export it again."
 
 
-def recipes():
-    """Name of each track, and the level and position of every part heard in it."""
-    result = {"Full-Mix": FULL_MIX}
+def recipes(levels=None):
+    """Name of each track, and the level and position of every part heard in it. `levels` has the decibels that the balance of the chords gives each part."""
+    full_mix = {part: {**place, "db": levels[part]} if levels else place for part, place in FULL_MIX.items()}
+    result = {"Full-Mix": full_mix}
     for part in PARTS:
         short = SHORT.get(part, part)
-        others = {name: FULL_MIX[name] for name in PARTS if name != part}
+        others = {name: full_mix[name] for name in PARTS if name != part}
         full = {"db": 0.0, "pan": 0.0}
         result[f"{short}-Solo"] = {part: full}
         result[f"No-{short}"] = others
@@ -71,20 +72,6 @@ def load_stem(path, compressor=COMPRESSOR):
     if not singing.size:
         raise ValueError(f"{path} is silent")
     return sound * (0.1 / math.sqrt(float(np.mean(singing**2))))
-
-
-def spread(sound, part, width=None):
-    """Shift the phase of every overtone by a fixed amount that differs between the parts. Pitch and level stay the same.
-
-    Voices tuned and timed exactly alike add up to one stiff, synthetic sound. This loosens it without detuning them."""
-    width = SPREAD if width is None else width
-    if not width: return sound
-    size = 2 ** math.ceil(math.log2(len(sound) + RATE))  # a second of silence, so that nothing wraps around
-    hertz = np.fft.rfftfreq(size, 1 / RATE)
-    knots = np.arange(0, RATE / 2 + 2 * BAND, BAND)
-    delays = np.random.default_rng(sum(map(ord, part))).uniform(-width / 2, width / 2, len(knots))
-    phase = -2 * np.pi * np.cumsum(np.interp(hertz, knots, delays)) * RATE / size
-    return np.fft.irfft(np.fft.rfft(sound, size) * np.exp(1j * phase), size)[: len(sound)].astype(np.float32)
 
 
 def has_voice(sound):
@@ -125,13 +112,14 @@ def file_name(title):
     return re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", title).strip(" .")[:80] or "Song"
 
 
-def make_tracks(title, files, folder, artist="", collection="", need_voices=True, starts=None, mixed=False, pipe=None, tell=lambda count: None, song=""):
+def make_tracks(title, files, folder, artist="", collection="", need_voices=True, starts=None, mixed=False, pipe=None, tell=lambda count: None, song="", levels=None):
     """`files` maps each part name to its audio file. Returns the paths written.
 
     Each kind of track gets an album of its own, such as "Bari Solo - <collection>", so that a player keeps it together.
     `starts` says at which second the song begins in each file. Without it, the files have to begin together and be about equally long.
-    `mixed` files come from a project, where every voice has its loudness and its phase shift already.
+    `mixed` files come from a project, where every voice has its loudness already.
     `pipe` is a recording of the key note on a pitch pipe. Every track then begins with it, before the singers take their breath. `tell` hears how many are done.
+    `levels` says how loud each part is in the balance of the chords, in decibels. Without it, the usual levels of `FULL_MIX` count.
     `song` goes into the tags, so that the app finds the tracks of a song again."""
     stems = {part: load_stem(files[part], "anull" if mixed else COMPRESSOR) for part in PARTS}
     for part, sound in stems.items():
@@ -143,22 +131,21 @@ def make_tracks(title, files, folder, artist="", collection="", need_voices=True
     lengths = [len(s) / RATE for s in stems.values()]
     if not starts and max(lengths) - min(lengths) > MAX_LENGTH_GAP:
         raise ValueError("The parts differ in length: " + ", ".join(f"{p} {n:.1f} s" for p, n in zip(PARTS, lengths)))
-    blended = {part: spread(sound, part, 0 if mixed else None) for part, sound in stems.items()}
     opening = np.zeros((0, 2), np.float32)
     if pipe:  # the same for all tracks, also where the first singer is missing, so that they still line up
         begin, quiet = first_sound(stems), round(BREATH * RATE)
-        stems, blended = ({part: np.pad(sound, (max(0, quiet - begin), 0))[max(0, begin - quiet):] for part, sound in group.items()} for group in (stems, blended))
+        stems = {part: np.pad(sound, (max(0, quiet - begin), 0))[max(0, begin - quiet):] for part, sound in stems.items()}
         opening = load_pipe(pipe)
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     paths = []
-    for number, (name, recipe) in enumerate(recipes().items(), 1):
+    for number, (name, recipe) in enumerate(recipes(levels).items(), 1):
         kind = f"{name[3:]} Missing" if name.startswith("No-") else name.replace("-", " ")
         tags = dict(title=f"{title} - {name}", album=f"{kind} - {collection or title}", artist=artist, genre="Barbershop", track=f"{number}/17", **{MARK: song})
         path = folder / f"{file_name(title)} - {name}.mp3"
         ffmpeg("-f", "f32le", "-ar", RATE, "-ac", 2, "-i", "-", "-b:a", "192k", "-joint_stereo", 0,
                *(x for key, value in tags.items() if value for x in ("-metadata", f"{key}={value}")),
-               path, data=np.concatenate([opening, mix(blended if len(recipe) > 1 else stems, recipe)]).astype("<f4").tobytes())
+               path, data=np.concatenate([opening, mix(stems, recipe)]).astype("<f4").tobytes())
         paths.append(path)
         tell(number)
     return paths

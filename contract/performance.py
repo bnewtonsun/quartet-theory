@@ -129,6 +129,13 @@ def spoken_once(marks):
 def is_known(text): return any(meaning(text, g) for g in ("pace", "feel", "loudness")) or any(w in DYNAMICS for w in text.split())
 
 
+def swing_of(text):
+    """The share of the beat that a mark such as "Swing 60%" gives to the first of two eighths: 0.5 for straight ones. None when it is about something else."""
+    feel, percent = meaning(text, "feel"), re.search(r"(\d{2}(?:\.\d+)?) ?%", text)
+    if not feel: return None
+    return .5 if not feel["swing"] else min(RULES["swingMost"], max(.5, float(percent[1]) / 100)) if percent else RULES["swingFirst"]
+
+
 def beats(bpm, cut): return bpm * (RULES["cutTime"] if cut else 1)
 
 
@@ -156,7 +163,8 @@ def stretch(start, stops):
 def paces(bars, usual):
     """[(at, quarter notes a minute)] for measures in the order they are sung.
 
-    Each is {at, size, cut, marks: [(offset, part, text)], held: [ends of fermatas], onsets: [starts of notes]}, and `usual` is the main speed."""
+    Each is {at, size, cut, marks: [(offset, part, text)], held: [ends of fermatas], onsets: [starts of notes]}, and `usual` is the main speed.
+    `compound` is true where eighth notes are counted, as in 6/8."""
     finish = bars[-1]["at"] + bars[-1]["size"]
     events = [(bar["at"] + at, rule, text, bar.get("cut")) for bar in bars for at, rule, text in spoken_once(bar["marks"])]
     held = [bar["at"] + end for bar in bars for end in bar["held"]]
@@ -174,16 +182,16 @@ def paces(bars, usual):
             steps[at] = now = steady * rule.get("times", 1)
     places = sorted(steps)
     speed = lambda time: steps[next(p for p in reversed(places) if p <= time)]
-    swing = False
+    first = .5
     for bar in bars:
-        turns = [(at, meaning(text, "feel")["swing"]) for at, _, text in bar["marks"] if meaning(text, "feel")]
+        turns = [(at, swing_of(text)) for at, _, text in bar["marks"] if swing_of(text)]
         for beat in range(int(bar["size"])):
-            for at, on in turns:
-                if at < beat + 1 and at >= beat: swing = on
+            for at, share in turns:
+                if at < beat + 1 and at >= beat: first = share
             inside = {x - beat for x in bar["onsets"] if beat < x < beat + 1}
-            if not swing or inside != {Fraction(1, 2)}: continue
-            # The first of two eighths lasts two thirds of the beat, and the beat keeps its length.
-            here, first = bar["at"] + beat, RULES["swingFirst"]
+            if first == .5 or bar.get("compound") or inside != {Fraction(1, 2)}: continue
+            # The first of two eighths lasts longer, and the beat keeps its length.
+            here = bar["at"] + beat
             base = speed(here)
             after = speed(here + 1)
             steps[here], steps[here + Fraction(1, 2)] = base * .5 / first, base * .5 / (1 - first)

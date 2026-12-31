@@ -33,7 +33,6 @@ class MainWindow : Form
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         BackColor = Color.White;
         AutoScaleMode = AutoScaleMode.Dpi;
-        MinimumSize = new Size(480, 400);
         PutBack();
         Controls.Add(view);
         server.Stopped += () => Later(ServerStopped);
@@ -79,8 +78,17 @@ class MainWindow : Form
     void ShowStarting()
     {
         ready = false;
-        using var page = new StreamReader(typeof(MainWindow).Assembly.GetManifestResourceStream("starting.html")!);
-        view.CoreWebView2.NavigateToString(page.ReadToEnd());
+        // A file beside the program, not a part of it: so it can change without a new Barbershop.exe, see desktop/README.md.
+        string page;
+        try { page = File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"app\starting.html")); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, $"A part of the app is missing. A virus scanner may have removed it. Install the app again.\n\n{e.Message}", Program.Name, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            done = true;
+            Close();
+            return;
+        }
+        view.CoreWebView2.NavigateToString(page);
     }
 
     async Task StartServer()
@@ -289,16 +297,24 @@ class MainWindow : Form
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
+    /// <summary>All sizes here are real pixels, of which a screen at 200 % has four where one at 100 % has one.</summary>
+    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); SetSmallest(DeviceDpi); }
+    protected override void OnDpiChanged(DpiChangedEventArgs e) { SetSmallest(e.DeviceDpiNew); base.OnDpiChanged(e); }
+    void SetSmallest(int dpi) => MinimumSize = new Size(480 * dpi / 96, 400 * dpi / 96);
+
     void PutBack()
     {
         var screen = Screen.PrimaryScreen.WorkingArea;
         StartPosition = FormStartPosition.Manual;
-        var size = new Size(Math.Min(1440, screen.Width * 9 / 10), Math.Min(960, screen.Height * 9 / 10));
+        var size = new Size(screen.Width * 19 / 20, screen.Height * 19 / 20);
         Bounds = new Rectangle(screen.X + (screen.Width - size.Width) / 2, screen.Y + (screen.Height - size.Height) / 2, size.Width, size.Height);
         try
         {
             var n = Array.ConvertAll(File.ReadAllText(Place).Split(' '), int.Parse);
             var at = new Rectangle(n[0], n[1], n[2], n[3]);
+            // The usual size up to version 0.30, which was far too small on a dense screen. Nobody chose it.
+            var old = new Size(Math.Min(1440, screen.Width * 9 / 10), Math.Min(960, screen.Height * 9 / 10));
+            if (at == new Rectangle(screen.X + (screen.Width - old.Width) / 2, screen.Y + (screen.Height - old.Height) / 2, old.Width, old.Height)) at = Bounds;
             var title = new Rectangle(at.X, at.Y, at.Width, 40);
             // Only where its title can still be reached, because a second screen may be gone.
             if (Array.Exists(Screen.AllScreens, (s) => Rectangle.Intersect(s.WorkingArea, title) is { Width: > 100, Height: > 20 })) Bounds = at;

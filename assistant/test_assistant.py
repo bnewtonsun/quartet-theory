@@ -94,7 +94,13 @@ def test_the_claude_app_is_found_by_the_links_it_opens(name, found):
 
 def test_a_fault_while_looking_is_not_an_answer():
     def broken(protocol): raise OSError
-    assert service.claude_app.look(broken, windows=True) == "unknown" == service.claude_app.look(windows=False)
+    assert service.claude_app.look(broken, windows=True) == "unknown"
+
+
+def test_the_claude_app_is_found_on_a_mac(tmp_path):
+    assert service.claude_app.look_on_a_mac([tmp_path]) == "missing"
+    (tmp_path / "Claude.app").mkdir()
+    assert service.claude_app.look_on_a_mac([tmp_path / "none", tmp_path]) == "installed"
 
 
 def test_the_plugin_starts_the_python_that_runs_the_app():

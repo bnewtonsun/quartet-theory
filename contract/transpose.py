@@ -37,7 +37,10 @@ def shifts(keys, semitones):
     return {m: fit(held) for m, held in keys.items()}
 
 
-def read_shifts(path, semitones): return shifts(signatures(next(etree.parse(str(path)).getroot().iter("part"))), semitones)
+def read_shifts(path, semitones, corrected=None):
+    """`corrected` has the signature of each measure when a correction changed any of them."""
+    keys = signatures(next(etree.parse(str(path)).getroot().iter("part")))
+    return shifts({m: [corrected[m]] for m in keys} if corrected else keys, semitones)
 
 
 def spell(at): return LINE[(at + 1) % 7], (at + 1) // 7

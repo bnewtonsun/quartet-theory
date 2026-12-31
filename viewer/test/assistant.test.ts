@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { sample } from "./setup.ts";
-import { aboutSong, type Arguments, changesBy, explainChord, listChanges, listDoubts, type OpenSong, placesOf, planChanges, planUndo, readMeasures } from "../src/assistant.ts";
+import { aboutSong, type Arguments, askedFor, changesBy, explainChord, listChanges, listDoubts, type OpenSong, placesOf, planChanges, planUndo, readMeasures } from "../src/assistant.ts";
 import { type Analysis, correctionsVersion, type Edit, type Reading } from "../src/contract.ts";
 import { applyEdits, decisions } from "../src/edits.ts";
 import { pitchName } from "../src/pitch.ts";
@@ -102,4 +102,14 @@ test("chord names, keys and marks", () => {
   assert.deepEqual(s.score.measures[3].marks.map((m) => m.text), ["rit."]);
   assert.deepEqual(song(plan(s, { do: "mark", measure: "4", was: "rit." }).edits).score.measures[3].marks, []);
   refused(s, /does not know what "wobbly" does/, { do: "mark", measure: "4", now: "wobbly" });
+});
+
+test("what differs from the original on purpose is what the person asked for, not a correction or a name", () => {
+  const own: Edit[] = [{ id: "p1", op: "set", noteId: "n1L", field: "pitch", before: "A3", after: "G3", by: { kind: "person" } }, { id: "c1", op: "set", noteId: "n1T", field: "lyric", before: "", after: "Oh", by: { kind: "ai", name: "Claude" } }];
+  assert.deepEqual(askedFor(song(own)), []);
+  const named = plan(song(own), { do: "chord", measure: "2", name: "Dm" }).edits;
+  assert.deepEqual(askedFor(song(named)), []);
+  const swapped = plan(song(named), { do: "swap", measure: "2", singer: "lead", with: "bari" });
+  assert.deepEqual(askedFor(song(swapped.edits)), [{ reason: "Asked for.", steps: ["measure 2, Lead to Baritone: 2 notes", "measure 2, Baritone to Lead: 2 notes"] }]);
+  assert.deepEqual(askedFor(song(planUndo(song(swapped.edits), { song: "abc", change: swapped.name }).edits)), []);
 });

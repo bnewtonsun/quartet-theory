@@ -1,4 +1,4 @@
-; The installer. desktop/build.py runs makensis with VERSION, NUMBER (four parts), BUILD (what app/build.txt says), FILES and TARGET.
+; The installer. desktop/build.py runs makensis with VERSION, NUMBER (four parts), BUILD (what app/build.txt says), FILES, ICON, SIDE (a picture) and TARGET.
 ; It installs for one person, so it needs no administrator rights.
 Unicode true
 ; Not /SOLID: that saves 2 % but first writes everything into one temporary file of 600 MB, which virus scanners look through as well.
@@ -30,6 +30,8 @@ VIAddVersionKey LegalCopyright "AGPL-3.0-or-later"
 
 !define MUI_ICON "${ICON}"
 !define MUI_UNICON "${ICON}"
+; Beside the first and the last page. Twice the size that Windows shows at 100 %, so that it stays sharp on a dense screen.
+!define MUI_WELCOMEFINISHPAGE_BITMAP "${SIDE}"
 !define MUI_WELCOMEPAGE_TITLE "${APP} ${VERSION}"
 !define MUI_WELCOMEPAGE_TEXT "This installs ${APP} for you, without changing anything for other people who use this PC.$\r$\n$\r$\nEverything the app needs is in this installer. It uses about 600 MB of disk space."
 !define MUI_FINISHPAGE_RUN

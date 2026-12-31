@@ -19,5 +19,8 @@ const words = await page().locator("#words").textContent();
 console.log(`It says: ${words}`);
 assert.match(words, /A part of the app is missing/);
 assert.match(await page().locator("#details").textContent(), /python\.exe$/);
+assert.ok(await page().locator("#logo").evaluate((image) => image.complete && image.naturalWidth > 0), "the starting screen shows no logo");
+const [wide, high] = await page().evaluate(() => [outerWidth / screen.availWidth, outerHeight / screen.availHeight]);
+console.log(`The window takes ${Math.round(wide * 100)} % of the screen's width and ${Math.round(high * 100)} % of its height.`);
 await browser.close();
 process.exit(0);

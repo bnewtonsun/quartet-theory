@@ -1,0 +1,103 @@
+# Builds the Mac version, then installs and uses it on a real Mac. Only a public repository gets these Macs for free.
+# mac-apple.yml and mac-intel.yml use this, one for each kind of chip, so that waiting for one kind of Mac does not hold up the other.
+name: Mac
+on:
+  workflow_call:
+    inputs:
+      build_on: { type: string, required: true }
+      use_on: { type: string, required: true }  # a list as JSON
+jobs:
+  build:
+    runs-on: ${{ inputs.build_on }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: npm ci && npx vite build
+        working-directory: app
+        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1 }
+      - run: git clone --quiet --depth 1 --branch 7.0.12 https://github.com/juce-framework/JUCE.git ../juce
+      - run: python desktop/mac/build.py app/dist "Quartet Theory.dmg"
+        env: { JUCE_MODULES: "${{ github.workspace }}/../juce/modules" }
+      - name: Build the stand-in for the Synthesizer V plugin
+        run: |
+          cmake -S vocals/host/mac -B ../standin -DSTANDIN=ON -DJUCE_MODULES="$PWD/../juce/modules" -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 > /dev/null
+          cmake --build ../standin --parallel | tail -40
+          mkdir standin && ditto ../standin/Pretend.vst3 standin/Pretend.vst3
+          codesign --force --sign - standin/Pretend.vst3
+          ditto -c -k --keepParent standin/Pretend.vst3 Pretend.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: mac, path: "Quartet Theory.dmg\nPretend.zip", retention-days: 1 }  # only for the next jobs, not for people
+  use:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix: { system: "${{ fromJSON(inputs.use_on) }}" }
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: mac }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: npm ci --ignore-scripts
+        working-directory: app
+        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1 }
+      - run: pip install --quiet -r vocals/requirements.txt -r contract/requirements.txt pypdfium2==5.16.0 pillow
+      - name: Install
+        run: |
+          hdiutil attach -quiet -nobrowse -mountpoint /tmp/image "Quartet Theory.dmg"
+          ls -la /tmp/image
+          ditto "/tmp/image/Quartet Theory.app" "/Applications/Quartet Theory.app"
+          hdiutil detach -quiet /tmp/image
+          ditto -x -k Pretend.zip pretend
+          codesign --verify --deep --strict "/Applications/Quartet Theory.app"
+          du -sh "/Applications/Quartet Theory.app" "Quartet Theory.dmg"
+      - name: Read a song with the app's own reader, to compare with other systems
+        timeout-minutes: 15
+        run: |
+          files="/Applications/Quartet Theory.app/Contents/Resources/files"
+          unzip -p app/test/aura-lee.barbershop original.pdf > a.pdf
+          time PYTHONDONTWRITEBYTECODE=1 "$files/python/bin/python3" "$files/reader/read.py" a.pdf read
+          shasum -a 256 read/score.musicxml
+      - name: Use the app
+        if: ${{ !cancelled() }}
+        timeout-minutes: 20
+        working-directory: app
+        run: node ../desktop/test/window.mjs "/Applications/Quartet Theory.app" ../results
+      - name: What the Mac was busy with
+        if: failure()
+        run: |
+          screencapture -x -t jpg busy.jpg && sips -Z 1400 -s formatOptions 60 busy.jpg > /dev/null && echo "PICTURE busy $(base64 -i busy.jpg | tr -d '\n')"
+          top -l 2 -n 12 -o cpu -stats pid,command,cpu,time,threads,mem | tail -22
+          for p in $(pgrep -f "read.py"); do sample $p 3 2>/dev/null | head -80 || true; done
+      - name: Sing with a stand-in for the Synthesizer V plugin
+        if: ${{ !cancelled() }}
+        timeout-minutes: 20
+        run: |
+          python desktop/test/plugin_mac.py "/Applications/Quartet Theory.app" pretend/Pretend.vst3
+      - name: Test the parts that differ on a Mac, also with the app's own audio host
+        if: ${{ !cancelled() }}
+        run: |
+          export SINGING_PLUGIN="$PWD/pretend/Pretend.vst3" SINGING_HOST="/Applications/Quartet Theory.app/Contents/Resources/files/vocals/host/libsinging_host.dylib"
+          python -m pytest -q vocals
+          python -m pytest -q assistant
+      - name: Keep a password across an update
+        if: ${{ !cancelled() }}
+        run: |
+          cp -R "/Applications/Quartet Theory.app/Contents/Resources/files/python" newer
+          codesign --force --sign - --identifier newer newer/bin/python3.13
+          python desktop/test/keychain_mac.py "/Applications/Quartet Theory.app/Contents/Resources/files/python/bin/python3.13" newer/bin/python3.13
+      - name: Reach a website over https with the app's own Python
+        if: ${{ !cancelled() }}
+        run: |
+          files="/Applications/Quartet Theory.app/Contents/Resources/files"
+          PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$files/vocals" "$files/python/bin/python3" -c "import harmonysite as h; print(h.open_with(h.trusted()).open('https://pypi.org/simple/certifi/', timeout=30).status)"
+      - name: Nothing was changed inside the app
+        if: ${{ !cancelled() }}
+        run: codesign --verify --deep --strict --verbose=2 "/Applications/Quartet Theory.app"
+      - name: The app's own log
+        if: always()
+        run: cat ~/Library/Application\ Support/Quartet\ Theory/desktop-log.txt || true

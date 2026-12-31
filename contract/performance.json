@@ -31,5 +31,6 @@
  "short": {"staccato": 0.5, "staccatissimo": 0.3},
  "longestGradual": 16,
  "swingFirst": 0.6666666667,
+ "swingMost": 0.8,
  "cutTime": 1.5
 }

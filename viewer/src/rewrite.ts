@@ -1,7 +1,8 @@
 /** Bigger changes that corrections can't express, such as another key, other measures or a new ending. They make a new version of
  *  the song with a score of its own, and the song they start from stays as it was. contract/README.md has the rules. */
 import type { Edit, Issue, NoteReading, Reading, VoiceName } from "./contract.ts";
-import { isApplied, refineTo, respellMeasure, setLyric, setPitch } from "./edits.ts";
+import { respellMeasure } from "./accidentals.ts";
+import { isApplied, refineTo, setLyric, setPitch } from "./edits.ts";
 import { parsePitch, type Pitch, pitchName, quarters } from "./pitch.ts";
 import { GAP, Relay, shapeNote } from "./relay.ts";
 import { readScore, type Score } from "./score.ts";
@@ -331,6 +332,7 @@ export function carryDoubts(reading: Reading, was: Score, now: Score, settled: S
 /** Names of chords and keys that a person gave and that the new version doesn't touch, and who has the melody where its measures are still there. All other corrections are in its score already. */
 export function carryNames(edits: Edit[], was: Score, now: Score, touched: Set<string>): Edit[] {
   return edits.filter((e) => {
+    if (isApplied(e) && e.field === "arranger") return true;
     if (!isApplied(e) || !["chord-name", "key", "melody"].includes(e.field ?? "") || !e.at) return false;
     const from = was.measures.findIndex((m) => m.id === e.at!.measureId);
     if (from < 0) return false;

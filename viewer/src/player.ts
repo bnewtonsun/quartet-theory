@@ -1,7 +1,7 @@
 /** Plays sampled instruments through Web Audio. */
 import { phrase, type Sung } from "./phrase.ts";
 import { type Piece, SEAM, Stretched } from "./stretch.ts";
-import type { Clip, Track } from "./tracks.ts";
+import type { Clip, Course, Track } from "./tracks.ts";
 import trims from "../assets/sounds/trim.json";
 
 export interface Tone {
@@ -42,6 +42,9 @@ const FIRST = 2.5, EARLIER = 25;
 
 /** How one time through a loop joins the next. `onward` begins exactly where the last sound ends, and `early` tells that many seconds before the end that it is time to go on. */
 interface Joins { onward?: boolean; early?: number }
+
+/** The changes of volume for one track. */
+type Change = (track: Track) => Course | undefined;
 
 export class Player {
   private context: AudioContext | null = null;
@@ -279,16 +282,17 @@ export class Player {
     this.sung = await Promise.all(tracks.map(async (track) => ({ track, buffer: await context.decodeAudioData(track.bytes.slice().buffer as ArrayBuffer) })));
   }
 
-  /** The way of one track to the speakers from `when` on, for `from` to `to` seconds of the song at a speed. `even` takes the balance out of the singing. */
-  private way(track: Track, when: number, from: number, to: number, even: boolean, speed = 1): GainNode {
+  /** The way of one track to the speakers from `when` on, for `from` to `to` seconds of the song at a speed. `change` gives the changes of volume that a singer's track gets. */
+  private way(track: Track, when: number, from: number, to: number, change?: Change, speed = 1): GainNode {
     const context = this.context!, shape = context.createGain(), fade = Math.min(0.02, (to - from) / 3), end = when + to - from;
     shape.gain.setValueAtTime(0, when);
     shape.gain.linearRampToValueAtTime(1, when + fade);
     shape.gain.setValueAtTime(1, end - fade);
     shape.gain.linearRampToValueAtTime(0, end);
     let last: AudioNode = shape;
-    if (even) {
-      const level = context.createGain(), course = track.even.map((e) => ({ ...e, at: e.at / speed }));
+    const changes = change?.(track);
+    if (changes?.length) {
+      const level = context.createGain(), course = changes.map((e) => ({ ...e, at: e.at / speed }));
       let now = gainOf(course.findLast((e) => e.at <= from + GLIDE)?.level ?? course[0]?.level ?? 0), free = when;
       level.gain.setValueAtTime(now, when);
       for (const e of course) {
@@ -305,10 +309,10 @@ export class Player {
     return shape;
   }
 
-  private sing({ track, buffer }: Voice, when: number, from: number, to: number, even: boolean): void {
+  private sing({ track, buffer }: Voice, when: number, from: number, to: number, change?: Change): void {
     const source = this.context!.createBufferSource();
     source.buffer = buffer;
-    source.connect(this.way(track, when, from, to, even));
+    source.connect(this.way(track, when, from, to, change));
     source.start(when, Math.max(0, track.songStart + from), to - from + 0.05);
     this.sounding.add(source);
     source.onended = () => this.sounding.delete(source);
@@ -331,22 +335,22 @@ export class Player {
 
   /**
    * Plays all the tracks on one clock, in seconds of the song at `speed`, where 1 is as it was sung. `edges` gives the second at which
-   * each singer begins and ends, for a section that is cut out of the song. `even` takes the balance out of the singing.
+   * each singer begins and ends, for a section that is cut out of the song. `change` gives the changes of volume that a singer's track gets.
    */
-  async playTracks({ from = 0, until, speed = 1, edges, even = false, onTime, onward, early }: { from?: number; until: number; speed?: number; edges?: (voice: string) => [number, number]; even?: boolean; onTime?: (seconds: number) => void } & Joins): Promise<boolean> {
+  async playTracks({ from = 0, until, speed = 1, edges, change, onTime, onward, early }: { from?: number; until: number; speed?: number; edges?: (voice: string) => [number, number]; change?: Change; onTime?: (seconds: number) => void } & Joins): Promise<boolean> {
     if (!onward) this.stop();
     const mine = this.turn, context = this.ready(), turns = this.sung.map((voice) => { const [a, b] = edges?.(voice.track.voice) ?? [from, until + 0.6]; return { voice, a: Math.max(0, a), b }; });
     const begin = Math.min(from, ...turns.map((t) => t.a));
     if (speed === 1) {
       const origin = this.begins(from, onward, begin) - from;
-      for (const { voice, a, b } of turns) this.sing(voice, origin + a, a, b, even);
+      for (const { voice, a, b } of turns) this.sing(voice, origin + a, a, b, change);
       return this.watch({ mine, origin, from, end: until, onTime, early });
     }
     const waiting = turns.map((t) => ({ ...t, pieces: (t.voice.slower ??= new Stretched(context, t.voice.track, t.voice.buffer)).at(speed).filter((p) => p.to > t.a && p.from < t.b) }));
     const near = (to: number): Piece[] => waiting.flatMap((t) => t.pieces.filter((p) => p.from < to)).sort((a, b) => a.from - b.from);
     try { await Promise.all(near(begin + FIRST).map((p) => p.make())); } catch (error) { if (mine === this.turn) throw error; }
     if (mine !== this.turn) return false;
-    const origin = this.begins(from, onward, begin) - from, ways = waiting.map(({ voice, a, b }) => this.way(voice.track, origin + a, a, b, even, speed));
+    const origin = this.begins(from, onward, begin) - from, ways = waiting.map(({ voice, a, b }) => this.way(voice.track, origin + a, a, b, change, speed));
     const feed = (): void => {
       const now = context.currentTime - origin;
       for (const p of near(now + EARLIER)) p.make().catch(() => { /* It is tried again. */ });
@@ -362,10 +366,10 @@ export class Player {
   }
 
   /** Plays parts of the tracks. Each clip starts `after` seconds from now. */
-  async playClips(clips: (Clip & { after?: number })[], even = false): Promise<boolean> {
+  async playClips(clips: (Clip & { after?: number })[], change?: Change): Promise<boolean> {
     this.stop();
     const mine = this.turn, context = this.ready(), when = context.currentTime + 0.05;
-    for (const c of clips) for (const s of this.sung) if (s.track.voice === c.voice && c.to > c.from) this.sing(s, when + (c.after ?? 0), c.from, c.to, even);
+    for (const c of clips) for (const s of this.sung) if (s.track.voice === c.voice && c.to > c.from) this.sing(s, when + (c.after ?? 0), c.from, c.to, change);
     return this.watch({ mine, origin: when, from: 0, end: Math.max(0, ...clips.map((c) => (c.after ?? 0) + c.to - c.from)) });
   }
 

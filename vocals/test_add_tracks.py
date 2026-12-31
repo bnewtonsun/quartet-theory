@@ -11,7 +11,7 @@ import pytest
 from add_tracks import NAMES, Refused, add, validate
 from align import find_start, semitone
 from build_song import build
-from learning_tracks import RATE, SPREAD, ffmpeg
+from learning_tracks import RATE, ffmpeg
 from song import clock
 
 EXAMPLE = Path(__file__).resolve().parent.parent / "app/test/aura-lee.barbershop"
@@ -62,11 +62,11 @@ def test_the_tracks_are_added_and_the_rest_stays(made, export, tmp_path):
     assert after["vocals/tracks/song.json"] == made[0].read_bytes()
     parts = json.loads(after["vocals/tracks/tracks.json"])["parts"]
     assert parts["T"] == dict(file="T.mp3", songStart=3.0, db=-4, pan=1) and parts["R"]["pan"] == -.3 and parts["B"]["pan"] == -1
-    # The first beat is where songStart says, also after the MP3 is read again. The phase shift moves some overtones by up to half of SPREAD.
+    # The first beat is where songStart says, also after the MP3 is read again.
     for voice in "TLRB":
         (tmp_path / "x.mp3").write_bytes(after[f"vocals/tracks/{voice}.mp3"])
         sound = np.frombuffer(ffmpeg("-i", tmp_path / "x.mp3", "-ac", 1, "-ar", RATE, "-f", "f32le", "-"), np.float32)
-        assert np.argmax(np.abs(sound) > .03) / RATE == pytest.approx(3, abs=SPREAD / 2 + .002)
+        assert np.argmax(np.abs(sound) > .03) / RATE == pytest.approx(3, abs=.002)
     again = tmp_path / "again.barbershop"
     add(out, export, made[0], again)
     assert entries(again).keys() == after.keys()
@@ -99,6 +99,15 @@ def test_files_are_matched_by_the_name_of_the_singer(made, export, tmp_path):
     write(export / "old tenor.wav", made[2]["T"])
     with pytest.raises(Refused, match="More than one file is for Tenor"): add(EXAMPLE, export, made[0], tmp_path / "sung.barbershop")
     with pytest.raises(Refused, match="another name"): add(EXAMPLE, export, made[0], EXAMPLE)
+
+
+def test_the_balance_says_how_loud_each_singer_is(made, export, tmp_path):
+    song = json.loads(made[0].read_text())
+    for p, level in zip(song["parts"], (-5, 0, -3.5, -9)): p["level"] = level
+    (tmp_path / "song.json").write_text(json.dumps({**song, "contractVersion": "0.37"}))
+    add(EXAMPLE, export, tmp_path / "song.json", tmp_path / "sung.barbershop")
+    parts = json.loads(entries(tmp_path / "sung.barbershop")["vocals/tracks/tracks.json"])["parts"]
+    assert [(parts[p["voice"]]["db"], p["level"]) for p in song["parts"]] == [(p["level"], p["level"]) for p in song["parts"]]
 
 
 def test_the_tones_of_the_contract_begin_where_it_says():

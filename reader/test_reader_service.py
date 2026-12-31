@@ -165,3 +165,53 @@ def test_it_ends_with_the_program_that_started_it(tmp_path):
     assert process.poll() is None
     process.stdin.close()
     assert process.wait(10) == 0
+
+
+def test_large_files_and_many_requests_share_one_connection(running, tmp_path):
+    """Programs inside the Claude app lost the end of large answers when each connection was closed right after its answer."""
+    big = bytes(range(256)) * 12000  # 3 MB, like a page's program or a sung track
+    (tmp_path / "pages/assets/big.js").write_bytes(big)
+    c = http.client.HTTPConnection("127.0.0.1", running.server_port, timeout=20)
+    try:
+        c.connect()
+        line = c.sock
+        for path in ["/assets/big.js", "/api/reader", "/nothing-here.js", "/assets/big.js"] * 3:
+            c.request("GET", path)
+            r = c.getresponse()
+            data = r.read()
+            assert r.version == 11 and (path != "/assets/big.js" or data == big)
+            if path == "/nothing-here.js": c.connect(); line = c.sock  # an error page of Python's own closes the connection, and says so
+            assert c.sock is line
+    finally: c.close()
+
+
+def test_what_a_refused_request_left_unread_is_not_the_next_request(running):
+    trick = b"GET /secret HTTP/1.1\r\nHost: evil.example\r\n\r\n" * 50000
+    c = http.client.HTTPConnection("127.0.0.1", running.server_port, timeout=20)
+    try:
+        for path, method in (("/nowhere", "POST"), ("/api/reader/jobs/none", "DELETE"), ("/api/reader", "GET"), ("/api/reader/jobs", "POST")):
+            c.request(method, path, trick)
+            c.getresponse().read()
+            c.request("GET", "/api/reader")
+            assert json.loads(c.getresponse().read())["reader"]["name"] == service.NAME
+    finally: c.close()
+
+
+def test_small_answers_do_not_wait_for_each_other(running):
+    c = http.client.HTTPConnection("127.0.0.1", running.server_port, timeout=20)
+    try:
+        began = time.monotonic()
+        for _ in range(50):
+            c.request("GET", "/api/reader")
+            c.getresponse().read()
+        assert time.monotonic() - began < 1.5  # 40 ms and more each when the second part of an answer waits
+    finally: c.close()
+
+
+def test_many_connections_at_once(running):
+    answers = []
+    def one(): answers.append(ask(running, "GET", "/api/reader")[0])
+    threads = [threading.Thread(target=one) for _ in range(60)]
+    for t in threads: t.start()
+    for t in threads: t.join()
+    assert answers == [200] * 60

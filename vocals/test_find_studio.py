@@ -28,6 +28,17 @@ def test_what_is_accepted(tmp_path, versions, there, version, problem):
     assert found["found"] == (problem != "missing") and bool(found["scripts"]) == (problem is None)
 
 
+def test_a_folder_that_a_virus_scanner_refuses(tmp_path, monkeypatch):
+    import pathlib
+    real = os.stat
+    def refuse(path, *a, **k):
+        if "Synthesizer V" in str(path): raise PermissionError(13, "Access is denied")
+        return real(path, *a, **k)
+    monkeypatch.setattr(os, "stat", refuse)
+    with pytest.raises(PermissionError): pathlib.Path(tmp_path / "Synthesizer V Studio 2").is_dir()
+    assert find_studio(lambda: [], tmp_path / "Synthesizer V Studio 2")["problem"]["code"] == "missing"
+
+
 def test_the_list_of_installed_programs(program):
     two, one = program("Synthesizer V Studio 2 Pro"), program("Synthesizer V Studio Pro")
     listed = [("Synthesizer V Studio 2 Pro", "2.3.1", str(two)), ("Synthesizer V Studio Pro", "1.11.2", str(one)), ("Kevin 2 for Synthesizer V", "200", ""),
@@ -104,3 +115,20 @@ def test_the_voices_of_the_account_are_told_by_the_order_of_the_list(tmp_path):
     write([*mine, *shop])
     next(meta.glob("*.json")).write_text("[")
     assert found() == []
+
+
+def test_a_mac_is_searched_by_its_applications(tmp_path):
+    import plistlib
+    from find_studio import find_mac_program, look_on_a_mac
+
+    def program(name, **about):
+        (tmp_path / name / "Contents").mkdir(parents=True)
+        (tmp_path / name / "Contents/Info.plist").write_bytes(plistlib.dumps(about))
+    assert look_on_a_mac([tmp_path]) == [] and find_mac_program([tmp_path]) is None
+    program("Synthesizer V Studio Pro.app", CFBundleShortVersionString="1.11.2")
+    program("Kevin 2 for Synthesizer V.app", CFBundleShortVersionString="200")
+    (tmp_path / "Synthesizer V Studio 2 Deleted.app").mkdir()
+    assert look_on_a_mac([tmp_path]) == ["1.11.2"] and find_mac_program([tmp_path]) is None
+    program("Dreamtonics/Synthesizer V Studio 2 Pro.app", CFBundleVersion="2.3.1")
+    assert sorted(look_on_a_mac([tmp_path])) == ["1.11.2", "2.3.1"]
+    assert find_mac_program([tmp_path]) == tmp_path / "Dreamtonics/Synthesizer V Studio 2 Pro.app"

@@ -8,7 +8,10 @@
       "enum": [
         "0.7",
         "0.8",
-        "0.12"
+        "0.12",
+        "0.31",
+        "0.34",
+        "0.37"
       ]
     },
     "scoreSha256": {
@@ -85,6 +88,12 @@
             "type": "string",
             "description": "The singer, with the same id as in the analysis."
           },
+          "level": {
+            "type": "number",
+            "minimum": -48,
+            "maximum": 0,
+            "description": "How loud this singer is in the balance on average over the song, in decibels under the loudest singer. loudness leaves it out, so a mix has to add it. Every singer has one, or none has: then the balance is not known or not followed. From version 0.37."
+          },
           "notes": {
             "type": "array",
             "items": {
@@ -121,7 +130,32 @@
                   "type": "number",
                   "minimum": -100,
                   "maximum": 100,
-                  "description": "How far to tune the note from its place on the piano. One value for the whole note, 0 without an analysis."
+                  "description": "How far to tune the note from its place on the piano when it begins. It holds for the whole note unless there are bends. 0 without an analysis."
+                },
+                "bends": {
+                  "type": "array",
+                  "minItems": 1,
+                  "description": "Where the chord changes while the note is held, and how far from its place on the piano the note is tuned from there on. From version 0.31.",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "at": {
+                        "type": "string",
+                        "pattern": "^\\d+(/[1-9]\\d*)?$",
+                        "description": "Quarter notes from the start of the song."
+                      },
+                      "cents": {
+                        "type": "number",
+                        "minimum": -100,
+                        "maximum": 100
+                      }
+                    },
+                    "required": [
+                      "at",
+                      "cents"
+                    ],
+                    "additionalProperties": false
+                  }
                 },
                 "word": {
                   "type": "string",
@@ -169,6 +203,12 @@
                   "minimum": -24,
                   "maximum": 24,
                   "description": "Decibels above or below this singer's average over the song. Printed loudness marks and accents are counted in."
+                },
+                "balance": {
+                  "type": "number",
+                  "minimum": -24,
+                  "maximum": 0,
+                  "description": "The level from the analysis that loudness was made from. Only where a person chose the balance of a chord under the note, so that a program can tell which balance is in the singing. From version 0.34."
                 },
                 "phraseEnd": {
                   "enum": [

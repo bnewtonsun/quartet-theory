@@ -21,6 +21,18 @@ public static class Native {
     }
     [DllImport("user32.dll", SetLastError = true)] static extern bool InitializeTouchInjection(uint count, uint show);
     [DllImport("user32.dll", SetLastError = true)] static extern bool InjectTouchInput(uint count, [In] Touch[] touches);
+    [StructLayout(LayoutKind.Sequential)] public struct Area { public int width, height; }
+    [ComImport, Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IPictures { [PreserveSig] int GetImage(Area size, int flags, out IntPtr bitmap); }
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
+    static extern void SHCreateItemFromParsingName(string path, IntPtr context, ref Guid kind, [MarshalAs(UnmanagedType.Interface)] out IPictures item);
+    /// <summary>The icon that a folder shows for a file, as a bitmap.</summary>
+    public static IntPtr Icon(string path, int size) {
+        var kind = typeof(IPictures).GUID; IPictures item; IntPtr bitmap;
+        SHCreateItemFromParsingName(path, IntPtr.Zero, ref kind, out item);
+        Marshal.ThrowExceptionForHR(item.GetImage(new Area { width = size, height = size }, 4, out bitmap));
+        return bitmap;
+    }
     static int Send(uint flags, int x, int y) {
         var t = new Touch(); t.pointer.kind = 2; t.pointer.flags = flags; t.pointer.x = x; t.pointer.y = y;
         t.mask = 7; t.orientation = 90; t.pressure = 32000; t.left = x - 2; t.right = x + 2; t.top = y - 2; t.bottom = y + 2;
@@ -51,7 +63,7 @@ function Get-Windows { $AE::RootElement.FindAll("Children", $all) | Where-Object
 
 function Wait-Dialog {
     for ($i = 0; $i -lt 60; $i++) {
-        foreach ($p in Get-Process Barbershop, powershell -ErrorAction SilentlyContinue | Where-Object Id -ne $PID) {
+        foreach ($p in Get-Process Barbershop, msedgewebview2, powershell -ErrorAction SilentlyContinue | Where-Object Id -ne $PID) {
             foreach ($w in $AE::RootElement.FindAll("Children", (New-Object System.Windows.Automation.PropertyCondition($AE::ProcessIdProperty, $p.Id)))) {
                 if ($w.Current.ClassName -eq "#32770") { return $w }
                 $d = Find $w $AE::ClassNameProperty "#32770"
@@ -73,7 +85,8 @@ switch ($Do) {
         $title = $d.Current.Name
         Start-Sleep -Milliseconds 700  # its parts load one after the other
         if ($Text) {
-            $name = Find $d $AE::AutomationIdProperty "1001" "Edit"
+            $name = Find $d $AE::AutomationIdProperty "1001" "Edit"  # when saving
+            if (-not $name) { $name = Find $d $AE::AutomationIdProperty "1148" "Edit" }  # when opening
             $box = [IntPtr]$name.Current.NativeWindowHandle
             [Native]::SendMessageW($box, 0x00B1, [IntPtr]::Zero, [IntPtr]-1) | Out-Null  # chooses all of the suggested name
             foreach ($letter in $Text.ToCharArray()) { [Native]::SendMessageW($box, 0x0102, [IntPtr][int]$letter, [IntPtr]::Zero) | Out-Null }  # types over it
@@ -82,6 +95,23 @@ switch ($Do) {
         # WM_COMMAND, as when the button is pressed: 1 is OK or Save, 2 is Cancel.
         [Native]::PostMessageW($d.Current.NativeWindowHandle, 0x0111, [IntPtr][int]$Button, [IntPtr]::Zero) | Out-Null
         ConvertTo-Json -Compress @{ title = $title; words = $words; typed = $typed }
+    }
+    "allow" {  # presses the button that lets the app change a file
+        $seen = @()
+        for ($i = 0; $i -lt 40; $i++) {
+            $seen = @()
+            foreach ($b in $AE::RootElement.FindAll("Descendants", (New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)))) {
+                $name = $b.Current.Name
+                $seen += $name
+                if ($name -match "^(Allow|Save changes|Edit file|Edit files|Allow this time|Yes)") {
+                    $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+                    ConvertTo-Json -Compress @{ pressed = $name }
+                    exit
+                }
+            }
+            Start-Sleep -Milliseconds 500
+        }
+        throw "No button allows it. There are: $($seen -join ', ')"
     }
     "front" {
         $id = 0
@@ -102,6 +132,16 @@ switch ($Do) {
     }
     "finger" {  # -Text is the places on the screen that a finger slides through, such as "400 300 500 350"
         ConvertTo-Json -Compress @{ fault = [Native]::Finger([int[]]$Text.Split(" ")) }
+    }
+    "icon" {  # how much of a file's icon has the dark red of the app's own, from 0 to 1
+        $icon = [System.Drawing.Image]::FromHbitmap([Native]::Icon($Text, 48))
+        $red = 0
+        for ($x = 0; $x -lt 48; $x++) { for ($y = 0; $y -lt 48; $y++) { $c = $icon.GetPixel($x, $y); if ($c.R -gt 70 -and $c.R -lt 150 -and $c.G -lt 60 -and $c.B -lt 80) { $red++ } } }
+        ConvertTo-Json -Compress @{ red = [math]::Round($red / 48 / 48, 2) }
+    }
+    "open" {  # as if double-clicked in a folder
+        Invoke-Item -LiteralPath $Text
+        '{}'
     }
     "close" {
         (Get-Process Barbershop).CloseMainWindow() | Out-Null

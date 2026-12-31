@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from build_song import build
+from build_song import build, make as make_song, pure, settle
 from pronounce import look_up, syllables, work_out
 
 CONTRACT = Path(__file__).resolve().parent.parent / "contract"
@@ -82,12 +82,42 @@ def starts(note): return {p["symbol"]: p.get("start") for p in note["phonemes"]}
 def test_the_sample_project_gives_the_sample_song(tmp_path):
     assert build(CONTRACT / "sample-project", tmp_path / "song.json") == ([], {})
     made, wanted = json.loads((tmp_path / "song.json").read_text()), json.loads((CONTRACT / "sample-song.json").read_text())
-    # The tied tenor note is tuned for Gb7, which lasts longer under it than C7.
-    note = next(n for n in made["parts"][0]["notes"] if n["id"] == "n4T.1")
-    assert note["cents"] == -31
-    note["cents"] = -14
-    # Song files are the same in 0.7 and 0.8. The older number keeps scripts working that were installed before 0.8.
-    assert {**made, "contractVersion": wanted["contractVersion"]} == wanted
+    assert made == wanted
+    tenor = made["parts"][0]["notes"]
+    assert [n["cents"] for n in tenor] == [-4, -24, 2, -14, 0]  # its two Cs share the way from a fifth to a flat seventh
+    assert tenor[3]["bends"] == [dict(at="8", cents=-31)]  # the tied note over C7 and then Gb7
+    assert max(n["cents"] for n in made["parts"][1]["notes"]) == 0 and not any("bends" in n for n in made["parts"][1]["notes"])
+
+
+def test_the_balance_says_how_loud_each_singer_is_and_the_notes_do_not(tmp_path):
+    shutil.copytree(CONTRACT / "sample-project", tmp_path / "p")
+    path, settings = tmp_path / "p/corrected/analysis.json", tmp_path / "p/vocals/settings.json"
+    def made(by=0, follow=1):
+        analysis = json.loads((CONTRACT / "sample-project/corrected/analysis.json").read_text())
+        for m in (m for c in analysis["chords"] for m in c["members"]): m["level"] += by if m["voice"] == "B" else 0
+        path.write_text(json.dumps(analysis))
+        settings.write_text(json.dumps({**json.loads(settings.read_text()), "followLevels": follow}))
+        song = make_song(tmp_path / "p")[0]
+        return song["contractVersion"], [p.get("level") for p in song["parts"]], [[n["loudness"] for n in p["notes"]] for p in song["parts"]]
+    usual, softer = made(), made(-6)
+    assert usual[0] == softer[0] == "0.37" and max(usual[1]) == max(softer[1]) == 0 and usual[2] == softer[2]
+    gaps = [[level - x[1][3] for level in x[1][:3]] for x in (usual, softer)]
+    assert [b - a for a, b in zip(*gaps)] == pytest.approx([6, 6, 6], abs=.11)
+    assert made(follow=0)[1] == [None] * 4
+
+
+def test_a_pitch_sung_again_moves_a_little_at_a_time():
+    assert settle([0.0, -14.0, 5.0], [(0, 1), (1, 2)]) == [0, -14, 5]
+    assert settle([2.0, -31.0], [(0, 1)]) == [-4.5, -24.5]
+    tuned = settle([16.0, -31.0, -31.0, 18.0], [(0, 1), (1, 2), (2, 3)])
+    assert max(abs(b - a) for a, b in zip(tuned, tuned[1:])) < 20.1
+
+
+def test_the_key_note_stays_near_the_piano():
+    chord = dict(quality="dominant-seventh", confidence=1)
+    assert pure(chord, dict(degree="b7", pitch=53), "T", 5) == -14 and pure(chord, dict(degree="b7", pitch=53), "T", 0) == -31
+    assert pure(chord, dict(degree="b7", pitch=53), "L", 0) == 0 and pure(chord, dict(degree="3", pitch=53), "L", 0) == -14
+    assert pure({**chord, "confidence": .4}, dict(degree="b7", pitch=53), "T", 0) == 0
 
 
 def test_a_whole_song_from_the_app(tmp_path):
@@ -255,6 +285,8 @@ def test_corrections_by_ear_win_and_their_rules_reach_other_words(tmp_path, monk
     import pronounce
     sung = lambda word, count=1: "|".join(" ".join(s) for s in syllables(word, count))
     assert sung("solid", 2) == "s ao|l ih d" and sung("hatred", 2) == "hh ey|tr eh d"
+    assert (sung("simplify", 3), sung("testify", 3)) == ("s ih m|p l ih|f ay", "t eh|s t ih|f ay")
+    assert (sung("possibility", 5), sung("abilities", 4)) == ("p aa|s ax|b ih|l ih|dx iy", "ax|b ih|l ih|dx iy z")
     assert (sung("and"), sung("song"), sung("call"), sung("more")) == ("ae n d", "s aa ng", "k aa ll", "m ao r")
     assert (sung("darkness", 2), sung("endless", 2), sung("sadness", 2)) == ("d aa r k|n eh s", "eh n d|l eh s", "s ae d|n eh s")
     assert (sung("water", 2), sung("party", 2), sung("wanted", 2)) == ("w aa|dx er", "p aa r|d iy", "w aa n|t eh d")
@@ -284,6 +316,18 @@ def test_a_singer_with_one_word_of_their_own_still_shares_the_others(song):
     assert sung(song({"L": [lead], "T": ["1:love 1 1 1:me"]})[1]["T"]) == ["love", "-", "-", "me"]
     assert sung(song({"L": [lead, lead], "T": ["1:love 1:me 1:so 1:well", "1 1 1 1:doo"]})[1]["T"])[4:] == ["-", "-", "-", "doo"]
     assert sung(song({"L": [lead, lead], "T": ["1:love/slur 1/unslur 1:so 1:well", "1 1 1 1:doo"]})[1]["T"])[4:] == ["doo", "dah", "dee", "doo"]
+
+
+def test_a_misread_word_is_sung_as_the_others_sing_it(song):
+    lead = "4:down 2:do 2:your"
+    _, notes, report = song({"L": [lead], "R": ["2:doyn 2:down 2 2"]}, unit=2)
+    assert [n.get("word") for n in notes["R"]] == ["down", "down", "do", "your"]
+    assert report["misread words"] == ['"doyn" as "down"'] and "unknown words" not in report
+    # A word that is right, or one that is nothing like the other, stays as it is printed.
+    _, notes, report = song({"L": [lead], "R": ["2:town 2:down 2 2"]}, unit=2)
+    assert notes["R"][0]["word"] == "town" and "misread words" not in report
+    _, notes, report = song({"L": [lead], "R": ["2:zzyx 2:down 2 2"]}, unit=2)
+    assert notes["R"][0]["word"] == "zzyx" and report["unknown words"] == ["zzyx"] and "misread words" not in report
 
 
 def test_a_singer_without_words_shares_those_that_fall_on_their_notes(song):

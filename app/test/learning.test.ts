@@ -90,6 +90,11 @@ test("a song without tracks says so, and tracks can be added", async () => {
   await page.waitForSelector(".cell[aria-label='Tenor solo']");
   assert.deepEqual(readdirSync(join(library, "Aura Lee")), ["Aura Lee - Tenor-Solo.mp3"]);
   assert.ok(await page.locator("#own-mix").isDisabled(), "one voice is no mix");
+  assert.ok(await page.locator("#mix-T").isDisabled());
+  assert.match(await page.locator("#own-mix-hint").innerText(), /sliders are gray because/);
+  await page.click("#track-chords button");
+  await page.waitForSelector("#adjust input");
+  await page.click("#tab-tracks");
 });
 
 test("tracks that come into the folder are found, whatever they are called", async () => {
@@ -215,6 +220,7 @@ test("the chord and the words light up while a track plays, in the music and on 
 });
 
 test("tracks in another key than the music are named, and those of the same key come first", async () => {
+  await page.click("#bar-control");
   await page.click("[aria-label='Up a half step']");
   await page.waitForSelector("#track-key >> text=these tracks are in the original key, B♭ major. The music is in B major now.");
   const moved = join(library, "Aura Lee (B major)");
@@ -227,6 +233,63 @@ test("tracks in another key than the music are named, and those of the same key 
   await page.click("#original-key");
   await page.waitForFunction(() => !document.querySelector<HTMLSelectElement>("#track-set")?.selectedOptions[0].textContent?.includes("major"));
   assert.equal(await page.locator("#track-key").count(), 0);
+});
+
+test("the chosen folder is remembered for each key of a song", async () => {
+  const shown = (): Promise<string | null | undefined> => page.evaluate(() => document.querySelector<HTMLSelectElement>("#track-set")?.selectedOptions[0].textContent);
+  const usual = await shown(), kept = page.waitForResponse((r) => r.url().includes("/choose?") && r.ok());
+  await page.selectOption("#track-set", { label: (await page.locator("#track-set option").allTextContents()).find((o) => o.startsWith("Aura Lee (B major)"))! });
+  await kept;
+  const chosen = await shown();
+  assert.notEqual(chosen, usual);
+  await page.waitForSelector("#track-key");
+  await page.reload();
+  await page.setInputFiles("input[type=file]", example);
+  await page.waitForSelector("g.note .degree");
+  await page.click("#tab-tracks");
+  await page.waitForSelector("#track-set");
+  assert.equal(await shown(), chosen, "after the app was closed");
+  renameSync(join(library, "Aura Lee (B major)"), join(home, "away"));
+  await page.evaluate(() => { window.dispatchEvent(new Event("focus")); });
+  await page.waitForFunction((was) => document.querySelector<HTMLSelectElement>("#track-set")?.selectedOptions[0].textContent !== was, chosen);
+  renameSync(join(home, "away"), join(library, "Aura Lee (B major)"));
+  await page.evaluate(() => { window.dispatchEvent(new Event("focus")); });
+  await page.waitForFunction((was) => document.querySelector<HTMLSelectElement>("#track-set")?.selectedOptions[0].textContent === was, chosen);
+});
+
+test("the simple view lists only the tracks of the chosen part", async () => {
+  const names = (): Promise<string[]> => page.locator(".own-tracks strong").allTextContents();
+  await page.click("#menu-button");
+  await page.click("#view-entry");
+  await page.selectOption("#i-sing", "R");
+  await page.click("#tab-tracks");
+  await page.waitForSelector(".own-tracks");
+  assert.deepEqual(await names(), ["Only me", "Me louder", "Me on the left", "All but me"]);
+  assert.ok(await page.locator(".own-tracks button").evaluateAll((all) => all.every((b) => /Bari/.test((b as HTMLElement).title))));
+  for (const gone of [".grid", ".own-mix", ".lean", "#track-chords"]) assert.equal(await page.locator(`${gone}:visible`).count(), 0, gone);
+  for (const there of ["#track-add", "#track-elsewhere"]) assert.ok(await page.isVisible(there), `${there} stays when there are tracks`);
+  await page.click(".own-tracks >> text=All but me");
+  await page.waitForSelector("[aria-label='Pause the track']");
+  assert.deepEqual((await heard()).flat().includes("Baritone"), false);
+  await keep("simple");
+  await page.click("#track-play");
+  await page.click("#view-mode");
+  await page.click("#tab-tracks");
+  await page.waitForSelector(".grid");
+  assert.ok(await page.isVisible(".own-mix"));
+});
+
+test("sound files that are dropped on the window become tracks of the open song", async () => {
+  await page.click("#tab-chord");
+  await page.evaluate(() => {
+    const data = new DataTransfer(), bytes = new Uint8Array(4000);
+    bytes.set([0x49, 0x44, 0x33, 4]);
+    data.items.add(new File([bytes], "Rehearsal take.mp3", { type: "audio/mpeg" }));
+    document.querySelector(".viewer")!.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true }));
+  });
+  await page.waitForSelector("text=Rehearsal take");
+  assert.equal(await page.locator("#tab-tracks").getAttribute("aria-selected"), "true");
+  assert.equal(await page.locator("h1").innerText(), "Aura Lee", "the song stays open");
 });
 
 test("all six tabs fit in the narrowest panel", async () => {

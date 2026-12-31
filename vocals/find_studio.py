@@ -1,7 +1,9 @@
 """Looks for Synthesizer V Studio 2 on this computer, and says whether it can work with the app."""
 import json
 import os
+import plistlib
 import re
+import sys
 import time
 from pathlib import Path
 from xml.etree import ElementTree
@@ -13,6 +15,7 @@ MOST_PROJECTS, MOST_BYTES = 60, 30_000_000
 PAUSE, SETTLED = 5, 3  # seconds between two rounds of writing the list of voices, and after which one has ended
 SHOP = 20  # voices in alphabetical order that are surely the shop's part of that list. It has more than 100
 ONLY_IN_CLOUD = 0x1000 | 0x400000  # Windows marks such files as offline, or as fetched when they are read
+NOT_HERE = 0x40000000  # macOS marks files so that are only in iCloud or another online folder (SF_DATALESS)
 UNINSTALL = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"
 
 
@@ -62,6 +65,27 @@ def look_on_windows(programs=None, folders=None, version_of=None):
     for folder in {f.resolve() for base in folders for f in base.glob("Synthesizer V Studio*") if (f / PROGRAM).is_file()} - seen:
         found.append(agree(version_of(folder / PROGRAM), (NAME.match(folder.name) or [None, None])[1]))
     return found
+
+
+def mac_programs(folders=None):
+    """[(version, the .app)] of Synthesizer V Studio on a Mac. An empty text is a version that cannot be read."""
+    found = []
+    for app in sorted(a for f in folders or (Path("/Applications"), Path.home() / "Applications") for deep in ("*.app", "*/*.app") for a in f.glob(deep)):
+        kind = NAME.match(app.stem)
+        if not kind: continue
+        try: about = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+        except (OSError, ValueError, plistlib.InvalidFileException): continue  # not a program, or one that is half deleted
+        found.append((agree(str(about.get("CFBundleShortVersionString") or about.get("CFBundleVersion") or ""), kind[1]), app))
+    return found
+
+
+def look_on_a_mac(folders=None): return [version for version, _ in mac_programs(folders)]
+
+
+def find_mac_program(folders=None):
+    """The .app that opens a project, or None."""
+    good = [(numbers(v), app) for v, app in mac_programs(folders) if numbers(v) >= NEEDED]
+    return max(good)[1] if good else None
 
 
 def find_program(programs=None, folders=None, version_of=None):
@@ -144,17 +168,17 @@ def remembered_projects(home=None):
         try: facts = path.stat()
         except (OSError, ValueError): continue
         # Reading a file that is only in the cloud would download it.
-        if path.suffix.lower() == ".svp" and facts.st_size < MOST_BYTES and not getattr(facts, "st_file_attributes", 0) & ONLY_IN_CLOUD: found[path] = facts.st_mtime
+        if path.suffix.lower() == ".svp" and facts.st_size < MOST_BYTES and not getattr(facts, "st_file_attributes", 0) & ONLY_IN_CLOUD and not getattr(facts, "st_flags", 0) & NOT_HERE: found[path] = facts.st_mtime
     return sorted(found, key=found.get, reverse=True)[:MOST_PROJECTS]
 
 
 def find_studio(look=None, home=None):
     """dict(found, version, scripts, problem). `problem` is None when the app can work with it."""
     home, needed = home or user_folder(), ".".join(map(str, NEEDED))
-    versions = (look or (look_on_windows if os.name == "nt" else list))()
+    versions = (look or (look_on_windows if os.name == "nt" else look_on_a_mac if sys.platform == "darwin" else list))()
     good = [v for v in versions if not v or numbers(v) >= NEEDED]
     # An unusual installation can still be told by the folder that the program made, but not when only an older one is there.
-    if good or not versions and home.is_dir():
+    if good or not versions and os.path.isdir(home):  # is_dir fails when a virus scanner refuses the folder
         version = max(good, key=numbers, default="")
         return dict(found=True, version=version or None, scripts=home / "scripts", problem=None)
     if versions:

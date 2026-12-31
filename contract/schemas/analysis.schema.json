@@ -14,7 +14,8 @@
         "0.6",
         "0.7",
         "0.8",
-        "0.29"
+        "0.29",
+        "0.34"
       ]
     },
     "scoreSha256": {
@@ -187,7 +188,7 @@
                   "type": "number",
                   "minimum": -24,
                   "maximum": 0,
-                  "description": "How loud this note should be, in decibels compared with the loudest note of the chord, which is 0. Every member has one, or none has."
+                  "description": "How loud this note should be, in decibels under full volume. The loudest note of the chord has 0, unless a person made the chord softer. Every member has one, or none has."
                 }
               },
               "required": [
@@ -312,7 +313,14 @@
           "balance": {
             "type": "string",
             "minLength": 1,
-            "description": "One or two plain sentences on why the levels are as they are. Only beside levels."
+            "description": "One or two plain sentences on why the levels are as they are. Only beside levels, and left out when balanceFrom says that a person chose them."
+          },
+          "balanceFrom": {
+            "enum": [
+              "chord",
+              "kind"
+            ],
+            "description": "A person chose the levels: for this chord, or for every chord with its quality. From version 0.34."
           }
         },
         "required": [

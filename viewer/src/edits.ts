@@ -1,13 +1,13 @@
 /** Applies corrections to a copy of the score. The reader's own file is never changed. */
 import type { Edit, VoiceName } from "./contract.ts";
-import { keyAlter, parsePitch, type Pitch, quarters } from "./pitch.ts";
+import { respellMeasure } from "./accidentals.ts";
+import { parsePitch, type Pitch, quarters } from "./pitch.ts";
 import { Relay, shapeNote } from "./relay.ts";
 import { verseOf } from "./score.ts";
 import { readSigns, signsText, writeMark, writeSigns } from "./signs.ts";
+import { correctSignatures } from "./signature.ts";
 import { settleTies } from "./ties.ts";
-import { after, child, drop, insertBefore, kids, make, num, parseXml, text, toXml } from "./xml.ts";
-
-export const SIGNS: Record<number, string> = { [-2]: "flat-flat", [-1]: "flat", 0: "natural", 1: "sharp", 2: "double-sharp" };
+import { after, child, drop, insertBefore, kids, make, num, parseXml, toXml } from "./xml.ts";
 
 export const isApplied = (e: Edit): boolean => (e.status ?? "applied") === "applied";
 export const isPerson = (e: Edit): boolean => e.by?.kind !== "ai";
@@ -35,11 +35,14 @@ export function openProposals(edits: Edit[]): Proposal[] {
   return [...out].map(([name, all]) => ({ name, edits: all }));
 }
 
+/** What is followed elsewhere: chord names, keys and the melody by the analyzer, the names around the music by the screen, and signatures before everything else. */
+export const ELSEWHERE: ReadonlySet<string> = new Set(["chord-name", "key", "melody", "title", "arranger", "key-signature"]);
+
 export interface Applied { xml: string; skipped: { edit: Edit; why: string }[] }
 
 export function applyEdits(xml: string, edits: Edit[], voices: VoiceName[]): Applied {
-  // A chord name, a key or who has the melody changes no note. The analyzer follows those.
-  const active = edits.filter((e) => isApplied(e) && e.op !== "confirm" && e.op !== "reject" && e.field !== "chord-name" && e.field !== "key" && e.field !== "melody");
+  xml = correctSignatures(xml, edits).xml;
+  const active = edits.filter((e) => isApplied(e) && e.op !== "confirm" && e.op !== "reject" && !ELSEWHERE.has(e.field ?? ""));
   if (!active.length) return { xml, skipped: [] };
   const doc = parseXml(xml);
   refine(doc, active);
@@ -175,37 +178,4 @@ export function setLyric(doc: Document, note: Element, words: string, verse: num
     if (later) note.insertBefore(lyric, later); else insertBefore(note, lyric, ["play"]);
   }
   return "";
-}
-
-/** Prints the accidentals a changed measure needs. Ones already on other notes stay, as the arranger may have added reminders. */
-export function respellMeasure(doc: Document, measure: Element, changed: Set<Element>): void {
-  let fifths = 0;
-  for (const m of kids(measure.parentNode!, "measure")) {
-    for (const a of kids(m, "attributes")) if (child(a, "key", "fifths")) fifths = num(child(a, "key", "fifths"));
-    if (m === measure) break;
-  }
-  const timed: { at: number; note: Element }[] = [];
-  let t = 0, last = 0;
-  for (const el of kids(measure)) {
-    const d = num(child(el, "duration"));
-    if (el.tagName === "backup") t -= d;
-    else if (el.tagName === "forward") t += d;
-    else if (el.tagName === "note") {
-      timed.push({ at: child(el, "chord") ? last : t, note: el });
-      if (!child(el, "chord")) { last = t; t += d; }
-    }
-  }
-  const state = new Map<string, number>();
-  for (const { note } of timed.sort((a, b) => a.at - b.at)) {
-    const p = child(note, "pitch");
-    if (!p) continue;
-    const step = text(child(p, "step")), alter = num(child(p, "alter"));
-    const line = `${step}${text(child(p, "octave"))}/${text(child(note, "staff"))}`;
-    const needed = alter !== (state.get(line) ?? keyAlter(step, fifths));
-    const old = child(note, "accidental");
-    const held = kids(note, "tie").some((x) => x.getAttribute("type") === "stop");
-    if (old && (changed.has(note) || needed)) drop(old);
-    if (needed && !held) insertBefore(note, make(doc, "accidental", SIGNS[alter]), after("accidental"));
-    if (!held) state.set(line, alter);
-  }
 }

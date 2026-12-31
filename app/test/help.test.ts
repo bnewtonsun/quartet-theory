@@ -47,8 +47,13 @@ test("Help is there before and after a song is opened, and About says which copy
   await shot("menu");
   await page.click("#menu >> text=About");
   assert.match(await page.locator("dialog").innerText(), /Build: 9\.9 \(2026-12-24, 1a2b3c4d\)[^]*Synthesizer V[^]*everything else works without it[^]*On this PC: The app has not found/);
-  const source = "https://github.com/bnewtonsun/quartet-theory";
-  assert.deepEqual(await page.locator("dialog a[target=_blank]").evaluateAll((all) => all.map((a) => a.getAttribute("href"))), [`${source}/issues`, "https://store.dreamtonics.com/product/synthesizer-v-studio-2-pro/", source]);
+  const source = "https://github.com/bnewtonsun/quartet-theory", form = await page.locator("dialog >> text=Report a problem").getAttribute("href");
+  assert.match(form!, /^https:\/\/(forms\.gle|docs\.google\.com\/forms)\/./);
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.click("dialog >> text=Copy the address");
+  await page.waitForSelector("dialog >> text=Copied.");
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "QuartetTheoryApp@gmail.com");
+  assert.deepEqual(await page.locator("dialog a[target=_blank]").evaluateAll((all) => all.map((a) => a.getAttribute("href"))), [form, `${source}/issues`, "https://store.dreamtonics.com/product/synthesizer-v-studio-2-pro/", source]);
   const words = await page.locator("dialog").innerText();
   for (const part of ["Ben Newton", "On your PC", "In a data center of Anthropic", "Christian Liebhardt", "Python Software Foundation", "JUCE", "Respect copyright", "Leave the art to people"]) assert.ok(words.includes(part), part);
   assert.doesNotMatch(words, /\[|\*\*/, "nothing is left to fill in");
@@ -155,7 +160,7 @@ test("every button and tab that the guide names in bold is in the app", async ()
   const { GUIDE } = await import("../../viewer/src/guide.ts"), { readFile, readdir } = await import("node:fs/promises");
   const folder = new URL("../../viewer/src/", import.meta.url);
   const code = (await Promise.all((await readdir(folder)).filter((f) => f.endsWith(".ts") && !["guide.ts", "about.ts"].includes(f)).map((f) => readFile(new URL(f, folder), "utf8")))).join("\n");
-  const plain = new Set(["The name above the staff", "The blue number beside a note", "An orange name with a question mark", "An orange ring", "A dashed blue ring", "Green behind a note", "About the music", "A folder", "A songbook", "Claude", "PDF files", "Pictures of a page", "Songs you saved", "MusicXML files", "−", "+", "Tenor, Lead, Baritone, Bass", "Space", "Left and right arrow", "Enter", "Escape", "Tab"]);
+  const plain = new Set(["Ctrl and S", "Ctrl, Shift and S", "The name above the staff", "The blue number beside a note", "An orange name with a question mark", "An orange ring", "Orange words", "A dashed blue ring", "Green behind a note", "About the music", "A folder", "A songbook", "Claude", "PDF files", "Pictures of a page", "Songs you saved", "MusicXML files", "−", "+", "Tenor, Lead, Baritone, Bass", "Space", "Left and right arrow", "Enter", "Escape", "Tab"]);
   const bold = GUIDE.flatMap((t) => t.entries).flatMap((e) => e.body).flatMap((b) => (typeof b === "string" ? [b] : Array.isArray(b) ? b : b.steps)).flatMap((s) => s.split("**").filter((_, i) => i % 2));
   assert.ok(bold.length > 80);
   // Bold sentences that begin a list describe something and are no labels.
@@ -164,20 +169,52 @@ test("every button and tab that the guide names in bold is in the app", async ()
 });
 
 test("one menu holds everything, with saving only when a song is open", async () => {
+  const simple = ["Simple view", "Learn one part, with fewer buttons"];
   const shown = async (): Promise<string[]> => (await page.locator("#menu").innerText()).split("\n").map((t) => t.trim()).filter(Boolean);
   await page.goto(server.resolvedUrls!.local[0]);
   await page.waitForSelector("#menu-button");
   await page.click("#menu-button");
-  assert.deepEqual(await shown(), ["Open", "User guide", "What's new", "About"]);
+  assert.deepEqual(await shown(), ["Open", ...simple, "Settings", "User guide", "What's new", "About"]);
   await page.keyboard.press("Escape");
   await page.setInputFiles("input[type=file]", new URL("./aura-lee.barbershop", import.meta.url).pathname);
   await page.waitForSelector("g.note .degree");
-  assert.deepEqual(await page.locator(".top button:visible").evaluateAll((all) => all.map((b) => b.getAttribute("aria-label") ?? b.textContent)), ["Song map", "Original page", "Menu"]);
+  assert.deepEqual(await page.locator(".top button:visible").evaluateAll((all) => all.map((b) => b.getAttribute("aria-label") ?? b.textContent)), ["Song details", "Song map", "Original page", "Menu"]);
   await page.click("#menu-button");
-  assert.deepEqual(await shown(), ["Open", "Save", "User guide", "What's new", "About"]);
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
+  assert.deepEqual(await shown(), ["Open", "Save", "Everything, with your corrections", "Export", "Song details", "Correct the title, arranger, key, tempo or style", ...simple, "Settings", "User guide", "What's new", "About"]);
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
-  assert.equal(await page.locator("#save-menu button:visible").count(), 5);
+  assert.equal(await page.locator("#export-menu button:visible").count(), 4);
   await page.keyboard.press("Escape");
+});
+
+test("on a Mac, the help speaks of a Mac and its keys", async () => {
+  const mac = await browser.newPage();
+  await mac.addInitScript(() => Object.defineProperty(navigator, "platform", { get: () => "MacIntel" }));
+  await mac.goto(server.resolvedUrls!.local[0]);
+  const read = async (what: string): Promise<string> => {
+    await mac.click("#menu-button");
+    await mac.click(`#menu >> text=${what}`);
+    const words = await mac.locator("dialog").evaluate((d) => d.textContent!);
+    await mac.locator("dialog form button").click();
+    return words;
+  };
+  const guide = await read("User guide"), about = await read("About");
+  assert.match(guide, /⌘/);
+  assert.match(about, /On your Mac/);
+  assert.match(about, /Electron/);
+  for (const words of [guide, about]) assert.doesNotMatch(words, /\bPCs?\b|Ctrl|Windows|WebView2|right-click/);
+  await mac.close();
+});
+
+test("a part of the app that arrives cut off is loaded again, and a white window never stays", async () => {
+  const other = await browser.newPage();
+  let cut = 2;
+  await other.route("**/assets/index-*.js", (r) => cut-- > 0 ? r.abort("connectionreset") : r.continue());
+  await other.goto(server.resolvedUrls!.local[0]);
+  await other.waitForSelector(".intro", { timeout: 15000 });
+  assert.equal(await other.evaluate(() => sessionStorage.length), 0, "the next fault gets all its tries");
+  cut = Infinity;
+  await other.goto(server.resolvedUrls!.local[0]);
+  await other.waitForSelector("text=A part of the app did not load", { timeout: 25000 });
+  await other.close();
 });

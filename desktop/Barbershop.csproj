@@ -12,9 +12,9 @@
     <Product>Quartet Theory</Product>
     <!-- The program's own version, not the app's: the one in which src/ or the icon last changed. As long as it stays, every build gives the same file,
          byte for byte, so that what a virus scanner's makers approved stays approved. Barbershop.sha256 notices a change. -->
-    <Version>0.25.0</Version>
-    <FileVersion>0.25.0.0</FileVersion>
-    <InformationalVersion>0.25</InformationalVersion>
+    <Version>0.31.0</Version>
+    <FileVersion>0.31.0.0</FileVersion>
+    <InformationalVersion>0.31</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Company>Quartet Theory</Company>
     <ApplicationIcon>barbershop.ico</ApplicationIcon>
@@ -26,7 +26,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="src/*.cs" />
-    <EmbeddedResource Include="src/starting.html" LogicalName="starting.html" />
     <Reference Include="System.Net.Http" />
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Drawing" />

@@ -1,7 +1,7 @@
 /** Turns the printed score into timed notes: repeats written out, ties joined, fermatas held. */
 import { midiOf } from "./pitch.ts";
 import { type Score, syllableAt } from "./score.ts";
-import { type Bar, loudness, mainSpeed, paces, playOrder, stress, touch } from "./signs.ts";
+import { type Bar, isCompound, loudness, mainSpeed, paces, playOrder, stress, touch } from "./signs.ts";
 
 export interface SungNote {
   /** Every printed note that is tied into this one. */
@@ -49,7 +49,7 @@ export function perform(score: Score, bpm = printedTempo(score), follow = true):
   const bars = order.map((measure): Bar => {
     const m = score.measures[measure], place = (ticks: number): number => (ticks - m.start) / quarter, at = sung;
     sung += m.length / quarter;
-    return { at, size: m.length / quarter, cut: m.cut, marks: follow ? m.marks : [], held: byMeasure[measure].filter((n) => n.fermata).map((n) => place(n.start + n.length)), onsets: byMeasure[measure].filter((n) => n.pitch).map((n) => place(n.start)) };
+    return { at, size: m.length / quarter, cut: m.cut, compound: isCompound(m.meter), marks: follow ? m.marks : [], held: byMeasure[measure].filter((n) => n.fermata).map((n) => place(n.start + n.length)), onsets: byMeasure[measure].filter((n) => n.pitch).map((n) => place(n.start)) };
   });
   const speeds = bars.length ? paces(bars, base) : [];
 

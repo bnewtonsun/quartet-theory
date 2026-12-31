@@ -23,7 +23,7 @@ def assemble(pages, files, work):
     number = package.version()["version"]
     parts = (re.findall(r"\d+", number) + ["0"] * 4)[:4]
     # The same files as the ZIP version, except for what starts that one and installs its Python. This version brings its Python along.
-    contents = package.contents(pages)
+    contents = package.contents(pages) | {"app/starting.html": HERE / "starting.html"}
     name_of_build = package.build_name(contents | {"desktop/runtime.py": HERE / "runtime.py"})
     for name in (package.START, "reader/windows/start.ps1", "reader/windows/requirements.lock"): del contents[name]
     for name, source in contents.items():
@@ -45,7 +45,7 @@ def build(pages, target, same=None):
         made = hashlib.sha256((files / "Barbershop.exe").read_bytes()).hexdigest()
         if same and made != same: raise SystemExit(f"Barbershop.exe is not the file from before. If src/ or the icon changed on purpose, raise the version in Barbershop.csproj, build again, put the new checksum into {SAME.name}, and have the new file approved: {made}")
         makensis = shutil.which("makensis") or r"C:\Program Files (x86)\NSIS\makensis.exe"
-        values = dict(VERSION=number, NUMBER=".".join(parts), BUILD=(files / "app/build.txt").read_text(encoding="utf-8").strip(), FILES=files, ICON=HERE / "barbershop.ico", TARGET=pathlib.Path(target).resolve())
+        values = dict(VERSION=number, NUMBER=".".join(parts), BUILD=(files / "app/build.txt").read_text(encoding="utf-8").strip(), FILES=files, ICON=HERE / "barbershop.ico", SIDE=HERE / "installer.bmp", TARGET=pathlib.Path(target).resolve())
         subprocess.run([makensis, "-V2", "-WX", "-INPUTCHARSET", "UTF8", *(f"-D{k}={v}" for k, v in values.items()), str(HERE / "installer.nsi")], check=True)
 
 
