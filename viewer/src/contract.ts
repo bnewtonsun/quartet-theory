@@ -2,7 +2,8 @@
 
 export interface VoiceName { id: string; name: string; part: string; voice: string }
 
-export interface PageText { role: string; text: string; confidence: number; page?: number; box?: Box }
+/** `typed` is only set while the song is open: a person typed this text, so it is not what the page shows. */
+export interface PageText { role: string; text: string; confidence: number; page?: number; box?: Box; typed?: boolean }
 
 /** x, y, width, height as fractions of the page. */
 export type Box = [number, number, number, number];
@@ -32,7 +33,7 @@ export interface Reading {
 export interface KeyEntry { measureId: string; offset: string; tonic: string; mode: string; confidence: number; matchesPrinted: boolean; fifthsFromC?: number }
 
 export interface Member { noteId: string; voice: string; degree: string; printed: string; spelled: string; nonChordKind?: string;
-  /** Decibels compared with the loudest note of the chord, which is 0. */
+  /** Decibels compared with full volume. The loudest note of a chord has 0, unless a person made it softer. */
   level?: number }
 
 export interface Chord {
@@ -50,8 +51,10 @@ export interface Chord {
   missing: string[];
   alternatives: { name: string; confidence: number; reason: string }[];
   explanation: string;
-  /** Why the levels are as they are. */
+  /** Why the levels are as they are. Left out when a person chose them. */
   balance?: string;
+  /** Whose levels these are, when a person chose them: for this chord, or for every chord of its kind. */
+  balanceFrom?: "chord" | "kind";
   keyIndex?: number;
   fifthsFromC?: number;
   motion?: { toChordId: string; steps: number; kind: string };
@@ -91,7 +94,7 @@ export interface Edit {
   duration?: string;
   /** The singer of an inserted note. */
   voice?: string;
-  field?: "pitch" | "duration" | "voice" | "lyric" | "tie" | "chord-name" | "key" | "signs" | "mark" | "melody";
+  field?: "pitch" | "duration" | "voice" | "lyric" | "tie" | "chord-name" | "key" | "signs" | "mark" | "melody" | "key-signature" | "title" | "arranger";
   /** For a lyric: the verse, when it is not the first. */
   verse?: number;
   before?: string;
@@ -106,8 +109,9 @@ export interface Edit {
 /** `transpose` is how many half steps the song is moved from the key of the page. Everything else in the file is in the key of the page. */
 export interface Corrections { contractVersion: string; scoreSha256: string; transpose?: number; edits: Edit[] }
 
+const DETAILS = ["key-signature", "title", "arranger"];
 /** A project that uses nothing new stays readable for programs that only know the version before. */
-export const correctionsVersion = (edits: Edit[], transpose = 0): string => (edits.some((e) => e.field === "melody") ? "0.29" : transpose ? "0.24" : edits.some((e) => e.by?.through !== undefined) ? "0.22" : "0.12");
+export const correctionsVersion = (edits: Edit[], transpose = 0): string => (edits.some((e) => DETAILS.includes(e.field ?? "")) ? "0.35" : edits.some((e) => e.field === "melody") ? "0.29" : transpose ? "0.24" : edits.some((e) => e.by?.through !== undefined) ? "0.22" : "0.12");
 
 export async function sha256(data: string | Uint8Array): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", typeof data === "string" ? new TextEncoder().encode(data) : data.slice());

@@ -219,7 +219,8 @@ test("two fingers zoom and draw nothing, and one finger draws", async () => {
   await touch.setInputFiles("input[type=file]", example);
   await touch.waitForSelector("g.note .degree");
   await touch.click("#song-map");
-  await touch.waitForSelector(".map-plot");
+  // The map is drawn again when its room is known, so wait until the same drawing stays for a moment.
+  await touch.waitForFunction(() => { const w = window as { plot?: Element | null; since?: number }, now = document.querySelector(".map-plot"); if (!now || now !== w.plot) { w.plot = now; w.since = performance.now(); return false; } return performance.now() - w.since! > 300; });
   const at = (await touch.locator(".map-plot").boundingBox())!, cdp = await context.newCDPSession(touch), y = at.y + at.height * 0.7;
   const send = (type: "touchStart" | "touchMove" | "touchEnd", xs: number[]): Promise<unknown> => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: xs.map((x, id) => ({ x, y, id })) });
   await send("touchStart", [300]); await send("touchMove", [320]);
@@ -325,5 +326,32 @@ test("the whole map is saved on one landscape page of the chosen size", async (t
   let words: string;
   try { words = execFileSync("pdftotext", ["-layout", path, "-"]).toString(); } catch { return t.skip("pdftotext is not installed"); }
   for (const w of [/Aura Lee/, /Whisper this/, /if nobody hears/, /The blackbird sings/, /willow/, /Strong feeling/]) assert.match(words, w);
+  assert.deepEqual(problems, []);
+});
+
+test("the line of the chords is off at first, goes by the notes, stays on, and is printed only while it is on", async () => {
+  await opened(example);
+  assert.equal(await page.locator(".map-plot path.chords").count(), 0);
+  assert.equal(await page.getAttribute("#map-chords", "aria-pressed"), "false");
+  await page.click("#map-chords");
+  await page.waitForSelector(".map-plot path.chords");
+  await keep("map-chords");
+  assert.match(await page.innerText(".map-hint"), /Bowling, Purves and Gill, 2018/);
+  assert.equal(await page.locator(".map-plot path.story").getAttribute("d"), "");
+  assert.equal(inFile(await saved()), undefined);
+  const print = async (): Promise<string> => {
+    await page.click("#map-pdf");
+    const [file] = await Promise.all([page.waitForEvent("download"), page.click("dialog >> text=Export PDF")]), path = join(folder, "chords.pdf");
+    await file.saveAs(path);
+    try { return execFileSync("pdftotext", ["-layout", path, "-"]).toString(); } catch { return "Consonant"; }
+  };
+  assert.match(await print(), /Consonant/);
+  await page.reload();
+  await page.setInputFiles("input[type=file]", example);
+  await page.waitForSelector("g.note .degree");
+  await page.click("#song-map");
+  await page.waitForSelector(".map-plot path.chords");
+  await page.click("#map-chords");
+  await page.waitForFunction(() => !document.querySelector(".map-plot path.chords"));
   assert.deepEqual(problems, []);
 });

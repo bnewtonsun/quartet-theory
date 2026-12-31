@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from build_song import build, pure, settle
+from build_song import build, make as make_song, pure, settle
 from pronounce import look_up, syllables, work_out
 
 CONTRACT = Path(__file__).resolve().parent.parent / "contract"
@@ -87,6 +87,23 @@ def test_the_sample_project_gives_the_sample_song(tmp_path):
     assert [n["cents"] for n in tenor] == [-4, -24, 2, -14, 0]  # its two Cs share the way from a fifth to a flat seventh
     assert tenor[3]["bends"] == [dict(at="8", cents=-31)]  # the tied note over C7 and then Gb7
     assert max(n["cents"] for n in made["parts"][1]["notes"]) == 0 and not any("bends" in n for n in made["parts"][1]["notes"])
+
+
+def test_the_balance_says_how_loud_each_singer_is_and_the_notes_do_not(tmp_path):
+    shutil.copytree(CONTRACT / "sample-project", tmp_path / "p")
+    path, settings = tmp_path / "p/corrected/analysis.json", tmp_path / "p/vocals/settings.json"
+    def made(by=0, follow=1):
+        analysis = json.loads((CONTRACT / "sample-project/corrected/analysis.json").read_text())
+        for m in (m for c in analysis["chords"] for m in c["members"]): m["level"] += by if m["voice"] == "B" else 0
+        path.write_text(json.dumps(analysis))
+        settings.write_text(json.dumps({**json.loads(settings.read_text()), "followLevels": follow}))
+        song = make_song(tmp_path / "p")[0]
+        return song["contractVersion"], [p.get("level") for p in song["parts"]], [[n["loudness"] for n in p["notes"]] for p in song["parts"]]
+    usual, softer = made(), made(-6)
+    assert usual[0] == softer[0] == "0.37" and max(usual[1]) == max(softer[1]) == 0 and usual[2] == softer[2]
+    gaps = [[level - x[1][3] for level in x[1][:3]] for x in (usual, softer)]
+    assert [b - a for a, b in zip(*gaps)] == pytest.approx([6, 6, 6], abs=.11)
+    assert made(follow=0)[1] == [None] * 4
 
 
 def test_a_pitch_sung_again_moves_a_little_at_a_time():

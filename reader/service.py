@@ -7,7 +7,7 @@ import argparse, http.client, http.server, json, os, pathlib, queue, secrets, sh
 
 HERE = pathlib.Path(__file__).resolve().parent
 BOOKS, SEARCHING = "0.25", "0.26"  # the versions of the contract that added songbooks, and what a job says while it looks through one
-CONTRACT, NAME, VERSION = "0.4", "barbershop reader (homr 1.0.0)", "0.9"  # the same as in score.py and read.py, which take long to load
+CONTRACT, NAME, VERSION = "0.4", "barbershop reader (homr 1.0.0)", "0.10"  # the same as in score.py and read.py, which take long to load
 ACCEPTS = {"application/pdf": (".pdf", b"%PDF"), "image/png": (".png", b"\x89PNG"), "image/jpeg": (".jpg", b"\xff\xd8")}
 MAX_MEGABYTES = 50
 MAX_BOOK_MEGABYTES = 500  # a book is only looked through, and the app cuts out the pages of one song
@@ -120,8 +120,31 @@ class Reader:
                 job.info = {k: job.info[k] for k in ("contractVersion", "id", "fileName", "pageCount") if k in job.info} | {"state": "done"}
 
 
+class Body:
+    """What a browser sends, and how much of the current request's body has not been read yet. Without that count, what is left over
+    would be taken for the next request on the same connection."""
+
+    def __init__(self, stream): self.stream, self.left = stream, 0
+
+    def read(self, size):
+        piece = self.stream.read(min(size, self.left))
+        self.left = self.left - len(piece) if piece else 0
+        return piece
+
+    def readline(self, *size): return self.stream.readline(*size)
+
+    def close(self): self.stream.close()
+
+    closed = property(lambda self: self.stream.closed)
+
+
 class Handler(http.server.SimpleHTTPRequestHandler):
+    # A connection stays open for the next request. When each one was closed right after its answer, programs that ran inside the Claude
+    # app on a Windows PC, as our plugin does, lost the end of many answers from about 170 KB on (December 2026). The reason is not known.
+    protocol_version = "HTTP/1.1"
+    disable_nagle_algorithm = True  # or the end of an answer waits until the browser has confirmed its start
     timeout = 60
+    IDLE = 600  # seconds until the next request. Browsers give up sooner, so that none sends a request just as this side closes
     # Windows can have other types on record for these, and a browser then refuses to run the app.
     extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css",
                       ".html": "text/html", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".json": "application/json", ".mp3": "audio/mpeg"}
@@ -132,7 +155,18 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def log_message(self, *args): pass
 
+    def setup(self):
+        super().setup()
+        self.rfile = Body(self.rfile)
+
+    def handle_one_request(self):
+        self.connection.settimeout(self.IDLE)
+        super().handle_one_request()
+        if self.rfile.left and not self.close_connection: self.discard_body()
+        if self.rfile.left: self.close_connection = True
+
     def end_headers(self):
+        if self.close_connection: self.send_header("Connection", "close")
         self.send_header("X-Content-Type-Options", "nosniff")
         if not self.path.startswith("/api/"): self.send_header("Cache-Control", "no-cache")  # or a browser shows an older version's pages
         self.send_header("Content-Security-Policy", "frame-ancestors 'self'; connect-src 'self' data: blob: https://api.anthropic.com")
@@ -142,7 +176,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         data = b"" if body is None else body if isinstance(body, bytes) else json.dumps(body).encode()
         self.send_response(status)
         if data: self.send_header("Content-Type", kind)
-        self.send_header("Content-Length", str(len(data)))
+        if status != 204: self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         if self.command != "HEAD": self.wfile.write(data)
@@ -157,21 +191,24 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def discard_body(self):
         """Read what the browser is still sending. Closing earlier can lose the answer."""
-        left = min(self.body_size() or 0, 2 * MAX_BOOK_MEGABYTES * 10**6)
+        left = 2 * MAX_BOOK_MEGABYTES * 10**6
         try:
             while left > 0 and (piece := self.rfile.read(min(left, 1 << 20))): left -= len(piece)
-        except OSError: pass
+        except OSError: self.close_connection = True
 
     def parse_request(self):
         """Other websites must not reach this service, not even through a host name they point at this computer."""
+        self.connection.settimeout(self.timeout)
         if not super().parse_request(): return False
+        self.rfile.left = self.body_size() or 0
+        if self.headers.get("Transfer-Encoding"): self.close_connection = True  # a body of unknown length. No part of the app sends one
         port = self.server.server_port
         own = [f"{name}:{port}" for name in ("localhost", "127.0.0.1")]
         host, origin = self.headers.get("Host"), self.headers.get("Origin")
         if host in own and origin in (None, f"http://{host}"): return True
+        self.close_connection = True
         self.refuse(403, "not-found", "This service only answers the app on the same computer.")
         self.wfile.flush()
-        self.close_connection = True
         return False
 
     def find(self):
@@ -245,6 +282,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
 
 class Server(http.server.ThreadingHTTPServer):
+    request_queue_size = 64  # connections that wait to be taken. With Python's usual 5, Windows refuses some when many come at once
     allow_reuse_address = os.name != "nt"  # on Windows this would let two programs share the port
 
     def handle_error(self, request, address):

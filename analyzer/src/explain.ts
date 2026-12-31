@@ -6,8 +6,8 @@ import type { NonChordKind } from "./slices.ts";
 import type { Label } from "./vocabulary.ts";
 
 const DEGREES: Record<string, string> = {
-  "1": "root", b3: "flat third", "3": "third", "4": "fourth", b5: "flat fifth", "5": "fifth", "#5": "raised fifth",
-  "6": "sixth", bb7: "double-flat seventh", b7: "flat seventh", "7": "seventh", "9": "ninth", "13": "thirteenth",
+  "1": "root", "2": "second", b3: "flat third", "3": "third", "4": "fourth", b5: "flat fifth", "5": "fifth", "#5": "raised fifth",
+  "6": "sixth", bb7: "double-flat seventh", b7: "flat seventh", "7": "seventh", b9: "flat ninth", "9": "ninth", "#9": "raised ninth", "13": "thirteenth",
 };
 const OUTSIDE: Record<NonChordKind, string> = {
   passing: "a passing note", neighbor: "a neighbor note that steps away and back", suspension: "a note held over from before",

@@ -32,6 +32,13 @@ export function levelsOf(chords: Chord[]): Map<string, number> {
 
 export interface Balanced extends SungNote { level?: number; swells?: Swell[] }
 
+/** The level of a note over its whole length. A singing voice gets only one for each note. */
+export function meanLevel(n: Balanced): number | undefined {
+  if (n.level === undefined) return undefined;
+  const steps = [{ at: 0, level: n.level }, ...(n.swells ?? [])];
+  return n.length > 0 ? steps.reduce((sum, s, i) => sum + s.level * ((steps[i + 1]?.at ?? n.length) - s.at), 0) / n.length : n.level;
+}
+
 /** How long a small note before the beat lasts, in seconds. */
 const GRACE = 0.11;
 

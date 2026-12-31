@@ -3,6 +3,7 @@ import hashlib, json, pathlib, shutil, zipfile
 
 import pytest
 
+import signature
 import transpose
 import validate
 
@@ -292,6 +293,22 @@ def test_a_bad_song_map_is_caught(project, change, problem):
     assert any(problem in p for p in validate.check(project))
 
 
+@pytest.mark.parametrize("change, problem", [
+    (lambda d: d["chords"][0]["levels"].update(L=3), "balance"),
+    (lambda d: d["chords"].append(d["chords"][0]), "two entries are for the same chord"),
+    (lambda d: d["chords"][0]["levels"].update(X=-1), "unknown singer X"),
+    (lambda d: d["chords"][0]["levels"].update(L=-3), "does not follow what a person set"),
+])
+def test_a_bad_balance_is_caught(project, change, problem):
+    edit(project, "viewer/balance", change)
+    assert any(problem in p for p in validate.check(project))
+
+
+def test_a_balance_may_be_for_a_chord_that_is_gone(project):
+    edit(project, "viewer/balance", lambda d: d["chords"].append(dict(measureId="gone", offset="0", levels=dict(L=-1))))
+    assert validate.check(project) == []
+
+
 def test_a_song_map_may_be_missing_or_name_a_measure_that_is_gone(project):
     edit(project, "viewer/plan", lambda d: d["measures"][0].update(id="gone"))
     assert validate.check(project) == []
@@ -403,6 +420,47 @@ def test_a_transposed_project_passes(project, semitones):
 def test_key_signatures_move_with_the_notes(project):
     move_project(project, 2, keys=1)
     assert any("the key signature in m1 does not follow" in p for p in validate.check(project))
+
+
+SIGNED = json.loads((SAMPLE.parent / "signature-cases.json").read_text())
+
+
+@pytest.mark.parametrize("case", SIGNED, ids=[c["says"] for c in SIGNED])
+def test_the_rules_for_key_signatures(case):
+    part = validate.etree.fromstring(case["score"]).find("part")
+    assert signature.correct(part, case["edits"])[1] == case["becomes"]
+    assert signature.wanted(part, case["edits"]) == case["signatures"]
+
+
+def signature_edit(**changes):
+    return {**dict(id="e20", op="set", field="key-signature", at=dict(measureId="m1", offset="0"), before="-1", after="0"), **changes}
+
+
+def test_a_corrected_signature_changes_the_corrected_score(project):
+    shutil.rmtree(project / "vocals")
+    edit(project, "corrections", lambda d: d["edits"].append(signature_edit()))
+    problems = validate.check(project)
+    assert any("the key signature in m1 does not follow" in p for p in problems)
+    # In measure 2, a natural and then a flat are printed before the lead's B. In measure 3 only the signature makes it a B flat.
+    assert [p.split()[2] for p in problems if p.startswith("corrected score: n")] == ["n5L"]
+    path = project / "corrected/score.musicxml"
+    path.write_text(path.read_text().replace("<fifths>-1</fifths>", "<fifths>0</fifths>"))
+    head, tail = path.read_text().split('<note id="n5L">')
+    path.write_text(head + '<note id="n5L">' + tail.replace("<alter>-1</alter>", "", 1))
+    edit(project, "corrected/analysis", lambda d: d.update(scoreSha256=validate.sha256(path)))
+    assert not any(p.startswith("corrected score") for p in validate.check(project))
+
+
+@pytest.mark.parametrize("edit_, problem", [
+    (signature_edit(after="8"), "does not match"),
+    (signature_edit(at=dict(measureId="m1", offset="1")), "'0' was expected"),
+    (signature_edit(at=dict(measureId="m99", offset="0")), "names a measure the score does not have"),
+    (dict(id="e20", op="set", field="title", after="New"), "'before' is a required property"),
+    (dict(id="e20", op="confirm", field="arranger", before="A", after="A"), "'set' was expected"),
+])
+def test_bad_details_are_caught(project, edit_, problem):
+    edit(project, "corrections", lambda d: d["edits"].append(edit_))
+    assert any(problem in p for p in validate.check(project))
 
 
 @pytest.mark.parametrize("wrong", [0, 13, 1.5])

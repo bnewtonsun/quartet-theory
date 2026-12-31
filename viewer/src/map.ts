@@ -8,6 +8,7 @@
  */
 import { h, svg } from "./dom.ts";
 import { heightAt, type Kind, type Melody, type Plan, type PlanNote, type PlanSection, POINTS, smooth, stroke, wordsIn } from "./plan.ts";
+import { type Sounding, tensionLine } from "./tension.ts";
 import { openWheel, wheelButton, withWord } from "./wheel.ts";
 
 /** A section as the analyzer suggests it: its first measure in the order of singing. */
@@ -20,6 +21,8 @@ export interface MapHost {
   now(): number | null;
   /** Plays from here. */
   hear(at: number): void;
+  /** How dissonant the chords are, or null when the app cannot tell. */
+  chords(): Sounding[] | null;
   /** Saves the whole map as a PDF. */
   print(): void;
 }
@@ -42,7 +45,7 @@ const HANDLES: { size: Sized; at: (l: Layout) => number; way: 1 | -1; label: str
   { size: "words", at: (l) => l.plot + SECTIONS + l.band + l.melody, way: -1, label: "Space for the words" },
 ];
 const SIZES = "barbershop.map-sizes";
-const SHOWN = "barbershop.map-story", ICON = 27;
+const SHOWN = "barbershop.map-story", CHORDS = "barbershop.map-dissonance", ICON = 27;
 /** Pixels: a sticky note, the rows of notes over the line, and the finger's way that turns a tap into a stroke. */
 const CARD = { width: 168, height: 62, gap: 8 }, TAP = 7;
 /** Above the first, each word stands under its note. Above the second, words wrap in phrases, and below it in sections. */
@@ -63,12 +66,14 @@ export class SongMap {
   private readonly editor = h("form", { class: "map-editor", hidden: true });
   private readonly tools = h("div", { class: "map-tools" });
   private readonly hint = h("p", { class: "map-hint", role: "status" });
-  private readonly strong = h("span", { class: "map-axis" }, "Strong feeling");
-  private readonly calm = h("span", { class: "map-axis" }, "Calm");
+  private readonly strong = h("div", { class: "map-axis" }, h("span", {}, "Strong feeling"), h("span", { class: "chords" }, "Dissonant"));
+  private readonly calm = h("div", { class: "map-axis" }, h("span", {}, "Calm"), h("span", { class: "chords" }, "Consonant"));
   /** The text of an icon, while the mouse is over it or after a tap. */
   private readonly tip = h("div", { class: "map-tip", id: "map-tip", role: "tooltip", hidden: true });
   /** Whether what is written about each section stands under it. */
   private telling = ((): boolean => { try { return localStorage.getItem(SHOWN) === "on"; } catch { return false; } })();
+  /** Whether the line of the chords is there too. */
+  private chords = ((): boolean => { try { return localStorage.getItem(CHORDS) === "on"; } catch { return false; } })();
   private layout: Layout = { lane: 44, plot: 150, band: 0, melody: 78, words: 104, rows: 0 };
   /** The heights that the person chose. */
   private sizes = ((): Partial<Record<Sized, number>> => { try { const kept = JSON.parse(localStorage.getItem(SIZES) ?? "{}") as Record<string, unknown>; return Object.fromEntries((["lane", "band", "melody", "words"] as const).filter((k) => Number.isFinite(kept[k])).map((k) => [k, kept[k] as number])); } catch { return {}; } })();
@@ -191,6 +196,12 @@ export class SongMap {
       h("div", { class: "row", role: "group", "aria-label": "Size of the map" }, button("−", () => this.zoomTo(this.scale() / 1.5), { "aria-label": "Smaller map" }), button("Whole song", () => this.zoomTo(0)), button("+", () => this.zoomTo(this.scale() * 1.5), { "aria-label": "Larger map" })),
       h("div", { class: "row" }, button("Undo", () => this.back(this.done, this.undone), { disabled: !this.done.length, id: "map-undo" }), button("Redo", () => this.back(this.undone, this.done), { disabled: !this.undone.length })),
       button(this.host.plan().peak === undefined ? "Mark the high point" : "Move the high point", () => { this.marking = !this.marking; this.placing = null; this.drawTools(); }, { "aria-pressed": String(this.marking), id: "map-peak" }),
+      this.host.chords() ? button("Dissonance", () => {
+        this.chords = !this.chords;
+        try { localStorage.setItem(CHORDS, this.chords ? "on" : "off"); } catch { /* It lasts for this visit only. */ }
+        this.drawTools();
+        this.drawWorld();
+      }, { "aria-pressed": String(this.chords), id: "map-chords", title: "A second line for the chords: the higher it is, the more dissonant they sound. It is dotted where a note may be misread." }) : "",
       button("Show the story", () => {
         this.telling = !this.telling;
         try { localStorage.setItem(SHOWN, this.telling ? "on" : "off"); } catch { /* It lasts for this visit only. */ }
@@ -200,8 +211,11 @@ export class SongMap {
       button("PDF", () => { this.closeEditor(); this.host.print(); }, { id: "map-pdf", title: "Save the whole map on one page, to print or to study without the app" }),
       wheelButton(() => this.findWord(), "map-wheel"),
       Object.keys(this.sizes).length ? button("Usual sizes", () => { this.sizes = {}; this.keepSizes(); this.drawWorld(); }, { id: "map-usual", title: "Give the notes, the line, the melody and the words their usual space again" }) : "", this.hint);
-    this.hint.textContent = this.placing ? `Tap the place on the map for “${this.placing.toLowerCase()}”.` : this.marking ? "Tap the place on the map." : "Draw with your finger, a pen or the mouse. Tap to write a note.";
+    this.hint.textContent = this.placing ? `Tap the place on the map for “${this.placing.toLowerCase()}”.` : this.marking ? "Tap the place on the map." : `Draw with your finger, a pen or the mouse. Tap to write a note.${this.showsChords ? " Green: how dissonant the chords sound to listeners (Bowling, Purves and Gill, 2018)." : ""}`;
   }
+
+  /** Whether the line of the chords is on the map now, also for the page to print. */
+  get showsChords(): boolean { return this.chords && this.host.chords() !== null; }
 
   /** The wheel opens only when somebody presses its button. The word goes into the open note, or else where they tap next. */
   private findWord(): void {
@@ -266,6 +280,8 @@ export class SongMap {
     if (song.bars[0]?.length * scale > 16) for (const b of song.bars) plot.append(svg("line", { class: "bar", x1: this.x(b.at), x2: this.x(b.at), y1: this.lane, y2: height }));
     for (const [from] of ends.slice(1)) plot.append(svg("line", { class: "edge", x1: this.x(from), x2: this.x(from), y1: 0, y2: height }));
     const { cards, dots } = this.place(plan.notes);
+    this.el.classList.toggle("with-chords", this.showsChords);
+    if (this.showsChords) for (const { points, doubtful } of tensionLine(this.host.chords()!, Math.max(0.5, 8 / scale))) plot.append(svg("path", { class: `chords${doubtful ? " doubtful" : ""}`, d: this.path(points.map((p) => p.value), points[0].at) }));
     const line = svg("path", { class: "story", d: this.path(plan.line) });
     plot.append(line);
     if (plan.line.every((v) => v === null)) plot.append(svg("text", { class: "invite", x: Math.min(width, this.scroller.clientWidth) / 2 + left, y: this.y(0.5) }, "Draw the line of your story here"));
@@ -284,7 +300,7 @@ export class SongMap {
   private noteY(n: PlanNote): number { return this.y(heightAt(this.host.plan().line, n.at) ?? 0.5); }
 
   /** A curve through the points of the line. Seen from afar, it takes fewer of them. */
-  private path(line: (number | null)[]): string {
+  private path(line: (number | null)[], from = 0): string {
     const skip = Math.max(1, Math.floor((3 / this.scale()) * POINTS));
     let d = "", run: [number, number][] = [];
     const flush = (): void => {
@@ -298,7 +314,7 @@ export class SongMap {
     };
     line.forEach((v, i) => {
       if (v === null) { flush(); return; }
-      if (i % skip === 0 || line[i + 1] == null || line[i - 1] == null) run.push([this.x(i / POINTS), this.y(v)]);
+      if (i % skip === 0 || line[i + 1] == null || line[i - 1] == null) run.push([this.x(from + i / POINTS), this.y(v)]);
     });
     flush();
     return d;

@@ -51,6 +51,7 @@ def prepare(files, song, settings, folder):
     c = mix.get("compressor")
     compressor = f"acompressor=threshold={c['threshold']}dB:ratio={c['ratio']}:attack={c['attack']}:release={c['release']}" if c else COMPRESSOR
     notes, stems, parts, wrong = {p["voice"]: p["notes"] for p in song["parts"]}, {}, {}, []
+    levels = {p["voice"]: p["level"] for p in song["parts"] if "level" in p}
     for voice, path in files.items():
         name = NAMES.get(voice, voice)
         raw = ffmpeg("-i", path, "-ac", 1, "-ar", align.RATE, "-f", "f32le", "-")
@@ -63,8 +64,9 @@ def prepare(files, song, settings, folder):
             continue
         start, problem = align.find_start(np.frombuffer(raw, np.float32), notes[voice], seconds, COUNT_IN * 60 / song["tempo"][0]["bpm"])
         if problem: wrong.append(f"{name} {problem}.")
-        place = mix.get("parts", {}).get(voice) or FULL_MIX.get(name, {"db": 0, "pan": 0})
-        parts[voice] = dict(file=f"{voice}.mp3", songStart=round(start, 3), db=place["db"], pan=round(place["pan"], 3))
+        given, usual = mix.get("parts", {}).get(voice), FULL_MIX.get(name, {"db": 0, "pan": 0})
+        db = max(-60, min(12, round((given["db"] if given else 0) + levels[voice], 1))) if voice in levels else (given or usual)["db"]
+        parts[voice] = dict(file=f"{voice}.mp3", songStart=round(start, 3), db=db, pan=round((given or usual)["pan"], 3))
     if wrong: raise Refused("\n".join(wrong))
     quieter = min(1, .9 / max(float(np.abs(s).max()) for s in stems.values()))  # the same for all, so they stay equally loud
     for voice, sound in stems.items():

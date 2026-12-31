@@ -178,7 +178,7 @@ def find_studio(look=None, home=None):
     versions = (look or (look_on_windows if os.name == "nt" else look_on_a_mac if sys.platform == "darwin" else list))()
     good = [v for v in versions if not v or numbers(v) >= NEEDED]
     # An unusual installation can still be told by the folder that the program made, but not when only an older one is there.
-    if good or not versions and home.is_dir():
+    if good or not versions and os.path.isdir(home):  # is_dir fails when a virus scanner refuses the folder
         version = max(good, key=numbers, default="")
         return dict(found=True, version=version or None, scripts=home / "scripts", problem=None)
     if versions:

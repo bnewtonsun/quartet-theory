@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { analyze } from "../src/index.ts";
+import { balance } from "../src/balance.ts";
+import { analyze, CHORD_TYPES, KINDS_OF_CHORD, levelsBy } from "../src/index.ts";
 import { score } from "./score.ts";
 
 /** Levels of the middle chord for tenor, lead, baritone and bass, and the reason. */
@@ -47,4 +48,21 @@ test("every moment has a loudest note at 0, also without a chord or a lead", asy
     assert.equal(Math.max(...c.members.map((m) => m.level)), 0);
     assert.ok(c.balance.length > 0);
   }
+});
+
+test("a person's rule for a kind of chord takes the place of the usual levels", () => {
+  const ninth = KINDS_OF_CHORD.find((k) => k.id === "dominant-ninth")!;
+  assert.equal(ninth.name, "barbershop ninth");
+  assert.deepEqual(ninth.tones.map((t) => [t.degree, t.level]), [["1", 0], ["3", -3], ["5", -1], ["b7", -3], ["9", -3]]);
+  assert.equal(new Set(KINDS_OF_CHORD.map((k) => k.id)).size, CHORD_TYPES.length);
+  assert.deepEqual([...new Set(KINDS_OF_CHORD.map((k) => k.group))].length, 5);
+  const chord = { quality: "dominant-ninth", members: [["T", "9", "D4"], ["L", "b7", "Bb3"], ["R", "3", "E3"], ["B", "1", "C3"]].map(([voice, degree, printed]) => ({ voice, degree, printed })) };
+  const usual = { tones: Object.fromEntries(ninth.tones.map((t) => [t.degree, t.level])), singers: true };
+  // The same numbers give the same balance as without a rule.
+  assert.deepEqual(levelsBy(chord, usual, "L"), balance([{ voice: "tenor", degree: "9", midi: 62 }, { voice: "lead", degree: "b7", midi: 58 }, { voice: "baritone", degree: "3", midi: 52 }, { voice: "bass", degree: "1", midi: 48 }], "dominant-ninth"));
+  const even = { tones: { "1": 0, "3": 0, "5": 0, b7: 0, "9": 0 }, singers: false };
+  assert.deepEqual(levelsBy(chord, even, "L"), [0, 0, 0, 0]);
+  assert.deepEqual(levelsBy(chord, { ...even, singers: true }, "L"), [-4, 0, -2, -1]);
+  // A kind that is softer as a whole stays softer.
+  assert.equal(Math.max(...levelsBy(chord, { tones: { "1": -6, "3": -6, "5": -6, b7: -6, "9": -6 }, singers: true }, "L")), -6);
 });

@@ -34,7 +34,12 @@ spawn("osascript", ["-l", "JavaScript", "-e", `const se = Application("System Ev
 
 const YES = ["Save", "Close Without Saving", "OK", "Replace"], NO = ["Cancel", "Not Now"];
 const does = {
-  picture({ "-Text": file }) { execFileSync("screencapture", ["-x", "-t", "jpg", file]); execFileSync("sips", ["-Z", "1400", "-s", "formatOptions", "60", file], { stdio: "ignore" }); return {}; },
+  picture({ "-Text": file }) {
+    // macOS sometimes answers "could not create image from display" for a moment, whatever the app does.
+    for (let left = 4; ; left--) try { execFileSync("screencapture", ["-x", "-t", "jpg", file]); break; } catch (e) { if (!left) throw e; console.log("no picture of the screen, once more"); execFileSync("sleep", ["2"]); }
+    execFileSync("sips", ["-Z", "1400", "-s", "formatOptions", "60", file], { stdio: "ignore" });
+    return {};
+  },
   windows() { return script(`return app.windows().map((w) => ({ kind: of(w, "role"), title: of(w, "name") ?? "", words: inside(w).filter((e) => ["AXStaticText", "AXButton"].includes(of(e, "role"))).slice(0, 60).map((e) => of(e, "value") || of(e, "name")) }));`); },
   front() { return { program: execFileSync("osascript", ["-e", 'tell application "System Events" to get displayed name of first process whose frontmost is true'], { encoding: "utf8" }).trim() }; },
   close() { return script(`for (const b of app.windows[0].buttons()) if (of(b, "subrole") === "AXCloseButton") { b.click(); return {}; } throw new Error("no button to close");`); },

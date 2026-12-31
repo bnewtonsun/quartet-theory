@@ -26,6 +26,8 @@ export const hushComputer = (): void => synth()?.cancel();
 export const wakeVoices = (): void => { synth()?.getVoices(); };
 
 const TYPES: Record<string, string> = {
+  sus2: "suspended second", "69": "sixth ninth", maj9: "major ninth", m9: "minor ninth", madd9: "minor added ninth", mmaj7: "minor major seventh",
+  "7b9": "seventh flat nine", "7#9": "seventh sharp nine",
   m7b5: "half-diminished seventh", maj7: "major seventh", dim7: "diminished seventh", aug7: "augmented seventh", "7sus4": "seventh suspended fourth", add9: "added ninth", sus4: "suspended fourth",
   "7b5": "seventh flat five", dim: "diminished", aug: "augmented", m7: "minor seventh", m6: "minor sixth", m: "minor", "13": "thirteenth", "9": "ninth", "7": "seventh", "6": "sixth",
 };

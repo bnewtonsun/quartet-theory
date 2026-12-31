@@ -1,6 +1,6 @@
 /** The windows for help: the user guide, what changed in every version, what this app is, and how to connect Claude. */
 import { suit } from "./computer.ts";
-import { ABOUT, CREDITS, type Part } from "./about.ts";
+import { ABOUT, CREDITS, type Part, SYNTHESIZER } from "./about.ts";
 import { h } from "./dom.ts";
 import { openGuide } from "./guide.ts";
 import { prose } from "./prose.ts";
@@ -28,6 +28,8 @@ export interface ConnectClaude {
 }
 export interface HelpHost {
   root: HTMLElement;
+  /** Whether the simple view is on. The guide then begins with what is in it. */
+  simple(): boolean;
   versions: Version[];
   /** A code for exactly what is in this copy, or null when it was not packed. */
   build(): Promise<string | null>;
@@ -43,7 +45,10 @@ export interface HelpHost {
 }
 
 const SOURCE = "https://github.com/bnewtonsun/quartet-theory";
-const SYNTHESIZER = "https://store.dreamtonics.com/product/synthesizer-v-studio-2-pro/";
+/** Where people report problems and suggest things. The answers go to the developer. */
+const FORM = "https://docs.google.com/forms/d/e/1FAIpQLScUBRUKBBerJb7L66_kozxhcwS_H02aptb-W-8GkXPSXcEn3Q/viewform";
+/** For questions to the developer. It is the app's own address, the only one that may stand in the public code. */
+export const EMAIL = "QuartetTheoryApp@gmail.com";
 const link = (href: string, words: string): HTMLElement => h("a", { href, target: "_blank", rel: "noopener" }, words);
 const told = (part: Part): HTMLElement[] => [h("h3", {}, part.title), ...prose(part.body)];
 const day = (date: string): string => new Date(`${date}T12:00:00`).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
@@ -62,7 +67,7 @@ export function helpWindows(host: HelpHost): { guide(): void; whatsNew(): void; 
     dialog.showModal();
   }
 
-  const guide = (): void => openGuide(root);
+  const guide = (): void => openGuide(root, host.simple());
 
   function whatsNew(): void {
     show("help-title", "What's new", ...versions.map((v, i) => h("section", { class: "version" }, h("h3", {}, `${v.version}  ${v.title}`),
@@ -72,12 +77,17 @@ export function helpWindows(host: HelpHost): { guide(): void; whatsNew(): void; 
 
   async function about(): Promise<void> {
     const code = await host.build().catch(() => null), singing = host.singingStatus(), review = host.review, fromStore = await review?.available().catch(() => false) ?? false;
+    // The desktop app opens only web pages outside, so a link that starts an email would do nothing there.
+    const copied = h("span", { role: "status" });
+    const copyEmail = h("button", { class: "small", type: "button", onclick: () => void navigator.clipboard.writeText(EMAIL).then(() => { copied.textContent = " Copied."; }, () => { copied.textContent = " It could not be copied. Select it and press Ctrl and C."; }) }, "Copy the address");
     show("help-title", "About Quartet Theory", h("p", {}, h("strong", {}, versionLine(versions[0]))),
       code !== null && h("p", { class: "hint" }, `Build: ${code}`),
       ...ABOUT.flatMap(told),
       h("h3", {}, "Tell us what you think"), h("ul", { class: "points" },
         fromStore && h("li", {}, h("button", { class: "link", onclick: (e: Event) => { review!.open().catch((error: unknown) => { console.error(error); (e.target as HTMLElement).after(" The Store could not be opened. Open it yourself and look for Quartet Theory."); }); } }, "Rate and review in the Store")),
-        h("li", {}, link(`${SOURCE}/issues`, "Report a problem or suggest something"), ", on GitHub. It needs a free GitHub account, and everyone can read it.")),
+        h("li", {}, link(FORM, "Report a problem or suggest something"), ", in a short form by Google that opens in your browser. You can also say there how you like the app. You need no account. Your answers go to the developer, who quotes you only if you allow it."),
+        h("li", {}, "Questions to the developer: ", h("strong", {}, EMAIL), " ", copyEmail, copied),
+        h("li", {}, "If you use GitHub, you can also ", link(`${SOURCE}/issues`, "open an issue"), " there. Everyone can read it.")),
       h("h3", {}, "Synthesizer V (optional)"),
       ...prose(["Quartet Theory can sing your song with **Synthesizer V Studio 2 Pro**, version 2.1.1 or newer. That is a separate product, made and sold by Dreamtonics. It isn't part of this app, and everything else works without it.",
         "If it is installed on your PC, the app finds it by itself and shows a Sing tab. It sings through the VST3 plugin of Synthesizer V and does it all by itself. If you would rather make your own changes to the tracks, choose the Synthesizer V program under **Settings**. You also need a voice that sings in English."]),

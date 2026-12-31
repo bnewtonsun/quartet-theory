@@ -248,6 +248,20 @@ def sing(rows, marks=(), staves=STAVES, count=4, state=None):
     return b, left
 
 
+def test_a_tempo_beside_the_name_of_a_section_is_not_sung():
+    b, left = sing([(80, "Slow@210 tempo@390"), (82, "Chorus@800"), (220, "old@200 songs@400 are@600 best@800")])
+    assert not any(n.lyrics for n in b.line("T"))
+    assert [n.lyrics[0][0] for n in b.line("L")] == ["old", "songs", "are", "best"]
+    assert {w.text for w in left} == {"Slow", "tempo", "Chorus"}
+
+
+def test_the_8_below_a_clef_and_noteheads_are_no_words():
+    """A row of such an "o" made the line below it the baritone's."""
+    b, _ = sing([(160, "o@60"), (220, "old@200 songs@400 are@600 best@800"), (305, "o@400")])
+    assert [n.lyrics[0][0] for n in b.line("L")] == ["old", "songs", "are", "best"]
+    assert not any(n.lyrics for v in "TRB" for n in b.line(v))
+
+
 def test_words_between_two_systems_go_to_the_notes_they_stand_at():
     """High notes push the tenor's words up, so they can be nearer to the bass of the system above."""
     staves = STAVES + [[(0, 500, 540), (999, 500, 540)], [(0, 700, 740), (999, 700, 740)]]

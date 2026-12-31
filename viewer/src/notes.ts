@@ -48,6 +48,7 @@ const saved = (): string | null => { try { return localStorage.getItem("barbersh
 export class NotesTab {
   private readonly host: NotesHost;
   private voice = saved() ?? "L";
+  private fixed = false;
   private chosen: string | null = null;
   /** What is being typed, so that nothing is lost when the panel is drawn again. */
   private draft = { text: "", measure: "" };
@@ -56,6 +57,14 @@ export class NotesTab {
   private trouble = "";
 
   constructor(host: NotesHost) { this.host = host; }
+
+  /** With a part, the tab is about that part alone. Null brings the choice of parts back. */
+  simplify(voice: string | null): void {
+    this.fixed = voice !== null;
+    if (voice === null || voice === this.voice) return;
+    this.voice = voice; this.chosen = null; this.clear(); this.deleted = null;
+    try { localStorage.setItem("barbershop.notesVoice", voice); } catch { /* It lasts for this visit only. */ }
+  }
 
   /** Forgets what belonged to the song before. */
   opened(): void { this.chosen = null; this.clear(); this.deleted = null; }
@@ -102,7 +111,7 @@ export class NotesTab {
       turn(voices[(at + (e.key === "ArrowRight" ? 1 : voices.length - 1)) % voices.length].id);
     };
     return [
-      h("div", { class: "ways", role: "tablist", "aria-label": "Whose part" }, ...voices.map((v) => h("button", { role: "tab", id: `notes-${v.id}`, "aria-selected": String(v.id === this.voice), tabindex: v.id === this.voice ? 0 : -1, onclick: () => turn(v.id), onkeydown: step as EventListener }, v.name))),
+      ...(this.fixed ? [] : [h("div", { class: "ways", role: "tablist", "aria-label": "Whose part" }, ...voices.map((v) => h("button", { role: "tab", id: `notes-${v.id}`, "aria-selected": String(v.id === this.voice), tabindex: v.id === this.voice ? 0 : -1, onclick: () => turn(v.id), onkeydown: step as EventListener }, v.name)))]),
       ...(part ? [h("h2", {}, "Range"), this.range(part), h("h2", {}, "Landmarks"), this.landmarks(part)] : [h("p", { class: "hint" }, "This singer has no notes in the music.")]),
       h("h2", {}, "My notes"), ...this.mine(name),
     ];

@@ -1,0 +1,15 @@
+{
+  "contractVersion": "0.34",
+  "chords": [
+    {
+      "measureId": "m2",
+      "offset": "0",
+      "levels": {
+        "T": -2,
+        "L": 0,
+        "R": -2,
+        "B": -1
+      }
+    }
+  ]
+}

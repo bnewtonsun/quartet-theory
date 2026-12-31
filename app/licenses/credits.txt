@@ -48,6 +48,11 @@ Rules of music theory, written for this app after
   International. The wording is our own,
 - for the emotion wheel: the idea of "The Feeling Wheel" by Gloria Willcox (Transactional Analysis Journal, 1982). The words and the
   drawing are our own,
+- for the dissonance line of the song map: the listeners' ratings of chords in "Vocal similarity predicts the relative attraction of
+  musical chords" by Daniel L. Bowling, Dale Purves and Kamraan Z. Gill (PNAS 115, 2018), in the form of inconData by Peter Harrison,
+  CC0 (https://zenodo.org/records/2545786),
+- for what the song details say about swing: "Jazz drummers' swing ratio in relation to tempo" by Anders Friberg and Andreas
+  Sundström, 1999 (https://acoustics.org/pressroom/httpdocs/137th/friberg.html),
 - the preference rules of the harmonic analyzer by David Temperley and Daniel Sleator. None of its code is used.
 
 Used on this PC to read music and mix singing. The desktop version brings these parts along, each with its license beside it in the

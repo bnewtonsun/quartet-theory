@@ -1,6 +1,9 @@
 /** What the About page says about the developer, about AI, about using the app well, and about the work of others in it. Keep it true: see checker/, assistant/, reader/ and app/licenses/credits.txt. */
 import type { Block } from "./prose.ts";
 
+/** Where the makers of Synthesizer V sell it. */
+export const SYNTHESIZER = "https://store.dreamtonics.com/product/synthesizer-v-studio-2-pro/";
+
 export interface Part { title: string; body: Block[] }
 
 export const ABOUT: Part[] = [
@@ -35,5 +38,7 @@ export const CREDITS: Part = { title: "Built on the work of others", body: [
     "**Music theory**: the rules for chords and balance follow published guides of the Barbershop Harmony Society and of barbershop arrangers and coaches.",
     "**Landmarks and tips in the Notes tab**: written in our own words after Liz Garnett (Helping You Harmonise), Jim Henry (“I Love to Ring 'Em”), Timothy Chenette (Foundations of Aural Skills), Carole Prietto (Arranging Barbershop Harmony) and the Barbershop Harmony Society's manual “Directing a Barbershop Chorus”, and after a study by Philip Fine, Anna Berry and Burton Rosner. They had no part in making this app.",
     "**The steps beside the song map**: written in our own words after “Directing a Barbershop Chorus” and the Contest and Judging Handbook of the Barbershop Harmony Society, “Song Maps” by Liz Garnett and the Judging Category Description Book of Sweet Adelines International. They had no part in making this app either.",
-    "**The emotion wheel**: the idea comes from “The Feeling Wheel” by Gloria Willcox (1982). The words and the drawing are our own."],
+    "**The emotion wheel**: the idea comes from “The Feeling Wheel” by Gloria Willcox (1982). The words and the drawing are our own.",
+    "**How dissonant a chord is**, on the song map: ratings by 30 listeners from “Vocal similarity predicts the relative attraction of musical chords” by Daniel Bowling, Dale Purves and Kamraan Gill (PNAS, 2018), as collected in inconData by Peter Harrison. They had no part in making this app either.",
+    "**How much swing is right**, in the song details: “Jazz drummers' swing ratio in relation to tempo” by Anders Friberg and Andreas Sundström (1999). They had no part in making this app either."],
   "Synthesizer V Studio is a product of Dreamtonics, Claude is a product of Anthropic, and HarmonySite is a product of its own company. None of them comes with this app, and none of the companies is connected with it."] };

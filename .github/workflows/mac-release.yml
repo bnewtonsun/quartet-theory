@@ -1,5 +1,6 @@
-# Puts Mac versions that passed their tests on the page for downloads, marked as a test version. It runs only when a person said yes
-# and somebody pushes the branch mac-release, with the numbers of the two test runs below. The files are the tested ones, not new builds.
+# Holds Mac versions that passed their tests ready, as a draft that only the owner of the repository sees. Files of a test run last one day,
+# those in a draft stay. It runs when the branch mac-release is pushed, with the numbers of the two test runs below and without the other
+# workflows. The files are the tested ones, not new builds. A person's yes comes before the draft is made public.
 name: Mac test version
 on:
   push:
@@ -11,6 +12,7 @@ env:
   VERSION: "0.27-mac-test-1"
   APPLE_RUN: "52622284650"
   INTEL_RUN: "52622284521"
+  TARGET: ""  # the public commit of this version, with the same content as the tested one
   GH_TOKEN: ${{ github.token }}
 jobs:
   publish:
@@ -28,4 +30,6 @@ jobs:
           sha256sum *.dmg
           source=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$APPLE_RUN" --jq .head_sha)
           test "$source" = "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$INTEL_RUN" --jq .head_sha)"
-          gh release create "$VERSION" *.dmg --prerelease --target "$source" --title "Quartet Theory for Mac, test version" --notes-file desktop/mac/test-version.md
+          tree() { gh api "repos/$GITHUB_REPOSITORY/commits/$1" --jq .commit.tree.sha; }
+          test "$(tree "$source")" = "$(tree "$TARGET")"
+          gh release create "$VERSION" *.dmg --draft --prerelease --target "$TARGET" --title "Quartet Theory ${VERSION%%-*} for Mac, test version" --notes-file desktop/mac/test-version.md

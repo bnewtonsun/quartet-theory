@@ -78,13 +78,15 @@ Each voice is compressed and made equally loud first. Nothing else is done to it
 
 | Track | Mix |
 | --- | --- |
-| Full-Mix | Lead center at 0 dB, bass left at -2, bari 30% left at -3, tenor right at -4 |
+| Full-Mix | Lead in the center, bass left, bari 30% left, tenor right, each as loud as the balance of the chords makes that singer on average |
 | Bari-Solo | The part alone, in the center |
 | No-Bari | The full mix without the part |
 | Bari-Predominant | The part in the center, the others 5 dB lower than in the full mix. The lead takes the place the part left |
 | Bari-Left | The part on the left, the others on the right |
 
 The last four are made for every part.
+
+A song without a balance, or one sung before the song file had a `level` for each singer, gets fixed levels: lead 0 dB, bass -2, bari -3 and tenor -4. In 48 scores that we read, the balance gave nearly the same by itself (medians 0, -0.6, -3.7 and -5), so using both would count it twice.
 
 ## What it can't do yet
 

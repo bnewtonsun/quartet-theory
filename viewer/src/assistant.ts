@@ -1,13 +1,15 @@
 /** What an assistant such as Claude can read and change in the open song when a person asks it to. contract/assistant-tools.json
  *  describes the tools. The edits count as the person's own, and nothing is recorded unless all of a request fits. */
 import { type Analysis, type Box, type Chord, type Edit, type PageText, type Reading, sha256, type VoiceName } from "./contract.ts";
-import { type Applied, applyEdits, isApplied, nameOf } from "./edits.ts";
+import { keepStart } from "./details.ts";
+import { type Applied, applyEdits, ELSEWHERE, isApplied, nameOf } from "./edits.ts";
+import { printedTempo } from "./performance.ts";
 import { parsePitch, pitchName, quarters } from "./pitch.ts";
 import { GAP } from "./relay.ts";
 import { addNote, CHORD_DOUBT, chordSpan, decide, decideMark, decideSigns, describe, inQuarters, type Item, lengthOf, lineIn, misfit, nextId, orderInWords, type Task } from "./review.ts";
 import { carryDoubts, carryNames, fifthsOf, isPitch, type NewNote, retitle, rewrite, RewriteProblem, type Step } from "./rewrite.ts";
 import { type Note, readScore, type Score } from "./score.ts";
-import { isKnown, signsText } from "./signs.ts";
+import { isKnown, namedSpeed, signsText } from "./signs.ts";
 
 /** The open song as it is now. */
 export interface OpenSong {
@@ -166,7 +168,7 @@ export function explainChord(s: OpenSong, a: Arguments): string {
   const measure = measureIn(s.score, need(a, "measure")), c = s.analysis.chords[chordAt(s, measure, offsetOf(word(a, "beat")))];
   return [`Measure ${s.score.measures[measure].number}, beat ${beatOfChord(s, c)}: ${c.name}, ${c.fromCorrection ? "named by the person" : `${Math.round(c.confidence * 100)}% sure`}`,
     c.function && `Role in the key: ${c.function}`, c.explanation, ...c.members.map((m) => `${nameIn(s.voices, m.voice)}: ${m.spelled}${m.spelled === m.printed ? "" : ` (printed ${m.printed})`}, ${m.degree === "non-chord" ? "outside the chord" : m.degree} [${m.noteId}]`),
-    c.missing.length && `Not sung: ${c.missing.join(", ")}`, c.balance && `Balance: ${c.balance}`, ...c.alternatives.map((x) => `Could also be ${x.name} (${Math.round(x.confidence * 100)}%): ${x.reason}`)].filter(Boolean).join("\n");
+    c.missing.length && `Not sung: ${c.missing.join(", ")}`, c.balance && `Balance: ${c.balance}`, c.balanceFrom && `Balance: set by the person${c.balanceFrom === "kind" ? " for every chord of this kind" : ""}`, ...c.alternatives.map((x) => `Could also be ${x.name} (${Math.round(x.confidence * 100)}%): ${x.reason}`)].filter(Boolean).join("\n");
 }
 
 export function listDoubts(s: OpenSong): string {
@@ -205,7 +207,7 @@ export const changesBy = (edits: Edit[]): Change[] =>
 /** How the music and words differ from the original because the person asked for it. Other corrections put right what was misread,
  * and names of chords and keys and the melody line are not in the original at all, so none of them count. */
 export function askedFor({ edits, score, voices, version }: Pick<OpenSong, "edits" | "score" | "voices" | "version">): Asked[] {
-  const music = (e: Edit): boolean => e.field !== "chord-name" && e.field !== "key" && e.field !== "melody" && (e.op === "delete" || e.op === "insert" || e.op === "set" && (e.before ?? "") !== (e.after ?? ""));
+  const music = (e: Edit): boolean => !ELSEWHERE.has(e.field ?? "") && (e.op === "delete" || e.op === "insert" || e.op === "set" && (e.before ?? "") !== (e.after ?? ""));
   const small = changesBy(edits).filter((c) => c.standing && c.edits.some(music)).map((c) => ({ reason: c.edits[0].reason ?? "", steps: inWords(score, voices, c.edits.filter(music)) }));
   return [...version?.carried ?? [], ...version?.changes ?? [], ...small];
 }
@@ -300,7 +302,8 @@ function follow(d: Draft, s: OpenSong, a: Arguments, known: (chord: string) => b
       if (was && !m.marks.some((x) => x.text === was && Math.abs(x.at - quarters(offset)) < NEAR)) throw new AssistantProblem(`There is no "${was}" at that place in measure ${m.number}.`);
       if (now && !isKnown(now)) throw new AssistantProblem(`The app does not know what "${now}" does. It knows marks such as rit., a tempo, mf, cresc. and "= 92" for a speed.`);
       if (!was && m.marks.some((x) => x.text === now && Math.abs(x.at - quarters(offset)) < NEAR)) return { edits };
-      return { edits: decideMark(score, edits, measure, quarters(offset), was, now) };
+      const kept = now && namedSpeed(now, m.cut) !== undefined ? keepStart(score, edits, measure, Math.round(printedTempo(score))) : edits;
+      return { edits: decideMark(score, kept, measure, quarters(offset), was, now) };
     }
     case "chord": {
       const { measure, offset } = place(), name = need(a, "name"), i = chordAt(s, measure, offset), c = s.analysis.chords[i];

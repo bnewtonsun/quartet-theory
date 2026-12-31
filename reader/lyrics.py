@@ -77,6 +77,12 @@ def specks(words):
     return out
 
 
+def on_noteheads(words, notes):
+    """Noteheads that text recognition took for the letter "o". `notes` are the (x, y) of all noteheads."""
+    round_ones = [w for w in words if re.fullmatch(r"[oO0]{1,2}\W?", w.text)]
+    return {id(w) for w in round_ones if any(w.x0 < x < w.x1 and w.y0 < y < w.y1 for x, y in notes)}
+
+
 def headings(words, left, size):
     """Lines above the staff that are no lyrics: they start above the clef, or with the name of a section."""
     lines = {}
@@ -314,7 +320,7 @@ def attach(words, staves, bars, page, state, image=None, recognize=None):
             for n in bar.line(v):
                 if n.pitch and n.x is not None: (held if tied.get(v) else notes).setdefault(v, []).append((n.x, n.y, n))
                 tied[v] = bool(n.pitch) and n.tie
-    speck = specks(words)
+    speck = specks(words) | on_noteheads(words, [x[:2] for found in (notes, held) for line in found.values() for x in line])
     lyr = [w for w in words if is_lyric(w) and id(w) not in speck]
     digits = [w for w in words if NUMBER.fullmatch(w.text)]
     moved = between_systems(lyr, pairs, notes, held, median([w.y1 - w.y0 for w in lyr])) if lyr else {}
@@ -347,7 +353,9 @@ def attach(words, staves, bars, page, state, image=None, recognize=None):
         if state.get("verses", 1) > 1:
             for place, ws in far.items(): line[place] += [w for w in ws if any(abs(w.yc - o.yc) < 1.6 * height and w.x0 - 4 * height < o.xc < w.x1 + 4 * height for o in line[place])]
         for place, ws in line.items():
-            found_rows = [r for r in rows(ws, height) if any(is_lyric(w) for w in r)]
+            # The small 8 below a clef can pass for an "o". A row that ends before the first note is no row of words.
+            first = min((x[0] for found in (notes, held) for v in found.values() for x in v if in_system(x, top, low, size)), default=left)
+            found_rows = [r for r in rows(ws, height) if any(is_lyric(w) and w.x1 > first - .9 * size for w in r)]
             verse, taken, numbers = {}, {}, numbered(found_rows, float("inf") if place == "mid" else 2 * height)  # above the staff, endings have numbers too
             if any(n and n > 1 for n in numbers) or state.get("verses", 1) > 1:
                 found_rows = fold_between(found_rows)
@@ -414,8 +422,9 @@ def marks(words, staves, bars, page):
     """Put printed words about tempo and loudness, and section names, on the note below them. Returns the words that nobody sings."""
     lines, spoken = {}, []
     for w in words: lines.setdefault(w.line, []).append(w)
+    for line in lines.values(): line.sort(key=lambda w: w.x0)
+    marking = {number for number, line in lines.items() if MARK.match(" ".join(w.text for w in line))}
     for line in lines.values():
-        line.sort(key=lambda w: w.x0)
         text = " ".join(w.text for w in line)
         headed = HEADED.match(text)
         texts = [headed[1], headed[3]] if headed and re.match(PLAY, headed[3], re.I) else [text] if MARK.match(text) else []
@@ -429,7 +438,8 @@ def marks(words, staves, bars, page):
             before = [b for x, b in first if x < line[0].x0 + (y1 - y0)]
             bar = before[-1] if before else first[0][1]
             high = line[0].y1 - line[0].y0
-            if not any(abs(w.yc - line[0].yc) < .7 * high and re.search("[a-z]{2}", w.text) and w.line != line[0].line for w in words): spoken += line  # not part of a row of the tenor's words
+            # Not part of a row of the tenor's words. Another marking at the same height, such as "Chorus", is no such row.
+            if not any(abs(w.yc - line[0].yc) < .7 * high and re.search("[a-z]{2}", w.text) and w.line != line[0].line and w.line not in marking for w in words): spoken += line
             place = min(inside(bar), key=lambda n: abs(n.x - line[0].x0 - .12 * (y1 - y0))).start  # words begin at the left edge of their note
             bar.marks += [(place, "P1", re.sub(r"^\W{0,3}\w?\W{0,3}(?== ?\d)", "", t)) for t in texts]
             break

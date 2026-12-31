@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from library import read_tags
-from learning_tracks import PARTS, RATE, ffmpeg, make_tracks
+from learning_tracks import PARTS, RATE, ffmpeg, make_tracks, recipes
 
 TONES = {"Tenor": 900, "Lead": 600, "Baritone": 400, "Bass": 200}
 
@@ -63,6 +63,14 @@ def test_full_mix(heard):
     mix = heard["Full-Mix"]
     assert [round(pan(mix[p]), 1) for p in PARTS] == [1, 0, -0.3, -1]
     assert [round(level(mix[p]) - level(mix["Lead"])) for p in PARTS] == [-4, 0, -3, -2]
+
+
+def test_the_balance_takes_the_place_of_the_usual_levels():
+    all_of = recipes(dict(Tenor=-5, Lead=0, Baritone=-3.5, Bass=-9))
+    db = lambda name: {p: x["db"] for p, x in all_of[name].items()}
+    assert db("Full-Mix") == dict(Tenor=-5, Lead=0, Baritone=-3.5, Bass=-9)
+    assert db("Bass-Predominant") == dict(Tenor=-10, Lead=-5, Baritone=-8.5, Bass=0) and db("No-Lead") == dict(Tenor=-5, Baritone=-3.5, Bass=-9)
+    assert all_of["Full-Mix"]["Tenor"]["pan"] == 1 and recipes()["Full-Mix"]["Bass"]["db"] == -2
 
 
 @pytest.mark.parametrize("part", PARTS)

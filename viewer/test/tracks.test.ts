@@ -15,7 +15,10 @@ const near = (a: number, b: number): void => assert.ok(Math.abs(a - b) < 1e-6, `
 
 test("sung tracks are timed by their own song file", async () => {
   const sung = (await openTracks(files()))!, p = sung.perform(score);
-  assert.deepEqual(sung.tracks.map((t) => [t.voice, t.songStart, t.db]), [["T", 0.5, -5], ["L", 0.5, 0], ["R", 0.5, -5], ["B", 0.75, -2]]);
+  assert.deepEqual(sung.tracks.map((t) => [t.voice, t.songStart, t.db]), [["T", 0.5, -1.9], ["L", 0.5, -2.9], ["R", 0.5, -1.2], ["B", 0.75, 1]]);
+  // Without the balance, neither the notes nor the singers as a whole keep any of it.
+  const song = JSON.parse(new TextDecoder().decode(files()["vocals/tracks/song.json"])).parts as { level: number; notes: { loudness: number }[] }[];
+  sung.tracks.forEach((t, i) => t.even.forEach((e, k) => near(e.level, -song[i].level - song[i].notes[k].loudness)));
   assert.equal(p.spans.length, 4);
   near(p.spans[3].start, 9); // twelve beats at 80
   near(p.duration, 9 + (4 * 60) / 72);

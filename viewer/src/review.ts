@@ -158,6 +158,8 @@ export function describe(e: Edit, score: Score, singer: (voice: string) => strin
     return `${place[0].toUpperCase()}${place.slice(1)}, ${beat(e.at?.offset ?? "0")}: ${!to ? `there is no “${from}”` : from ? `“${from}” is “${to}”` : `“${to}” is printed`}`;
   }
   if (e.field === "melody") return `${singer(to)}: has the melody from measure ${score.measures.find((x) => x.id === e.at?.measureId)?.number ?? "?"}, ${beat(e.at?.offset ?? "0")}`;
+  if (e.field === "title" || e.field === "arranger") return `The ${e.field} is “${to}”`;
+  if (e.field === "key-signature") return `the key signature has ${signatureName(Number(to))}`;
   const words: Partial<Record<NonNullable<Edit["field"]>, string>> = {
     pitch: `${from ? pretty(from) : "a rest"} becomes ${pretty(to)}`, duration: `${from ? `${lengthName(from)} becomes ` : "becomes "}${lengthName(to)}`,
     voice: `this note belongs to the ${singer(to).toLowerCase()}`, lyric: (to ? `the word is “${to}”` : "no word here") + ((e.verse ?? 1) > 1 ? ` in verse ${e.verse}` : ""), tie: to ? "tied to the next note" : "not tied to the next note",
@@ -165,6 +167,9 @@ export function describe(e: Edit, score: Score, singer: (voice: string) => strin
   };
   return [who, words[e.field ?? "pitch"]].filter(Boolean).join(": ");
 }
+
+/** "1 flat", "3 sharps" or "no sharps or flats". */
+export const signatureName = (fifths: number): string => (fifths ? `${Math.abs(fifths)} ${fifths > 0 ? "sharp" : "flat"}${Math.abs(fifths) > 1 ? "s" : ""}` : "no sharps or flats");
 
 /** A sign for the order of singing in words. */
 export function signName(sign: string): string {

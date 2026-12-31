@@ -30,7 +30,7 @@ the app needs is in it, about 600 MB once installed, so it works without the int
 ## Privacy
 
 This is the privacy policy of Quartet Theory. The app has no accounts of its own, no ads and no tracking, and its makers receive
-nothing from it.
+nothing from it unless you write to them.
 
 - **Your music.** PDFs, scans, songs, corrections and learning tracks are read and kept on your PC, in the folders you choose. The
   app keeps its own settings on your PC too.
@@ -62,7 +62,13 @@ nothing from it.
 You can see, change and delete all of this yourself, because it is on your PC. Uninstalling the Microsoft Store version removes the
 settings and the key. The installer from this project asks whether to remove them. Your songs stay in either case.
 
-For questions, or to report a problem, also with what the Claude check suggested, or to suggest something, open an issue at
+- **Feedback, if you send some.** The form for problems, suggestions and your experience opens in your browser and is run by
+  Google, under [its privacy policy](https://policies.google.com/privacy). What you write there, or in an email, goes to the developer.
+  The app adds nothing to it. The form asks whether you may be quoted, with or without your name. Without your yes, you are not
+  quoted. Your email address is optional and only for a reply.
+
+To report a problem, also with what the Claude check suggested, or to suggest something, use the form under "About" in the app. For
+questions, write to <QuartetTheoryApp@gmail.com>. You can also open an issue at
 <https://github.com/bnewtonsun/quartet-theory/issues>. Issues are public.
 
 ## Run the app from its source
@@ -120,4 +126,4 @@ on, changed or not, has to offer its source code too. What it is built from, wit
 shows it under About in its menu.
 
 `python tools/public_copy.py <folder>` makes the copy of this repository that is meant for the public, without its history. It leaves
-out what is still an experiment and stops when it finds a key, an email address or a private link.
+out what is still an experiment and stops when it finds a key, a private link or an email address other than the app's own.

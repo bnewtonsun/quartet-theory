@@ -101,6 +101,15 @@ def test_files_are_matched_by_the_name_of_the_singer(made, export, tmp_path):
     with pytest.raises(Refused, match="another name"): add(EXAMPLE, export, made[0], EXAMPLE)
 
 
+def test_the_balance_says_how_loud_each_singer_is(made, export, tmp_path):
+    song = json.loads(made[0].read_text())
+    for p, level in zip(song["parts"], (-5, 0, -3.5, -9)): p["level"] = level
+    (tmp_path / "song.json").write_text(json.dumps({**song, "contractVersion": "0.37"}))
+    add(EXAMPLE, export, tmp_path / "song.json", tmp_path / "sung.barbershop")
+    parts = json.loads(entries(tmp_path / "sung.barbershop")["vocals/tracks/tracks.json"])["parts"]
+    assert [(parts[p["voice"]]["db"], p["level"]) for p in song["parts"]] == [(p["level"], p["level"]) for p in song["parts"]]
+
+
 def test_the_tones_of_the_contract_begin_where_it_says():
     folder = EXAMPLE.parents[2] / "contract/sample-project/vocals/tracks"
     song, tracks = (json.loads((folder / f).read_text()) for f in ("song.json", "tracks.json"))

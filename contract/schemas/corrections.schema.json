@@ -18,7 +18,8 @@
         "0.12",
         "0.22",
         "0.24",
-        "0.29"
+        "0.29",
+        "0.35"
       ]
     },
     "scoreSha256": {
@@ -62,7 +63,7 @@
           },
           "at": {
             "type": "object",
-            "description": "A place in the corrected score. An insert, a chord name, a key, the melody, signs and a mark need it.",
+            "description": "A place in the corrected score. An insert, a chord name, a key, a key signature, the melody, signs and a mark need it.",
             "properties": {
               "measureId": {
                 "type": "string"
@@ -99,7 +100,10 @@
               "key",
               "signs",
               "mark",
-              "melody"
+              "melody",
+              "title",
+              "arranger",
+              "key-signature"
             ]
           },
           "verse": {
@@ -113,7 +117,7 @@
           },
           "after": {
             "type": "string",
-            "description": "The new value: a pitch such as Bb3, a length in quarter notes, a voice id, lyric text, start or nothing for a tie, a chord name such as D7, or a key such as Bb major, the signs of a measure such as repeat-start segno, a printed mark such as rit. or mf, or for the melody the id of the singer who has it."
+            "description": "The new value: a pitch such as Bb3, a length in quarter notes, a voice id, lyric text, start or nothing for a tie, a chord name such as D7, or a key such as Bb major, the signs of a measure such as repeat-start segno, a printed mark such as rit. or mf, for the melody the id of the singer who has it, the title or the arranger of the song, or for a key signature the number of its sharps, or of its flats below 0, such as -1."
           },
           "by": {
             "type": "object",
@@ -364,6 +368,72 @@
                 "duration",
                 "after"
               ]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "field": {
+                  "enum": [
+                    "title",
+                    "arranger"
+                  ]
+                }
+              },
+              "required": [
+                "field"
+              ]
+            },
+            "then": {
+              "required": [
+                "before",
+                "after"
+              ],
+              "properties": {
+                "op": {
+                  "const": "set"
+                },
+                "at": false,
+                "noteId": false
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "field": {
+                  "const": "key-signature"
+                }
+              },
+              "required": [
+                "field"
+              ]
+            },
+            "then": {
+              "required": [
+                "at",
+                "before",
+                "after"
+              ],
+              "properties": {
+                "op": {
+                  "const": "set"
+                },
+                "noteId": false,
+                "at": {
+                  "properties": {
+                    "offset": {
+                      "const": "0"
+                    }
+                  }
+                },
+                "before": {
+                  "pattern": "^(0|-?[1-7])$"
+                },
+                "after": {
+                  "pattern": "^(0|-?[1-7])$"
+                }
+              }
             }
           }
         ]

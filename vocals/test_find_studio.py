@@ -28,6 +28,17 @@ def test_what_is_accepted(tmp_path, versions, there, version, problem):
     assert found["found"] == (problem != "missing") and bool(found["scripts"]) == (problem is None)
 
 
+def test_a_folder_that_a_virus_scanner_refuses(tmp_path, monkeypatch):
+    import pathlib
+    real = os.stat
+    def refuse(path, *a, **k):
+        if "Synthesizer V" in str(path): raise PermissionError(13, "Access is denied")
+        return real(path, *a, **k)
+    monkeypatch.setattr(os, "stat", refuse)
+    with pytest.raises(PermissionError): pathlib.Path(tmp_path / "Synthesizer V Studio 2").is_dir()
+    assert find_studio(lambda: [], tmp_path / "Synthesizer V Studio 2")["problem"]["code"] == "missing"
+
+
 def test_the_list_of_installed_programs(program):
     two, one = program("Synthesizer V Studio 2 Pro"), program("Synthesizer V Studio Pro")
     listed = [("Synthesizer V Studio 2 Pro", "2.3.1", str(two)), ("Synthesizer V Studio Pro", "1.11.2", str(one)), ("Kevin 2 for Synthesizer V", "200", ""),

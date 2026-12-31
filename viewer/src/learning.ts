@@ -2,6 +2,7 @@
 import { Deck, type Recording } from "./deck.ts";
 import { h, icon } from "./dom.ts";
 import { pretty } from "./pitch.ts";
+import { SYNTHESIZER } from "./about.ts";
 import { WebPanel, type WebTracks } from "./site.ts";
 
 export type TrackKind = "mix" | "solo" | "left" | "right" | "predominant" | "missing" | "part" | "other";
@@ -52,19 +53,24 @@ export interface LearningHost {
   /** Stops everything else that sounds. */
   quiet(): void;
   attempt(work: () => Promise<void>): Promise<void>;
-  /** What can be said about making the tracks: whether it is possible here, and how far it is. */
-  making(): { possible: boolean; count: number | null };
+  /** What can be said about making the tracks: whether it is possible here, whether that is because Synthesizer V is not there, and how far it is. */
+  making(): { possible: boolean; missing: boolean; count: number | null };
   make(): void;
+  /** Goes to the place where the balance inside a chord is set. */
+  balance(): void;
 }
 
 const NAMES: Record<string, string> = { T: "Tenor", L: "Lead", R: "Bari", B: "Bass" }, VOICES = Object.keys(NAMES);
 const short = (voice: string): string => NAMES[voice] ?? voice;
 /** The rows of the table: what the kind is called, and what is heard. */
 const ROWS: [TrackKind, string, string][] = [["solo", "Solo", "by itself"], ["left", "Left", "others right"], ["right", "Right", "others left"], ["predominant", "Predominant", "others softer"], ["missing", "Missing", "only the others"], ["part", "Part", ""]];
+/** What the rows are called for a singer who sees only the tracks of one part. The most useful come first. */
+const MINE: [TrackKind, string, string][] = [["solo", "Only me", "My part by itself"], ["predominant", "Me louder", "The others softer"], ["left", "Me on the left", "The others on the right"], ["right", "Me on the right", "The others on the left"], ["missing", "All but me", "I sing along with the other three"], ["part", "My part", ""]];
 /** Where each voice is in the full mix, and its slider there. The numbers follow vocals/learning_tracks.py. */
 const PLACE: Record<string, number> = { T: 1, L: 0, R: -0.3, B: -1 };
 const USUAL: Record<string, number> = { T: 79, L: 100, R: 84, B: 89 };
 const loudness = (slider: number): number => (slider / 100) ** 2;
+const WHY_GRAY = "These sliders are gray because the app has no track for each voice by itself. They need the solo tracks of all four parts.";
 const MIX = "mix", KEPT = "barbershop.ownMix";
 const time = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 /** The key that the app writes into the name of a folder with tracks of a transposed song. */
@@ -72,6 +78,10 @@ const keyIn = (folder: string): string | null => { const found = [...folder.matc
 const lastOf = (folder: string): string => folder.split(/[\\/]/).filter(Boolean).at(-1) ?? folder;
 /** The name of the song's folder. Earlier tracks are two folders further in. */
 const songFolder = ({ folder, earlier }: TrackSet): string => (earlier ? folder.split(/[\\/]/).filter(Boolean).at(-3) ?? "" : lastOf(folder));
+
+const SOUNDS = [".mp3", ".m4a", ".aac", ".wav", ".flac", ".ogg", ".opus"];
+/** Whether this is a file that can be a learning track. */
+export const isSound = (name: string): boolean => SOUNDS.some((s) => name.toLowerCase().endsWith(s));
 
 export class LearningTab {
   private readonly service: LearningTracks;
@@ -84,6 +94,8 @@ export class LearningTab {
   /** The id of the track in the player, or MIX. */
   private current = "";
   private loading = false;
+  /** The part that a singer chose in the simple view. */
+  private mine: string | null = null;
   /** Which moment of the song is heard when. "lost" when the app cannot find the notes in the track. */
   private timing: { pairs: [number, number][]; course: Course } | "lost" | null = null;
   private fault = "";
@@ -94,6 +106,9 @@ export class LearningTab {
   private readonly state = h("div", { class: "making", role: "status" });
   private readonly list = h("div", { class: "track-list" });
   private readonly foot = h("div", { class: "track-foot" });
+  /** The window for choosing files. It stays the same while the buttons around it are drawn again. */
+  private readonly files: HTMLInputElement = h("input", { type: "file", id: "track-files", multiple: true, hidden: true, accept: SOUNDS.join(), onchange: () => { const chosen = [...(this.files.files ?? [])]; this.files.value = ""; void this.bring(chosen); } });
+  private readonly chords: HTMLElement;
   private readonly player: HTMLElement;
   private readonly mixer: HTMLElement;
   private readonly body: HTMLElement;
@@ -108,6 +123,7 @@ export class LearningTab {
   private readonly sides = [h("span", {}), h("span", {})];
   private readonly side = h("input", { type: "range", id: "track-balance", min: -100, max: 100, step: 5, value: 0, "aria-label": "Balance between the left and the right channel", oninput: () => this.lean(Number(this.side.value)), ondblclick: () => this.lean(0) });
   private readonly center = h("button", { class: "small", onclick: () => this.lean(0) }, "Center");
+  private readonly leaning = h("div", { class: "lean" }, h("div", { class: "ends" }, this.sides[0], this.center, this.sides[1]), this.side);
 
   constructor(service: LearningTracks, host: LearningHost) {
     this.service = service;
@@ -115,10 +131,18 @@ export class LearningTab {
     try { const kept = JSON.parse(localStorage.getItem(KEPT) ?? "{}") as Record<string, unknown>; for (const v of VOICES) if (typeof kept[v] === "number") this.sliders[v] = Math.min(100, Math.max(0, kept[v])); } catch { /* The usual levels. */ }
     for (const v of VOICES) this.deck.setLevel(v, loudness(this.sliders[v]));
     [this.player, this.mixer] = [this.drawPlayer(), this.drawMixer()];
-    this.body = h("div", { class: "tracks" }, this.state, this.player, this.list, this.mixer, this.foot);
+    this.chords = h("p", { class: "hint", id: "track-chords" }, "To set how loud each voice is inside a chord, use ", h("button", { class: "link", onclick: () => this.host.balance() }, "Adjust the balance"), " in the Chord tab.");
+    this.body = h("div", { class: "tracks" }, this.state, this.player, this.list, this.mixer, this.chords, this.foot);
     this.web = service.web ? new WebPanel(service.web, () => this.song, () => this.look()) : null;
     if (this.web) { this.web.view.hidden = true; this.body.append(this.web.view); }
     addEventListener("focus", () => { if (this.body.isConnected) { void this.look(); void this.web?.back(); } }); // files may have come into the folder
+  }
+
+  /** With a part, only its tracks are shown, without the mixer. Null brings everything back. */
+  simplify(voice: string | null): void {
+    if (voice !== null && this.mine === null) this.lean(0); // the slider for it is hidden
+    this.mine = voice;
+    this.paint();
   }
 
   /** Forgets what belonged to the song before. */
@@ -149,6 +173,21 @@ export class LearningTab {
 
   /** The key of a set. Tracks that the app did not make for another key are taken to be in that of the page. */
   private keyOf(set: TrackSet): string { return keyIn(songFolder(set)) ?? this.host.key().original; }
+
+  /** Adds sound files to the tracks of the open song, and shows the folder that they went to. */
+  async bring(files: File[]): Promise<void> {
+    await this.host.attempt(async () => {
+      const song = await this.host.song();
+      if (!song) return;
+      await this.look();
+      const turn = this.turn, before = new Set(this.found?.sets.flatMap((s) => s.tracks.map((t) => t.id)));
+      try { for (const f of files) await this.service.add(song, f); } finally { await this.look(); }
+      const got = (s?: Library["sets"][number]): boolean => s?.tracks.some((t) => !before.has(t.id)) ?? false, to = this.found?.sets.find(got);
+      if (turn !== this.turn || !to || got(this.shown())) return;
+      this.chosen = to.id;
+      this.paint();
+    });
+  }
 
   pause(): void { if (this.deck.playing) { this.deck.pause(); this.paint(); } }
 
@@ -282,7 +321,7 @@ export class LearningTab {
   private drawPlayer(): HTMLElement {
     this.lean(0);
     return h("div", { class: "deck" }, h("div", { class: "now" }, this.heading, this.clock), h("div", { class: "row play-row" }, this.button, this.where), this.lost,
-      h("div", { class: "lean" }, h("div", { class: "ends" }, this.sides[0], this.center, this.sides[1]), this.side));
+      this.leaning);
   }
 
   private drawMixer(): HTMLElement {
@@ -295,7 +334,7 @@ export class LearningTab {
     };
     const strips = VOICES.map(strip);
     VOICES.forEach((v, i) => { this.strips[v] = strips[i]; });
-    return h("section", { class: "own-mix", "aria-labelledby": "own-mix-title" }, h("h3", { id: "own-mix-title" }, "Mix your own"), h("p", { class: "hint", id: "own-mix-hint" }, "This needs each voice by itself: a solo track for all four parts."),
+    return h("section", { class: "own-mix", "aria-labelledby": "own-mix-title" }, h("h3", { id: "own-mix-title" }, "Mix your own"), h("p", { class: "hint", id: "own-mix-hint" }, WHY_GRAY),
       this.board,
       h("div", { class: "row" }, h("button", { class: "plain", id: "own-mix", onclick: () => void this.choose(MIX) }), h("button", { class: "small", onclick: () => { for (const s of strips) s.querySelector("input")!.dispatchEvent(new Event("usual")); this.keep(); } }, "Back to the full mix")));
   }
@@ -310,7 +349,10 @@ export class LearningTab {
   private paint(): void {
     const focus = this.body.contains(document.activeElement) ? document.activeElement!.id : "";
     const now = this.tracks().find((t) => t.id === this.current), own = this.current === MIX, { playing } = this.deck, any = this.tracks().length > 0, mixes = this.solos() !== null || this.host.singing() !== null;
-    this.player.hidden = this.mixer.hidden = !any && !mixes;
+    this.player.hidden = !any && (!mixes || this.mine !== null);
+    this.mixer.hidden = this.mine !== null || !any && !mixes;
+    this.leaning.hidden = this.mine !== null;
+    this.chords.hidden = this.mine !== null;
     this.heading.textContent = this.loading ? `Loading ${own ? "the four voices" : now ? this.nameOf(now) : ""}` : own ? "Your own mix" : now ? this.nameOf(now) : any ? "Choose a track" : "Your own mix";
     this.button.replaceChildren(icon(playing ? "pause" : "play"));
     this.button.setAttribute("aria-label", playing ? "Pause the track" : "Play the track");
@@ -328,16 +370,17 @@ export class LearningTab {
     mix.disabled = !mixes || own && this.loading;
     const { shown, sung } = this.host.key(), hint = this.mixer.querySelector<HTMLElement>("#own-mix-hint")!, elsewhere = mixes && !this.solos() && sung !== shown;
     hint.hidden = mixes && !elsewhere;
-    hint.textContent = elsewhere ? `This singing is in ${sung}. The music is in ${shown} now.` : "This needs each voice by itself: a solo track for all four parts.";
+    hint.textContent = elsewhere ? `This singing is in ${sung}. The music is in ${shown} now.` : WHY_GRAY;
+    for (const strip of Object.values(this.strips)) strip.querySelector("input")!.disabled = !mixes;
     this.list.replaceChildren(...this.choices());
     this.foot.replaceChildren(...this.extras());
     this.progress();
     if (focus) document.getElementById(focus)?.focus({ preventScroll: true });
   }
 
-  private pick(t: LearningTrack, kind = "cell"): HTMLElement {
+  private pick(t: LearningTrack, kind = "cell", ...words: (Node | string | false)[]): HTMLElement {
     const on = t.id === this.current, name = this.nameOf(t);
-    return h("button", { class: kind, id: `track-${t.id}`, "aria-pressed": String(on), "aria-label": kind === "cell" ? name : undefined, title: t.name, onclick: () => void this.choose(t.id) }, icon(on && this.deck.playing ? "pause" : "play"), kind !== "cell" && h("span", {}, name));
+    return h("button", { class: kind, id: `track-${t.id}`, "aria-pressed": String(on), "aria-label": kind === "cell" ? name : undefined, title: t.name, onclick: () => void this.choose(t.id) }, icon(on && this.deck.playing ? "pause" : "play"), kind !== "cell" && h("span", {}, ...(words.length ? words : [name])));
   }
 
   /** The tracks as a table: a column for each singer and a row for each kind. */
@@ -357,16 +400,30 @@ export class LearningTab {
     const take = (kind: TrackKind, voice?: string): LearningTrack | undefined => { const t = all.find((x) => left.has(x) && x.kind === kind && x.voice === voice); if (t) left.delete(t); return t; };
     const mix = take("mix"), rows = ROWS.map((row) => [row, VOICES.map((v) => take(row[0], v))] as const).filter(([, cells]) => cells.some(Boolean));
     if (mix) out.push(this.pick(mix, "whole"));
-    if (rows.length) out.push(h("table", { class: "grid" }, h("caption", { class: "visually-hidden" }, "Tracks for each part"), h("thead", {}, h("tr", {}, h("td", {}), ...VOICES.map((v) => h("th", { scope: "col" }, short(v))))),
+    const own = this.mine === null ? [] : MINE.flatMap(([kind, name, about]) => { const t = rows.find(([row]) => row[0] === kind)?.[1][VOICES.indexOf(this.mine!)]; return t ? [this.pick(t, "whole", h("strong", {}, name), about && h("small", {}, about))] : []; });
+    if (this.mine !== null) out.push(own.length ? h("div", { class: "own-tracks" }, ...own) : h("p", { class: "hint" }, "None of these tracks is for your part alone."));
+    else if (rows.length) out.push(h("table", { class: "grid" }, h("caption", { class: "visually-hidden" }, "Tracks for each part"), h("thead", {}, h("tr", {}, h("td", {}), ...VOICES.map((v) => h("th", { scope: "col" }, short(v))))),
       h("tbody", {}, ...rows.map(([[, name, about], cells]) => h("tr", {}, h("th", { scope: "row" }, name, about && h("small", {}, about)), ...cells.map((t) => h("td", {}, t ? this.pick(t) : "")))))));
     if (left.size) out.push(h("h3", {}, "Other tracks"), h("div", { class: "loose" }, ...[...left].map((t) => h("div", {}, this.pick({ ...t, kind: "other" }, "whole")))));
     return out;
   }
 
   private none(): HTMLElement {
-    const { possible } = this.host.making();
+    const { possible, missing } = this.host.making();
     return h("div", { class: "nothing" }, h("p", {}, "There are no learning tracks of this song yet."),
-      possible ? h("button", { class: "strong", onclick: () => this.host.make() }, "Make learning tracks") : h("p", { class: "hint" }, "Do you have some? Add them, get them from your chorus's website, or choose the folder where you keep them, also one in the cloud."));
+      possible && h("button", { class: "strong", onclick: () => this.host.make() }, "Make learning tracks"),
+      h("h3", {}, "Do you have some already?"),
+      h("p", {}, "Add the sound files, or drop them on this window. If you keep your tracks in one folder, also in the cloud, the app can look there."),
+      h("div", { class: "row" }, ...this.adders(!possible)),
+      !possible && missing && h("details", { id: "why-synthesizer", open: this.list.querySelector<HTMLDetailsElement>("#why-synthesizer")?.open ?? false }, h("summary", {}, "Can the app make them?"),
+        h("p", {}, "Yes, together with Synthesizer V Studio 2 Pro. That is a singing program for your computer, sold separately by ", h("a", { href: SYNTHESIZER, target: "_blank", rel: "noopener" }, "Dreamtonics"), ". With it, the app has all four parts of this song sung with their words, and makes a full set of learning tracks, such as your part alone or everyone but you."),
+        h("p", {}, "You don't need it for anything else. Without it, you can still hear any part with the buttons beside Hear at the bottom.")));
+  }
+
+  /** The two ways to bring in tracks that were made elsewhere. */
+  private adders(first = false): Node[] {
+    return [h("button", { class: first ? "strong" : "small", id: "track-add", onclick: () => this.files.click() }, "Add tracks"), this.files,
+      h("button", { class: "small", id: "track-elsewhere", onclick: () => void this.elsewhere() }, "Look in another folder")];
   }
 
   private question(s: TrackSet): HTMLElement {
@@ -392,21 +449,19 @@ export class LearningTab {
   private extras(): Node[] {
     const { found, song } = this, set = this.shown();
     if (!found || !song) return [];
-    const files = h("input", { type: "file", id: "track-files", multiple: true, hidden: true, accept: ".mp3,.m4a,.aac,.wav,.flac,.ogg,.opus", onchange: () => {
-      const chosen = [...(files.files ?? [])];
-      void this.host.attempt(async () => { try { for (const f of chosen) await this.service.add(song, f); } finally { await this.look(); } });
-    } });
     const open = this.foot.querySelector("details")?.open ?? false, making = this.host.making();
     const other = h("select", { id: "track-others" }, ...found.others.map((s) => h("option", { value: s.id }, `${s.title} (${s.count})`)));
-    return [
-      h("div", { class: "row" }, set && h("button", { class: "small", onclick: () => void this.host.attempt(() => this.service.openFolder(set.id)) }, "Open their folder"), h("button", { class: "small", id: "track-add", onclick: () => files.click() }, "Add tracks"), files, h("button", { class: "small", id: "track-elsewhere", onclick: () => void this.elsewhere() }, "Look in another folder"),
-        set && making.possible && making.count === null && h("button", { class: "small", onclick: () => this.host.make() }, "Make them again")),
+    const out = [
+      // Without any tracks, the buttons for adding them stand at the top.
+      (set || making.count !== null || this.fault) && h("div", { class: "row" }, set && h("button", { class: "small", onclick: () => void this.host.attempt(() => this.service.openFolder(set.id)) }, "Open their folder"), ...this.adders(),
+        set && this.mine === null && making.possible && making.count === null && h("button", { class: "small", onclick: () => this.host.make() }, "Make them again")),
       h("details", { open }, h("summary", {}, "Not the right tracks?"),
         set && h("p", {}, h("button", { class: "small", onclick: () => void this.say(set.id, false) }, "These are not for this song")),
         found.others.length > 0 && h("div", { class: "row" }, h("label", { class: "field", for: "track-others" }, "Other tracks", other), h("button", { class: "small", onclick: () => void this.say(other.value, true) }, "Use for this song")),
-        h("p", { class: "hint" }, `The app looks in ${[found.folder, ...found.also.map((a) => a.path)].join(" and ")}. You can change that under Settings.`),
+        h("p", { class: "hint" }, `The app looks in ${[found.folder, ...found.also.map((a) => a.path)].join(" and ")}. You can change that under Settings${this.mine === null ? "" : " in the full view"}.`),
         !found.complete && h("p", { class: "doubt" }, "These folders hold too many files to look at all of them. Choose a folder that holds only learning tracks.")),
     ];
+    return out.filter((x) => x instanceof Node);
   }
 
   /** Adds a folder to look in, such as one in the cloud, without the way through Settings. */

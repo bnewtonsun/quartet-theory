@@ -1,5 +1,6 @@
 /** Sung tracks that vocals/ has added to a project: where every note is in the audio, and what a click plays. */
 import { sha256 } from "./contract.ts";
+import { type Balanced, meanLevel } from "./balance.ts";
 import type { Performance, Span, SungNote } from "./performance.ts";
 import { midiOf, parsePitch, quarters } from "./pitch.ts";
 import type { Score } from "./score.ts";
@@ -9,11 +10,13 @@ const FOLDER = "vocals/tracks/";
 /** How long before its beat a syllable may begin when the song file does not say. */
 const ONSET = 0.1;
 
-interface SongNote { noteIds: string[]; at: string; duration: string; pitch: string; word?: string; extends?: true; phonemes?: { symbol: string; start?: number }[]; loudness?: number; gap?: number }
-interface SongFile { scoreSha256: string; order: { measureId: string; at: string }[]; tempo: { at: string; bpm: number }[]; parts: { voice: string; notes: SongNote[] }[] }
+interface SongNote { noteIds: string[]; at: string; duration: string; pitch: string; word?: string; extends?: true; phonemes?: { symbol: string; start?: number }[]; loudness?: number; balance?: number; gap?: number }
+interface SongFile { scoreSha256: string; order: { measureId: string; at: string }[]; tempo: { at: string; bpm: number }[]; parts: { voice: string; level?: number; notes: SongNote[] }[] }
 interface TracksFile { songSha256: string; parts: Record<string, { file: string; songStart: number; db: number; pan: number }> }
 
-export interface Track { voice: string; bytes: Uint8Array; songStart: number; db: number; pan: number; /** What takes the balance out of the singing again: seconds in the song, and decibels. */ even: { at: number; level: number }[]; /** When each sound of each note begins, for singing at another speed. */ notes: HeldNote[] }
+export interface Track { voice: string; bytes: Uint8Array; songStart: number; db: number; pan: number; /** What takes the balance out of the singing again. */ even: Course; /** When each sound of each note begins, for singing at another speed. */ notes: HeldNote[] }
+/** Changes of volume: seconds in the song, and decibels from there on. */
+export type Course = { at: number; level: number }[];
 /** A stretch of one singer's track, in seconds of the song. */
 export interface Clip { voice: string; from: number; to: number }
 
@@ -25,6 +28,9 @@ export interface Tracks {
   words: Record<string, string>;
   /** `speed` is 1 for the song as it was sung, and 0.5 for half as fast. */
   perform(score: Score, speed?: number): Performance;
+  /** What turns the balance in the singing into the one that is wanted now, for each singer. Null when nothing differs.
+   *  Both lists come from what `perform` gives. `usual` has the levels before a person changed any. */
+  toBalance(now: Balanced[], usual: Balanced[]): Map<string, Course> | null;
   /** The second at which a singer begins the note that is on the beat at `seconds`, its first consonant included. */
   entry(voice: string, seconds: number): number;
   /** How many half steps the singing is above the score. A transposed song keeps the singing that it had. */
@@ -57,9 +63,10 @@ export async function openTracks(files: Record<string, Uint8Array>): Promise<Tra
   for (const [voice, notes] of timed) notes.forEach((n, index) => { for (const id of n.note.noteIds) where.set(id, [...(where.get(id) ?? []), { voice, index }]); });
 
   const held = ({ note, start, end }: Timed): HeldNote => ({ start, end: end - (note.gap ?? 0), sounds: (note.phonemes ?? []).map((p) => ({ symbol: p.symbol, at: start + (p.start ?? 0) })) });
+  const loud = new Map(song.parts.map((p) => [p.voice, p.level ?? 0]));
   const tracks = Object.entries(parts).flatMap(([voice, p]): Track[] => {
     const bytes = files[FOLDER + p.file];
-    return bytes ? [{ voice, bytes, songStart: p.songStart, db: p.db, pan: p.pan, even: (timed.get(voice) ?? []).map((n) => ({ at: n.start, level: -(n.note.loudness ?? 0) })), notes: (timed.get(voice) ?? []).map(held) }] : [];
+    return bytes ? [{ voice, bytes, songStart: p.songStart, db: p.db, pan: p.pan, even: (timed.get(voice) ?? []).map((n) => ({ at: n.start, level: -(n.note.loudness ?? 0) - (loud.get(voice) ?? 0) })), notes: (timed.get(voice) ?? []).map(held) }] : [];
   });
   if (!tracks.length) throw new Error("The audio of the sung tracks is missing.");
   const words = new Map<string, Set<string>>();
@@ -72,6 +79,19 @@ export async function openTracks(files: Record<string, Uint8Array>): Promise<Tra
       // A corrected note differs too, so the most common difference counts.
       for (const n of song.parts.flatMap((p) => p.notes)) { const p = now.get(n.noteIds[0]); if (p) { const by = midiOf(parsePitch(n.pitch)) - midiOf(p); found.set(by, (found.get(by) ?? 0) + 1); } }
       return [...found].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0;
+    },
+
+    toBalance(now, usual) {
+      const out = new Map<string, Course>();
+      let i = 0, differs = false;
+      for (const [voice, all] of timed) out.set(voice, all.map((n) => {
+        const wanted = meanLevel(now[i]), had = n.note.balance ?? meanLevel(usual[i]);
+        i++;
+        const by = wanted === undefined || had === undefined ? 0 : wanted - had, level = Math.abs(by) < 0.15 ? 0 : by;
+        differs ||= level !== 0;
+        return { at: n.start, level };
+      }));
+      return differs ? out : null;
     },
 
     entry(voice, at) {

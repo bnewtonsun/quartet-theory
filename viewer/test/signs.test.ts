@@ -12,11 +12,11 @@ import { sample } from "./setup.ts";
 
 const xml = sample("score.musicxml"), voices = (JSON.parse(sample("reading.json")) as Reading).voices;
 type Printed = [number, string][];
-interface Case { what: string; bpm: number; bars: { cut?: boolean; marks?: Printed; lower?: Printed; held?: number[]; onsets?: number[] }[]; speeds?: Printed; last?: number[]; upper?: number[][]; lower?: number[][] }
+interface Case { what: string; bpm: number; bars: { cut?: boolean; compound?: boolean; marks?: Printed; lower?: Printed; held?: number[]; onsets?: number[] }[]; speeds?: Printed; last?: number[]; upper?: number[][]; lower?: number[][] }
 const cases = JSON.parse(readFileSync(new URL("../../contract/performance-cases.json", import.meta.url), "utf8")) as { order: { signs: string[]; sung: number[] }[]; pace: Case[]; loudness: Case[]; stress: Case };
 const bars = (c: Case): Bar[] => c.bars.map((b, i) => {
   const on = (part: string, all: Printed = []): Mark[] => all.map(([at, text]) => ({ at, part, text }));
-  return { at: 4 * i, size: 4, cut: b.cut ?? false, marks: [...on("P1", b.marks), ...on("P2", b.lower)], held: b.held ?? [], onsets: b.onsets ?? [0, 1, 2, 3] };
+  return { at: 4 * i, size: 4, cut: b.cut ?? false, compound: b.compound, marks: [...on("P1", b.marks), ...on("P2", b.lower)], held: b.held ?? [], onsets: b.onsets ?? [0, 1, 2, 3] };
 });
 
 test("the shared cases: order, speed and loudness", () => {

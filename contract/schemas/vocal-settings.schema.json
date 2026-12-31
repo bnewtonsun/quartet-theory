@@ -263,7 +263,7 @@
       "properties": {
         "parts": {
           "type": "object",
-          "description": "The full mix, by singer id.",
+          "description": "The full mix, by singer id. db is added to what the balance of the chords gives a singer.",
           "additionalProperties": {
             "type": "object",
             "properties": {

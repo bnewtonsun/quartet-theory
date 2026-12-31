@@ -1,8 +1,8 @@
 {
-  "contractVersion": "0.31",
+  "contractVersion": "0.37",
   "scoreSha256": "a7fce87db14958bf87964078afd8c9036df722b68e774cf85ca053e3de13e08a",
-  "analysisSha256": "dc03289b4a4e4be1f31bd959a19fb97ddac36f876ceb309bab556dbe0719d4fe",
-  "settingsSha256": "ad3c2c1c2750f9a5e6d18b9b59627c405489548021b522502e319468405e8893",
+  "analysisSha256": "9ca5e1f35bb3e410a5685d77d5314c39d857e3c5e7ab4a885a506f58ef0083ac",
+  "settingsSha256": "46459b5e5019e8dd14cbd76be51c223868d71dbb24d9c49b982e296c192e77ff",
   "order": [
     {
       "measureId": "m1",
@@ -34,6 +34,7 @@
   "parts": [
     {
       "voice": "T",
+      "level": -1.9,
       "notes": [
         {
           "id": "n1T.1",
@@ -60,7 +61,7 @@
               "start": 1.32
             }
           ],
-          "loudness": 0.9,
+          "loudness": 1.0,
           "duration": "2"
         },
         {
@@ -88,7 +89,7 @@
               "start": 1.36
             }
           ],
-          "loudness": -1.1,
+          "loudness": -1.0,
           "duration": "2"
         },
         {
@@ -102,6 +103,7 @@
           "word": "chord",
           "syllable": 1,
           "wordFrom": "L",
+          "balance": -2,
           "phonemes": [
             {
               "symbol": "k",
@@ -120,7 +122,7 @@
               "start": 1.38
             }
           ],
-          "loudness": 0.9,
+          "loudness": 0.0,
           "duration": "2"
         },
         {
@@ -159,7 +161,7 @@
               "start": 4.32
             }
           ],
-          "loudness": -1.5,
+          "loudness": -1.3,
           "duration": "6"
         },
         {
@@ -187,7 +189,7 @@
               "start": 3.1233
             }
           ],
-          "loudness": 1.9,
+          "loudness": 2.0,
           "duration": "4",
           "phraseEnd": "end"
         }
@@ -195,6 +197,7 @@
     },
     {
       "voice": "L",
+      "level": -2.9,
       "notes": [
         {
           "id": "n1L.1",
@@ -220,7 +223,7 @@
               "start": 1.32
             }
           ],
-          "loudness": -0.5,
+          "loudness": -1.0,
           "duration": "2"
         },
         {
@@ -247,7 +250,7 @@
               "start": 1.36
             }
           ],
-          "loudness": 2.5,
+          "loudness": 2.0,
           "duration": "2"
         },
         {
@@ -260,6 +263,7 @@
           "cents": -14,
           "word": "chord",
           "syllable": 1,
+          "balance": 0,
           "phonemes": [
             {
               "symbol": "k",
@@ -278,7 +282,7 @@
               "start": 1.38
             }
           ],
-          "loudness": -0.5,
+          "loudness": 3.0,
           "duration": "2"
         },
         {
@@ -309,7 +313,7 @@
               "start": 1.32
             }
           ],
-          "loudness": 0.5,
+          "loudness": 0.0,
           "duration": "2"
         },
         {
@@ -336,7 +340,7 @@
               "start": 2.82
             }
           ],
-          "loudness": -0.5,
+          "loudness": -1.0,
           "duration": "4"
         },
         {
@@ -363,7 +367,7 @@
               "start": 3.1233
             }
           ],
-          "loudness": -0.5,
+          "loudness": -1.0,
           "duration": "4",
           "phraseEnd": "end"
         }
@@ -371,6 +375,7 @@
     },
     {
       "voice": "R",
+      "level": -1.2,
       "notes": [
         {
           "id": "n1R.1",
@@ -397,7 +402,7 @@
               "start": 1.32
             }
           ],
-          "loudness": 1.5,
+          "loudness": 1.4,
           "duration": "2"
         },
         {
@@ -425,7 +430,7 @@
               "start": 1.36
             }
           ],
-          "loudness": -2.5,
+          "loudness": -2.6,
           "duration": "2"
         },
         {
@@ -439,6 +444,7 @@
           "word": "chord",
           "syllable": 1,
           "wordFrom": "L",
+          "balance": -2,
           "phonemes": [
             {
               "symbol": "k",
@@ -457,7 +463,7 @@
               "start": 1.38
             }
           ],
-          "loudness": -1.5,
+          "loudness": -0.6,
           "duration": "2"
         },
         {
@@ -489,7 +495,7 @@
               "start": 1.32
             }
           ],
-          "loudness": 0.5,
+          "loudness": 0.4,
           "duration": "2"
         },
         {
@@ -517,7 +523,7 @@
               "start": 2.82
             }
           ],
-          "loudness": 0.5,
+          "loudness": 0.4,
           "duration": "4"
         },
         {
@@ -545,7 +551,7 @@
               "start": 3.1233
             }
           ],
-          "loudness": 0.5,
+          "loudness": 0.4,
           "duration": "4",
           "phraseEnd": "end"
         }
@@ -553,6 +559,7 @@
     },
     {
       "voice": "B",
+      "level": 0.0,
       "notes": [
         {
           "id": "n1B.1",
@@ -579,7 +586,7 @@
               "start": 1.32
             }
           ],
-          "loudness": 0.0,
+          "loudness": 0.1,
           "duration": "2"
         },
         {
@@ -607,7 +614,7 @@
               "start": 1.36
             }
           ],
-          "loudness": 0.0,
+          "loudness": 0.1,
           "duration": "2"
         },
         {
@@ -621,6 +628,7 @@
           "word": "chord",
           "syllable": 1,
           "wordFrom": "L",
+          "balance": -1,
           "phonemes": [
             {
               "symbol": "k",
@@ -639,7 +647,7 @@
               "start": 1.38
             }
           ],
-          "loudness": 0.0,
+          "loudness": -0.9,
           "duration": "2"
         },
         {
@@ -671,7 +679,7 @@
               "start": 1.32
             }
           ],
-          "loudness": 0.0,
+          "loudness": 0.1,
           "duration": "2"
         },
         {
@@ -699,7 +707,7 @@
               "start": 2.82
             }
           ],
-          "loudness": 0.0,
+          "loudness": 0.1,
           "duration": "4"
         },
         {
@@ -727,7 +735,7 @@
               "start": 3.1233
             }
           ],
-          "loudness": 0.0,
+          "loudness": 0.1,
           "duration": "4",
           "phraseEnd": "end"
         }

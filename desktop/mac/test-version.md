@@ -11,4 +11,4 @@ You do this only once. It is needed because Apple has not signed this test versi
 
 **If you have Synthesizer V Studio 2 Pro:** nobody has tried this with the real program on a Mac yet, so your report helps most there. In the app's menu, About says whether it found Synthesizer V and its plugin. Then open a song and let the app sing it.
 
-**If something goes wrong,** open About in the app's menu and choose "Report a problem or suggest something". It leads to this project's page for reports, which everyone can read.
+**If something goes wrong,** open About in the app's menu and choose "Report a problem or suggest something". It opens a short form in your browser, and your answers go to the developer.

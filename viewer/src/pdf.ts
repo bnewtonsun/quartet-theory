@@ -5,6 +5,7 @@ import { annotate, crowded, draw, type Label, type Marks, MELODY, placeLogo, upr
 import { asPdf } from "./pages.ts";
 import { pretty } from "./pitch.ts";
 import type { Printed, Sorted } from "./printed.ts";
+import type { Block } from "./songnotes.ts";
 import regularUrl from "../assets/BarbershopSans-Regular.ttf?url";
 import boldUrl from "../assets/BarbershopSans-Bold.ttf?url";
 
@@ -149,6 +150,32 @@ export async function annotateOriginal(original: Uint8Array, reading: Reading, c
 const base64 = (bytes: Uint8Array): string => { let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s); };
 
 /** Gives a new PDF the app's font. */
+/** The notes in a tempo such as "♩ = 96" come from a music font that the PDF doesn't have. This draws them instead, and keeps the words where they are. */
+function drawNotes(text: SVGTextElement): void {
+  const runs = [...text.querySelectorAll("tspan")].filter((t) => !t.children.length && t.textContent);
+  if (!runs.some((t) => t.getAttribute("font-family") === "Leipzig")) return;
+  const make = (name: string, attributes: Record<string, string | number>): SVGElement => { const el = document.createElementNS("http://www.w3.org/2000/svg", name); for (const [k, v] of Object.entries(attributes)) el.setAttribute(k, String(v)); return el; };
+  const parts = runs.flatMap((run) => {
+    const { x, y } = run.getStartPositionOfChar(0), style = getComputedStyle(run), size = parseFloat(run.getAttribute("font-size") ?? style.fontSize);
+    if (run.getAttribute("font-family") !== "Leipzig") {
+      const words = make("text", { x, y, "font-size": size, "font-weight": style.fontWeight, "font-style": style.fontStyle, "font-family": "times" });
+      words.textContent = run.textContent;
+      return [words];
+    }
+    const space = size / 4, at = (i: number): number => run.getStartPositionOfChar(i).x;
+    return [...run.textContent!].flatMap((c, i) => {
+      const point = c.codePointAt(0)!, code = point - (point >= 0xeca0 ? 0xeca0 : 0xe1d0), left = at(i), stem = left + 1.13 * space;
+      if (code === 0x17) return [make("circle", { cx: left + 0.25 * space, cy: y, r: 0.2 * space })];
+      if (code < 3 || code > 9) return [];
+      const open = code === 3, head = make("ellipse", { cx: left + 0.6 * space, cy: y, rx: (open ? 0.5 : 0.62) * space, ry: (open ? 0.3 : 0.42) * space, transform: `rotate(-24 ${left + 0.6 * space} ${y})`, fill: open ? "none" : "#000", stroke: "#000", "stroke-width": open ? 0.17 * space : 0 });
+      const lines = [make("path", { d: `M${stem} ${y - 0.15 * space}V${y - 3.4 * space}`, stroke: "#000", "stroke-width": 0.13 * space, fill: "none" })];
+      if (code >= 7) lines.push(make("path", { d: `M${stem} ${y - 3.4 * space}q${0.1 * space} ${0.8 * space} ${0.8 * space} ${1.3 * space}`, stroke: "#000", "stroke-width": 0.2 * space, fill: "none" }));
+      return [head, ...lines];
+    });
+  });
+  text.replaceWith(...parts);
+}
+
 export async function addFonts(pdf: import("jspdf").jsPDF): Promise<void> {
   for (const [url, style] of [[regularUrl, "normal"], [boldUrl, "bold"]]) {
     pdf.addFileToVFS(`${style}.ttf`, base64(await font(url)));
@@ -171,6 +198,8 @@ export interface CleanCopy {
   moved: string;
   /** What the person asked to have changed in the music, for the section about the app's additions. */
   changes: string[];
+  /** What the person wrote about the whole song. */
+  notes: Block[];
   logo: string;
   /** A page of the original and the height of a page divided by its width. Left out for music that was not read from a page. */
   original?: { picture(page: number): Promise<HTMLCanvasElement>; shape(page: number): Promise<number>; /** Its words were recognized from a picture, which can go wrong, so they are shown as pictures. */ scanned: boolean };
@@ -201,7 +230,7 @@ function cutOut(page: HTMLCanvasElement, [x, y, w, h]: Box): { url: string; box:
 const RULES = 24;
 
 /** Draws the music again on new pages, with everything that is printed around it, what the app added, and room for notes by hand. */
-export async function cleanCopy({ xml, title, printed, marks, room, moved, changes, logo, original }: CleanCopy): Promise<Uint8Array<ArrayBuffer>> {
+export async function cleanCopy({ xml, title, printed, marks, room, moved, changes, notes, logo, original }: CleanCopy): Promise<Uint8Array<ArrayBuffer>> {
   const [{ jsPDF }, { svg2pdf }] = await Promise.all([import("jspdf"), import("svg2pdf.js")]);
   const pdf = new jsPDF({ unit: "pt", format: "letter", compress: true });
   await addFonts(pdf);
@@ -223,7 +252,7 @@ export async function cleanCopy({ xml, title, printed, marks, room, moved, chang
   const everything = [...printed.head, ...printed.foot, ...printed.rest.flatMap((r) => r.lines)];
   for (const page of new Set(everything.map((t) => t.page))) heights.set(page, PAPER.width * (await original?.shape(page).catch(() => null) ?? PAPER.height / PAPER.width));
   write("normal", 10);
-  const asPicture = new Set(original ? everything.filter((t) => original.scanned || !known(t.text) || /(^|\s)[a-z]\.?\s?=/.test(t.text)) : []);
+  const asPicture = new Set(original ? everything.filter((t) => !t.typed && (original.scanned || !known(t.text) || /(^|\s)[a-z]\.?\s?=/.test(t.text))) : []);
   const cuts = new Map<Printed, { url: string; box: Box }>();
   for (const t of asPicture) {
     if (!pictures.has(t.page)) { pictures.clear(); pictures.set(t.page, await original!.picture(t.page)); }
@@ -297,6 +326,7 @@ export async function cleanCopy({ xml, title, printed, marks, room, moved, chang
     for (const t of svg.querySelectorAll(".chord-name")) t.setAttribute("fill", "#6b1a29");
     for (const t of svg.querySelectorAll(".degree")) t.setAttribute("fill", "#175499");
     const drawing = svg.querySelector<SVGSVGElement>("svg.definition-scale")!;
+    for (const t of drawing.querySelectorAll<SVGTextElement>("text")) drawNotes(t);
     const systems = [...drawing.querySelectorAll<SVGGElement>("g.system")].map((g) => { const b = g.getBBox(); return { top: b.y - 130, bottom: b.y + b.height + 330 }; });
     const full = drawing.viewBox.baseVal.width, scale = inner / full;
 
@@ -363,6 +393,7 @@ export async function cleanCopy({ xml, title, printed, marks, room, moved, chang
     ...(marks.melody ? ["The yellow line: it follows the melody from singer to singer."] : []),
     "Measure numbers at every measure, the layout of the lines and pages, the page headings and the logo.",
     ...(moved ? [`${moved}.`] : []),
+    ...(notes.length ? ["The text under “Notes” at the end, which the user wrote."] : []),
   ];
   y += 16;
   if (y + 90 > end) fresh();
@@ -378,6 +409,26 @@ export async function cleanCopy({ xml, title, printed, marks, room, moved, chang
     pdf.text("•", PAPER.side + 4, y + 9);
     paragraph(words, 9, 14);
   };
+  /** Words of a person, some of them bold, broken into lines. */
+  const written = ({ kind, runs }: Block): void => {
+    const size = kind === "heading" ? 11 : 10, left = PAPER.side + (kind === "item" ? 14 : 0), right = PAPER.width - PAPER.side;
+    let x = left, first = true;
+    const row = (): void => { y += size * 1.35; x = left; };
+    const room = (): void => { if (y + size * 1.35 > end) fresh(); };
+    if (kind === "heading") { y += 5; if (y + 34 > end) fresh(); } else room();
+    if (kind === "item") { write("normal", size); pdf.text("•", PAPER.side + 4, y + size); }
+    for (const { text, bold } of runs) for (const word of text.split(/(?<= )(?! )/)) {
+      write(bold || kind === "heading" ? "bold" : "normal", size);
+      // A word that is wider than the paper, such as an address, is broken where it has to be.
+      for (const piece of pdf.getTextWidth(word.trimEnd()) > right - left ? pdf.splitTextToSize(word, right - left) as string[] : [word]) {
+        if (!first && x + pdf.getTextWidth(piece.trimEnd()) > right) { row(); room(); write(bold || kind === "heading" ? "bold" : "normal", size); }
+        pdf.text(piece, x, y + size);
+        x += pdf.getTextWidth(piece);
+        first = false;
+      }
+    }
+    row();
+  };
   for (const words of additions) item(words);
   y += 4;
   if (changes.length) {
@@ -385,12 +436,18 @@ export async function cleanCopy({ xml, title, printed, marks, room, moved, chang
     for (const words of changes) item(words);
   } else paragraph("The notes and words are meant to be those of the original, as the app read them and the user corrected them.", 9);
 
-  // ---- Half a page of lines to write on
+  // ---- What the person wrote, and half a page of lines to write on by hand
 
   const area = PAPER.height / 2 - PAPER.bottom;
+  if (notes.length) {
+    y += 14;
+    if (y + 60 > end) fresh();
+    heading("Notes", 12);
+    for (const block of notes) written(block);
+  }
   if (y + 14 + area > end) fresh(); // a page of its own is ruled as a whole
   else y = Math.max(y + 14, end - area);
-  heading("Notes", 12);
+  if (!notes.length) heading("Notes", 12);
   pdf.setDrawColor(170);
   pdf.setLineWidth(0.5);
   for (y += RULES - 6; y <= end; y += RULES) pdf.line(PAPER.side, y, PAPER.width - PAPER.side, y);

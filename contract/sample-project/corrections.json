@@ -1,5 +1,5 @@
 {
-  "contractVersion": "0.29",
+  "contractVersion": "0.35",
   "scoreSha256": "c3828f651271a2b1b6e95450b589df0fc9517cb0babf1542eb0fc898fd930019",
   "edits": [
     {
@@ -171,6 +171,16 @@
       "duration": "4",
       "before": "B",
       "after": "L",
+      "by": {
+        "kind": "person"
+      }
+    },
+    {
+      "id": "e13",
+      "op": "set",
+      "field": "title",
+      "before": "Contract Test Tag",
+      "after": "Contract Sample Tag",
       "by": {
         "kind": "person"
       }

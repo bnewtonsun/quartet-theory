@@ -1,5 +1,5 @@
 {
-  "contractVersion": "0.29",
+  "contractVersion": "0.34",
   "scoreSha256": "a7fce87db14958bf87964078afd8c9036df722b68e774cf85ca053e3de13e08a",
   "analyzer": {
     "name": "hand-made sample",
@@ -150,7 +150,7 @@
           "degree": "5",
           "printed": "D4",
           "spelled": "D4",
-          "level": -1
+          "level": -2
         },
         {
           "noteId": "n3L",
@@ -158,7 +158,7 @@
           "degree": "3",
           "printed": "B3",
           "spelled": "B3",
-          "level": -4
+          "level": 0
         },
         {
           "noteId": "n3R",
@@ -166,7 +166,7 @@
           "degree": "b7",
           "printed": "F3",
           "spelled": "F3",
-          "level": -3
+          "level": -2
         },
         {
           "noteId": "n3B",
@@ -174,20 +174,20 @@
           "degree": "1",
           "printed": "G2",
           "spelled": "G2",
-          "level": 0
+          "level": -1
         }
       ],
       "missing": [],
       "alternatives": [],
       "explanation": "A barbershop seventh on G that pulls toward C.",
-      "balance": "The root and the fifth carry the chord. The third and the seventh stay under them.",
       "keyIndex": 0,
       "fifthsFromC": 1,
       "motion": {
         "toChordId": "c4",
         "steps": -1,
         "kind": "falling-fifth"
-      }
+      },
+      "balanceFrom": "chord"
     },
     {
       "id": "c4",

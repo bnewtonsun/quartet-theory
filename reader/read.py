@@ -12,7 +12,7 @@ from score import Score, finish, write
 
 WIDTH = 1700  # pixels; about 200 dots per inch on letter paper
 BLUR = 1.6  # pixels
-NAME, VERSION = "barbershop reader (homr 1.0.0)", "0.9"
+NAME, VERSION = "barbershop reader (homr 1.0.0)", "0.10"
 
 
 class CannotRead(Exception):

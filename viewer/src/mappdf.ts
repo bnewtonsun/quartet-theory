@@ -6,6 +6,7 @@
  * readable. A longer one goes on in further lines below, like music does.
  */
 import { h } from "./dom.ts";
+import { type Sounding, tensionLine } from "./tension.ts";
 import { heightAt, type Melody, type Plan, type PlanNote, POINTS } from "./plan.ts";
 
 export type Paper = "letter" | "legal" | "tabloid" | "a4" | "a3";
@@ -29,9 +30,9 @@ export type Shape =
   | { kind: "dot"; x: number; y: number; r: number; color: string }
   | { kind: "area"; points: [number, number][]; color: string };
 export interface MapPage { shapes: Shape[]; /** How many lines the song takes. */ lines: number; /** The size of the smallest words about the song, in points. */ smallest: number }
-export interface MapSheet { title: string; credits: string; song: Melody; plan: Plan }
+export interface MapSheet { title: string; credits: string; song: Melody; plan: Plan; /** Left out, the page has no line for the chords. */ chords?: Sounding[] }
 
-const INK = "#1c2126", MUTED = "#55606a", RED = "#c22b3c", LEATHER = "#6b1a29";
+const INK = "#1c2126", MUTED = "#55606a", RED = "#c22b3c", LEATHER = "#6b1a29", CHORDS = "#1f6f5c";
 const LETTERS: Record<string, [tint: string, deep: string]> = { A: ["#dce9f7", "#175499"], B: ["#fbdfe2", "#a51f2f"], C: ["#dff0e2", "#22683a"], D: ["#ece2f6", "#64379a"], E: ["#fbe7d3", "#8f4a00"], F: ["#d9f0f0", "#0b5f63"] };
 const lettered = (letter: string): [string, string] => LETTERS[letter] ?? ["#e8ebee", INK];
 /** Half as strong, behind the line. */
@@ -204,6 +205,11 @@ function arrange(sheet: MapSheet, W: number, H: number, count: number, measure: 
     if ((song.bars[0]?.length ?? 0) * beat > 5) for (const b of bars) shapes.push({ kind: "line", points: [[X(b.at), zero - 6], [X(b.at), bottom]], color: "#d3dae0", width: 0.5 });
     for (const p of row.all.slice(1)) shapes.push({ kind: "line", points: [[X(p.from), top], [X(p.from), bottom]], color: "#8a959e", width: 0.7, dash: true });
     const heightOf = (at: number): number => Y(heightAt(plan.line, at) ?? 0.5), skip = Math.max(1, Math.round((3 / beat) * POINTS));
+    for (const { points, doubtful } of sheet.chords ? tensionLine(sheet.chords, Math.max(0.5, 6 / beat)) : []) {
+      // Straight from point to point, which is smooth enough this close together, and can be dotted.
+      const own = points.filter((p, i) => p.at >= row.from - 0.01 && p.at <= row.to + 0.01 && (i % Math.max(1, Math.round((1.5 / beat) * POINTS)) === 0 || i === points.length - 1)).map((p): [number, number] => [X(p.at), Y(p.value)]);
+      if (own.length > 1) shapes.push({ kind: "line", points: own, color: CHORDS, width: 1.4, dash: doubtful });
+    }
     let run: [number, number][] = [];
     const flush = (): void => { if (run.length) shapes.push({ kind: "curve", points: run, color: RED, width: 2.6 }); run = []; };
     const [first, last] = [Math.ceil(row.from * POINTS - 0.01), Math.min(plan.line.length - 1, Math.floor(row.to * POINTS + 0.01))];
@@ -215,9 +221,11 @@ function arrange(sheet: MapSheet, W: number, H: number, count: number, measure: 
     flush();
     const bases = row.lanes.map((_, i) => top + over - row.lanes.slice(0, i).reduce((a, b) => a + b, 0));
     for (const c of row.cards) shapes.push({ kind: "line", points: [[Math.max(MARGIN + c.left + 5, Math.min(MARGIN + c.left + c.width - 5, X(c.note.at))), bases[c.lane] - 5], [X(c.note.at), heightOf(c.note.at)]], color: "#8f979d", width: 0.8 });
-    for (const [at, words] of [[zero - 7, "Strong feeling"], [bottom - 13, "Calm"]] as const) {
-      shapes.push({ kind: "box", x: MARGIN + 3, y: at, width: measure(words, "normal", 7.5) + 6, height: 10.5, color: "#ffffff", round: 2 });
+    for (const [at, words, chords] of [[zero - 7, "Strong feeling", "Dissonant"], [bottom - 13, "Calm", "Consonant"]] as const) {
+      const wide = measure(words, "normal", 7.5), more = sheet.chords ? measure(chords, "normal", 7.5) + 6 : 0;
+      shapes.push({ kind: "box", x: MARGIN + 3, y: at, width: wide + more + 6, height: 10.5, color: "#ffffff", round: 2 });
       write([[{ words, style: "normal", color: MUTED }]], MARGIN + 6, at + 1, 7.5);
+      if (more) write([[{ words: chords, style: "normal", color: CHORDS }]], MARGIN + 12 + wide, at + 1, 7.5);
     }
     for (const c of row.cards) shapes.push({ kind: "dot", x: X(c.note.at), y: heightOf(c.note.at), r: 3.4, color: DOTS[c.note.kind] });
     if (plan.peak !== undefined && plan.peak >= row.from - 0.01 && (plan.peak < row.to - 0.01 || row === rows.at(-1))) {
@@ -268,6 +276,12 @@ function arrange(sheet: MapSheet, W: number, H: number, count: number, measure: 
     at += 15 + measure(words, "normal", 8) + 16;
   }
   const from = "Song map made with Quartet Theory";
+  if (sheet.chords) {
+    const short = "How dissonant the chords sound to listeners (Bowling, Purves and Gill, 2018)", long = `${short}, dashed where a note may be misread`;
+    const words = sheet.chords.some((c) => c.doubtful) && at + 40 + measure(long, "normal", 8) + measure(from, "normal", 8) < W - MARGIN ? long : short;
+    shapes.push({ kind: "line", points: [[at, foot - 4], [at + 14, foot - 4]], color: CHORDS, width: 1.4 });
+    write([[{ words, style: "normal", color: MUTED }]], at + 18, foot - 9, 8);
+  }
   write([[{ words: from, style: "normal", color: MUTED }]], W - MARGIN - measure(from, "normal", 8), foot - 9, 8);
   return shapes;
 }

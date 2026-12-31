@@ -1,7 +1,7 @@
 /** Reads the parts of MusicXML that drawing, playback and corrections depend on. */
 import type { VoiceName } from "./contract.ts";
 import type { Pitch } from "./pitch.ts";
-import { type Mark, readSigns } from "./signs.ts";
+import { type Mark, type Meter, readSigns } from "./signs.ts";
 import { child, kids, make, num, parseXml, text, toXml } from "./xml.ts";
 
 export interface Syllable { text: string; syllabic: string }
@@ -39,6 +39,8 @@ export interface Measure {
   fifths: number;
   /** Whether half notes are counted, which makes words such as "moderately" faster. */
   cut: boolean;
+  /** The time signature, such as [4, 4]. */
+  meter: Meter;
   /** The signs for the order of singing, as contract/README.md names them. */
   signs: string[];
   /** Printed words and signs for the speed and the loudness, and others such as "Chorus". */
@@ -94,7 +96,7 @@ export function readScore(xml: string, voices: VoiceName[]): Score {
     kids(part, "measure").forEach((m, index) => {
       const known = measures[index] ??= {
         id: m.getAttribute("id") ?? `m${index + 1}`, number: m.getAttribute("number") ?? String(index + 1), start: 0, length: 0, expected: 0,
-        pickup: m.getAttribute("implicit") === "yes", fifths: 0, cut: false,
+        pickup: m.getAttribute("implicit") === "yes", fifths: 0, cut: false, meter: [4, 4],
         signs: printed[index].signs, marks: printed[index].marks.map(({ at, part: p, text: words }) => ({ at, part: p, text: words })),
       };
       let t = 0, last = 0;
@@ -132,6 +134,7 @@ export function readScore(xml: string, voices: VoiceName[]): Score {
       known.expected = (ticksPerQuarter * 4 * beats) / beatType;
       known.fifths = fifths;
       known.cut = beatType === 2;
+      known.meter = [beats, beatType];
     });
   }
   let start = 0;

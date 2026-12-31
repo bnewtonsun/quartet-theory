@@ -7,6 +7,26 @@
 <meta name="description" content="Open a barbershop score to see every chord named, hear how it is built, and follow it around the circle of fifths.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Crect width='256' height='256' rx='52' fill='%236b1a29'/%3E%3Cg transform='translate(18 6) scale(.85)'%3E%3Cpath fill='none' stroke='%23d9a3ab' stroke-width='12' d='M129 161.6C160.85 161.6 172.12 188.1 178 214.6S195.15 267.6 227 267.6'/%3E%3Ccircle cx='128' cy='128' r='100' fill='none' stroke='%23d9a3ab' stroke-width='5.6'/%3E%3Cg fill='%23d9a3ab'%3E%3Ccircle cx='128' cy='28' r='16.8'/%3E%3Ccircle cx='178' cy='41.4' r='16.8'/%3E%3Ccircle cx='228' cy='128' r='16.8'/%3E%3Ccircle cx='214.6' cy='178' r='16.8'/%3E%3Ccircle cx='178' cy='214.6' r='16.8'/%3E%3Ccircle cx='128' cy='228' r='16.8'/%3E%3Ccircle cx='78' cy='214.6' r='16.8'/%3E%3Ccircle cx='28' cy='128' r='16.8'/%3E%3C/g%3E%3Cg fill='%23fff'%3E%3Ccircle cx='128' cy='28' r='11.2'/%3E%3Ccircle cx='178' cy='41.4' r='11.2'/%3E%3Ccircle cx='228' cy='128' r='11.2'/%3E%3Ccircle cx='214.6' cy='178' r='11.2'/%3E%3Ccircle cx='178' cy='214.6' r='11.2'/%3E%3Ccircle cx='128' cy='228' r='11.2'/%3E%3Ccircle cx='78' cy='214.6' r='11.2'/%3E%3Ccircle cx='28' cy='128' r='11.2'/%3E%3C/g%3E%3CclipPath id='f'%3E%3Ccircle cx='28' cy='128' r='16.8'/%3E%3C/clipPath%3E%3Cpath clip-path='url(%23f)' stroke='%23d9a3ab' stroke-width='10.6' d='M41.4 178L41.4 78'/%3E%3Cpolygon points='41.4,78 78,41.4 214.6,78 41.4,178' fill='none' stroke='%23fff' stroke-width='5.6' stroke-linejoin='round'/%3E%3Cg fill='%23fff'%3E%3Ccircle cx='41.4' cy='78' r='16.8'/%3E%3Ccircle cx='78' cy='41.4' r='16.8'/%3E%3Ccircle cx='214.6' cy='78' r='16.8'/%3E%3Ccircle cx='41.4' cy='178' r='16.8'/%3E%3C/g%3E%3Ccircle cx='41.4' cy='78' r='11.2' fill='%232461b0'/%3E%3Ccircle cx='78' cy='41.4' r='11.2' fill='%23d2303f'/%3E%3Ccircle cx='214.6' cy='78' r='11.2' fill='%232461b0'/%3E%3Ccircle cx='41.4' cy='178' r='11.2' fill='%23d2303f'/%3E%3C/g%3E%3C/svg%3E">
 <style>body { margin: 0; }</style>
+<script>
+// Loads the page again when one of its parts did not arrive whole. Without this the window would stay white.
+(function () {
+  var tries = "tries to load", failed = false;
+  addEventListener("error", function (e) {
+    var part = e.target;
+    if (failed || !part || (part.tagName !== "SCRIPT" && part.tagName !== "LINK")) return;
+    failed = true;
+    var n = Number(sessionStorage.getItem(tries)) || 0;
+    if (n < 5) {
+      sessionStorage.setItem(tries, n + 1);
+      setTimeout(function () { location.reload(); }, 500 * (n + 1));
+    } else {
+      sessionStorage.removeItem(tries);
+      document.getElementById("app").textContent = "A part of the app did not load. Close the app and start it again. If this stays, install it again.";
+    }
+  }, true);
+  addEventListener("load", function () { if (!failed) sessionStorage.removeItem(tries); });
+})();
+</script>
 </head>
 <body>
 <div id="app"></div>

@@ -1,7 +1,8 @@
 /** Moves a whole song to another key. The files keep the key of the page, and only the number of half steps is saved.
  *  contract/README.md has the rules under "Transposing". contract/transpose.py follows the same ones. */
 import type { Edit } from "./contract.ts";
-import { respellMeasure, SIGNS } from "./edits.ts";
+import { respellMeasure, SIGNS } from "./accidentals.ts";
+import { correctSignatures } from "./signature.ts";
 import { type Pitch, parsePitch, pitchName } from "./pitch.ts";
 import type { Project } from "./project.ts";
 import { readScore } from "./score.ts";
@@ -157,6 +158,8 @@ function placesOf(p: Project, edits: Edit[]): (e: Edit) => string | undefined {
 }
 
 function moveEdit(e: Edit, fifths: number, semitones: number): Edit {
+  // A signature counts sharps, or flats below 0, so it moves by the number of fifths itself.
+  if (e.field === "key-signature") return { ...e, before: String(Number(e.before) + fifths), after: String(Number(e.after) + fifths) };
   const pitched = e.field === "pitch" || e.field === undefined && (e.op === "insert" || e.op === "delete"), named = e.field === "chord-name" || e.field === "key";
   if (!pitched && !named) return e;
   const move = (value: string): string => (e.field === "chord-name" ? moveChord(value, fifths) : e.field === "key" ? moveKey(value, fifths) : isPitch(value) ? pitchName(movePitch(parsePitch(value), fifths, semitones)) : value);
@@ -166,12 +169,13 @@ function moveEdit(e: Edit, fifths: number, semitones: number): Edit {
 /** The song in the key that a person chose, for everything that is shown, played and corrected. The song itself stays as it is. */
 export function transposeProject(p: Project): { view: Project; shift: Shift } | null {
   if (!p.transpose) return null;
-  const shift = shiftOf(p.xml, p.transpose), place = placesOf(p, p.edits);
+  // A misread signature is put right first, because the spelling of the new key depends on it.
+  const xml = correctSignatures(p.xml, p.edits).xml, shift = shiftOf(xml, p.transpose), place = placesOf(p, p.edits);
   const reading = p.reading && { ...p.reading, notes: Object.fromEntries(Object.entries(p.reading.notes).map(([id, n]) => {
     const where = place({ noteId: id } as Edit);
     return [id, n.alternatives ? { ...n, alternatives: n.alternatives.map((a) => (isPitch(a.pitch) ? { ...a, pitch: pitchName(movePitch(parsePitch(a.pitch), fifthsAt(shift, where), shift.semitones)) } : a)) } : n];
   })) };
-  return { shift, view: { ...p, xml: transposeXml(p.xml, shift), edits: p.edits.map((e) => moveEdit(e, fifthsAt(shift, place(e)), shift.semitones)), reading } };
+  return { shift, view: { ...p, xml: transposeXml(xml, shift), edits: p.edits.map((e) => moveEdit(e, fifthsAt(shift, place(e)), shift.semitones)), reading } };
 }
 
 /** Turns edits that were made in the chosen key into edits of the song itself. Those that it has already come back exactly as they were. */

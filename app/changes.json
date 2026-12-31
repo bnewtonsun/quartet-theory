@@ -1,5 +1,45 @@
 [
   {
+    "version": "0.30",
+    "date": "2026-12-30",
+    "title": "“Sing it again” follows your changes, and Claude gets long answers whole",
+    "changes": [
+      "Long answers to the Claude app, such as the picture of a scanned page, could arrive cut off, and Claude then said that Quartet Theory was closed. They now arrive whole.",
+      "If a part of the app does not load when it starts, the app loads it again by itself instead of showing a white window.",
+      "The Sing tab also works when a security program keeps the app out of the folder of Synthesizer V.",
+      "“Sing it again” now always sings the song as it is on the page. Before, it sang the old version when you had only changed the balance of a chord or of a chord type, and at the old speed when you had changed the tempo under Song details. The same goes for songs that Claude has sung for you."
+    ]
+  },
+  {
+    "version": "0.29",
+    "date": "2026-12-30",
+    "title": "A simple view for learning your part, corrections of the key, tempo and swing, and your own balance of a chord",
+    "changes": [
+      "Song details: the new pencil beside the title lets you correct the title, the arranger, the key, the tempo and the swing in one place. “Song details” in the menu does the same.",
+      "If the app missed a flat or a sharp in the key signature, choose the right signature under Song details. The notes under it are corrected and the chords are worked out again. The app says which measures have changed, so that you can compare them with the page.",
+      "You can change the tempo partway through a song: click a chord there, open “Repeats, tempo and loudness” and choose “Change the tempo from here on”. Playing and new singing both follow it.",
+      "You can set how much a song swings, from straight to hard, and change it partway through. Song details shows a picture of what swing does and lets you try it in the meter of your song. Playing and new singing follow it.",
+      "Song details has room for your own notes about the song, with bold words, headings and lists. They are saved with the song and printed at the end of the clean copy.",
+      "Chord tab: “Adjust the balance” sets how loud each singer is in the chord you chose. It is saved with the song. “Back to automatic” brings the app's own balance back.",
+      "The app names more kinds of chords: major and minor ninths, six-nine chords, minor chords with an added ninth or a major seventh, and sevenths with a flat or raised ninth. You can also choose them, and the suspended second, when you change a chord's name.",
+      "Settings has a new tab, “Balance”, with every type of chord in one place. Set how loud the root, third, fifth and other notes are in all ninth chords, for example, or in a whole group of chords. It counts in every song. “Adjust” beside “Balance” under “Hear” opens it too, and so does a link in the Chord tab.",
+      "Sung tracks play with your balance at once. Learning tracks get it when you have the song sung again and make them again.",
+      "The balance now also decides how loud each singer is in sung tracks and learning tracks. The fixed levels that the full mix had for tenor, lead, baritone and bass are gone. Have a song sung again to hear it that way.",
+      "Tracks: the sliders under “Mix your own” are gray while they cannot work, and the app says why. A link there leads to the balance inside a chord.",
+      "About: “Report a problem or suggest something” opens a short form in your browser, so you no longer need a GitHub account. You can also say there how you like the app. For questions, there is now an email address of the developer.",
+      "Tracks and the user guide: a short text explains what Synthesizer V adds, for people who don't have it. With it, the app can sing the song and make learning tracks. Everything else works without it.",
+      "Song map: the new button “Dissonance” adds a green line that shows how the chords move between consonant and dissonant, beside the line you draw. It goes by a published study in which listeners rated every chord. The line is off until you turn it on, and the PDF has it while it is on.",
+      "Simple view: a calmer window for singers who want to learn their part. Choose it on the start screen or in the menu. You say what you sing, and the music, the tabs and the learning tracks follow. “Show everything” brings all the tools back. The app starts with everything, as before.",
+      "Words: the new button “All together” under “Fix the words” gives all singers of a measure one line of words in one go. Words that a singer had of their own there are taken out.",
+      "Words: if you give several singers the same words in a measure, the music shows them once, as one line for all. This also works for songs you saved earlier.",
+      "Reading PDFs: a tempo marking such as “Slow tempo” no longer turns up as words of the tenor when another marking, such as “Chorus”, stands beside it.",
+      "Reading scans: the small 8 below a clef no longer passes for a word. It made the app put the words for everybody below the lower staff in some lines. Open such a PDF again to get the better words.",
+      "Tracks made elsewhere are easier to add, in both views: “Add tracks” now stands at the top of the Tracks tab when a song has none, and you can drop the sound files on the window.",
+      "The user guide explains which view is for what. While you use the simple view, it puts what you can use there first and marks what needs the full view.",
+      "Claude app: an answer from Quartet Theory that got lost on the way is sent again, so Claude no longer waits in vain for a change that was already made."
+    ]
+  },
+  {
     "version": "0.28",
     "date": "2026-12-30",
     "title": "Tabs at the bottom, choosing the parts you see, and fewer needless questions about the words",
